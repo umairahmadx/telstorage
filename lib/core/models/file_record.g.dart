@@ -21,12 +21,12 @@ class FileRecordAdapter extends TypeAdapter<FileRecord> {
       name: fields[1] as String,
       folderId: fields[2] as String?,
       metadataMessageId: fields[3] as int,
+      metadataFileId: fields[9] as String?,
       sizeMb: fields[4] as double,
       mimeType: fields[5] as String,
       uploadedAt: fields[6] as DateTime,
       chunkCount: fields[7] as int,
       sha256Hash: fields[8] as String,
-      metadataFileId: fields[9] as String?,
     );
   }
 
@@ -42,6 +42,8 @@ class FileRecordAdapter extends TypeAdapter<FileRecord> {
       ..write(obj.folderId)
       ..writeByte(3)
       ..write(obj.metadataMessageId)
+      ..writeByte(9)
+      ..write(obj.metadataFileId)
       ..writeByte(4)
       ..write(obj.sizeMb)
       ..writeByte(5)
@@ -51,9 +53,7 @@ class FileRecordAdapter extends TypeAdapter<FileRecord> {
       ..writeByte(7)
       ..write(obj.chunkCount)
       ..writeByte(8)
-      ..write(obj.sha256Hash)
-      ..writeByte(9)
-      ..write(obj.metadataFileId);
+      ..write(obj.sha256Hash);
   }
 
   @override

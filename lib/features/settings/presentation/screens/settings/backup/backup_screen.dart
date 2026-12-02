@@ -1,17 +1,15 @@
 /*
  * File: backup_screen.dart
- * Description: Auto-backup screen — source rules (Camera album, extra albums,
- * device folders with subfolders), toggles, daily window, retention, backfill,
- * live run progress, and destination copy.
+ * Description: Auto-backup screen — a single uniform source list. Every source
+ * (Camera included) is an ordinary row with live status, an enable switch, a
+ * delete action, and the same expandable per-source settings.
  */
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:hive_flutter/hive_flutter.dart';
-import 'package:path/path.dart' as p;
-import 'package:telstorage/core/constants/app_constants.dart';
+
+import 'package:telstorage/core/errors/result.dart';
 import 'package:telstorage/core/models/backup_rule.dart';
-import 'package:telstorage/core/services/auto_backup_scheduler.dart';
 import 'package:telstorage/core/services/auto_backup_types.dart';
 import 'package:telstorage/core/services/device_media_scanner.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
@@ -19,80 +17,104 @@ import 'package:telstorage/core/utils/backup_permission_helper.dart';
 import 'package:telstorage/core/utils/storage_permission_helper.dart';
 import 'package:telstorage/shared/widgets/app_surface_card.dart';
 import 'package:telstorage/shared/widgets/dialogs/app_dialogs.dart';
+import 'package:telstorage/shared/widgets/feedback/app_empty_state.dart';
 
-import 'backup_settings_cards.dart';
+import 'viewmodel/backup_sources_view_model.dart';
+import 'widgets/backup_source_tile.dart';
 
+/// Screen listing every auto-backup source with uniform controls.
 class BackupScreen extends StatefulWidget {
-  const BackupScreen({super.key});
+  /// Optional injected view model (tests); created internally otherwise.
+  final BackupSourcesViewModel? viewModel;
+
+  /// Constructs BackupScreen.
+  const BackupScreen({super.key, this.viewModel});
 
   @override
   State<BackupScreen> createState() => _BackupScreenState();
 }
 
 class _BackupScreenState extends State<BackupScreen> {
-  Box<BackupRule>? _rulesBox;
+  /// View model shared by the list and the settings card.
+  late final BackupSourcesViewModel _vm;
+
+  /// Whether the internally created view model must be disposed.
+  late final bool _ownsViewModel;
+
+  /// Id of the source whose settings are expanded, if any.
+  String? _expandedId;
+
+  /// Prevents overlapping manual runs.
   bool _isBackingUp = false;
 
   @override
   void initState() {
     super.initState();
-    if (Hive.isBoxOpen(AppConstants.backupRulesBox)) {
-      _rulesBox = Hive.box<BackupRule>(AppConstants.backupRulesBox);
-      if (_rulesBox!.get('camera') == null) {
-        _rulesBox!.put(
-            'camera',
-            BackupRule(
-                id: 'camera', albumName: 'Camera', createdAt: DateTime.now()));
-      }
-    }
+    _ownsViewModel = widget.viewModel == null;
+    _vm = widget.viewModel ?? BackupSourcesViewModel();
+    _vm.addListener(_onVmChanged);
   }
 
-  BackupRule? get _rule => _rulesBox?.get('camera');
+  @override
+  void dispose() {
+    _vm.removeListener(_onVmChanged);
+    if (_ownsViewModel) _vm.dispose();
+    super.dispose();
+  }
 
-  Future<void> _mutate(void Function(BackupRule rule) change) async {
-    final rule = _rule;
-    if (rule == null) return;
-    change(rule);
-    await rule.save();
+  /// Rebuilds when the rule list or run progress changes.
+  void _onVmChanged() {
     if (mounted) setState(() {});
   }
 
-  Future<void> _toggleRule(BackupRule rule, bool value) async {
-    rule.enabled = value;
-    await rule.save();
-    if (mounted) setState(() {});
-    if (value && mounted) {
-      final granted = await BackupPermissionHelper.promptForRule(context, rule);
-      if (!granted && mounted) {
-        _showSnack(rule.isDirectory
-            ? 'Allow "All files access" so the folder can be backed up.'
-            : 'Allow access to photos and videos to run the backup.');
-      }
-      if (mounted) setState(() {});
-    }
-  }
-
+  /// Shows a floating snackbar.
   void _showSnack(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
     );
   }
 
+  /// Persists a rule mutation and refreshes the surface.
+  Future<void> _mutate(String id, void Function(BackupRule rule) change) async {
+    final result = await _vm.rules.update(id, change);
+    if (result.isFailure && mounted) {
+      _showSnack(result.failureOrNull?.message ?? 'Could not update source');
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// Toggles a rule after requesting the permissions it needs.
+  Future<void> _toggleRule(BackupRule rule, bool value) async {
+    await _mutate(rule.id, (r) => r.enabled = value);
+    if (!value || !mounted) return;
+    final granted = await BackupPermissionHelper.promptForRule(context, rule);
+    if (!granted && mounted) {
+      _showSnack(rule.isDirectory
+          ? 'Allow "All files access" so the folder can be backed up.'
+          : 'Allow access to photos and videos to run the backup.');
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// Removes a source after confirmation. Backed-up files are untouched.
   Future<void> _removeRule(BackupRule rule) async {
     final confirmed = await AppDialogs.showConfirm(
       context,
       title: 'Stop backing up "${rule.albumName}"?',
-      message:
-          'New files will no longer be backed up from this source. '
+      message: 'New files will no longer be backed up from this source. '
           'Files already backed up stay in TelStorage.',
       confirmText: 'Remove',
       cancelText: 'Cancel',
     );
     if (confirmed != true) return;
-    await rule.delete();
+    final result = await _vm.rules.remove(rule.id);
+    if (result.isFailure && mounted) {
+      _showSnack(result.failureOrNull?.message ?? 'Could not remove source');
+    }
     if (mounted) setState(() {});
   }
 
+  /// Shows the device-album picker and adds the chosen album.
   Future<void> _addAlbum() async {
     final granted = await DeviceMediaScanner.requestPermission().catchError(
       (_) => true,
@@ -106,7 +128,7 @@ class _BackupScreenState extends State<BackupScreen> {
     final albums = await DeviceMediaScanner.loadAlbums();
     if (!mounted) return;
     final existing =
-        _rulesBox?.values.map((r) => r.albumName.toLowerCase()).toSet() ?? {};
+        _vm.sources.where((r) => !r.isDirectory).map((r) => r.albumName.toLowerCase()).toSet();
     final candidates = albums
         .where((a) =>
             !(a.pathEntity?.isAll ?? false) &&
@@ -118,7 +140,8 @@ class _BackupScreenState extends State<BackupScreen> {
     }
     final selected = await showModalBottomSheet<MediaAlbum>(
       context: context,
-      backgroundColor: Theme.of(context).extension<AppColorsExtension>()!.bgSurface,
+      backgroundColor:
+          Theme.of(context).extension<AppColorsExtension>()!.bgSurface,
       builder: (sheetContext) => SafeArea(
         child: ListView(
           shrinkWrap: true,
@@ -145,74 +168,60 @@ class _BackupScreenState extends State<BackupScreen> {
       ),
     );
     if (selected == null || !mounted) return;
-    final rule = BackupRule(
-      id: 'album:${selected.name}',
-      albumName: selected.name,
-      enabled: true,
-      createdAt: DateTime.now(),
-    );
-    await _rulesBox!.put(rule.id, rule);
-    if (mounted) {
-      await BackupPermissionHelper.promptForRule(context, rule);
-      setState(() {});
-    }
+    await _addRuleAndPrompt(() => _vm.rules.addAlbum(selected.name));
   }
 
+  /// Shows the folder picker and adds the chosen directory.
   Future<void> _addFolder() async {
     final hasPermission =
         await StoragePermissionHelper.ensureStoragePermission(context);
     if (!hasPermission || !mounted) return;
     final dirPath = await FilePicker.platform.getDirectoryPath();
     if (dirPath == null || dirPath.isEmpty || !mounted) return;
-    final normalized = p.normalize(dirPath).replaceAll('\\', '/');
-    final id = 'dir:$normalized';
-    if (_rulesBox?.get(id) != null) {
-      _showSnack('This folder is already being backed up.');
-      return;
-    }
-    final name = p.basename(normalized);
-    final rule = BackupRule(
-      id: id,
-      albumName: name.isEmpty ? 'Folder' : name,
-      enabled: true,
-      createdAt: DateTime.now(),
-      kind: 'directory',
-      sourcePath: normalized,
-      includeSubfolders: true,
-    );
-    await _rulesBox!.put(rule.id, rule);
-    if (mounted) {
-      await BackupPermissionHelper.promptForRule(context, rule);
-      setState(() {});
-    }
+    await _addRuleAndPrompt(() => _vm.rules.addDirectory(dirPath));
   }
 
+  /// Adds a source via [add], prompts for its permissions, and reports errors.
+  Future<void> _addRuleAndPrompt(
+    Future<Result<BackupRule>> Function() add,
+  ) async {
+    final result = await add();
+    if (!mounted) return;
+    final rule = result.dataOrNull;
+    if (rule == null) {
+      _showSnack(result.failureOrNull?.message ?? 'Could not add source');
+      return;
+    }
+    _expandedId = rule.id;
+    setState(() {});
+    await BackupPermissionHelper.promptForRule(context, rule);
+    if (mounted) setState(() {});
+  }
+
+  /// Runs the manual backup action and reports the outcome.
   Future<void> _backupNow() async {
     if (_isBackingUp) return;
-    final rules = _rulesBox?.values.where((r) => r.enabled).toList() ?? [];
-    if (rules.isEmpty) return;
+    if (!_vm.anyEnabled) return;
     setState(() => _isBackingUp = true);
-    final isBackfill = rules.any((r) => !r.backfillDone);
-    final outcome = await AutoBackupScheduler.instance.consumeDueFlag(
-      manual: true,
-      backfill: isBackfill,
-    );
+    final outcome = await _vm.backUpNow();
     if (!mounted) return;
     setState(() => _isBackingUp = false);
+    final colors = Theme.of(context).extension<AppColorsExtension>()!;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(_outcomeMessage(outcome)),
         behavior: SnackBarBehavior.floating,
-        backgroundColor: (outcome.status == BackupRunStatus.ran && !outcome.needsRetry)
-            ? Theme.of(context).extension<AppColorsExtension>()!.brandPrimary
-            : null,
+        backgroundColor:
+            (outcome.status == BackupRunStatus.ran && !outcome.needsRetry)
+                ? colors.brandPrimary
+                : null,
       ),
     );
   }
 
+  /// Maps a run outcome to user-facing copy.
   String _outcomeMessage(BackupRunOutcome outcome) {
-    final backfillPending =
-        _rulesBox?.values.any((r) => r.enabled && !r.backfillDone) ?? false;
+    final backfillPending = _vm.backfillPending;
     switch (outcome.status) {
       case BackupRunStatus.ran:
         if (outcome.needsRetry && backfillPending) {
@@ -222,7 +231,7 @@ class _BackupScreenState extends State<BackupScreen> {
           return 'Some backup items need attention: ${outcome.label}. Tap again to retry.';
         }
         if (outcome.backfillComplete) {
-          return 'Existing photos and videos have been backed up.';
+          return 'Existing media has been backed up.';
         }
         if (backfillPending) {
           return 'Backup batch finished. Tap again to continue backing up existing media.';
@@ -231,7 +240,7 @@ class _BackupScreenState extends State<BackupScreen> {
       case BackupRunStatus.notDue:
         return 'Backup not due yet.';
       case BackupRunStatus.noRule:
-        return 'No backup source enabled. Turn on Camera or add a folder first.';
+        return 'No backup source enabled. Add a source or turn one on.';
       case BackupRunStatus.ineligible:
         if (outcome.label == 'Permission needed') {
           return 'Allow access to photos and videos to run the backup.';
@@ -242,7 +251,6 @@ class _BackupScreenState extends State<BackupScreen> {
         }
         return 'Backup not eligible now (window, charging, or Wi‑Fi). '
             'Use "Back up now" to run immediately.';
-      // BackupRunStatus has noAssets covered by 'ran' (uploads may be empty).
       case BackupRunStatus.failed:
         return 'Backup failed: ${outcome.label}.';
     }
@@ -251,18 +259,7 @@ class _BackupScreenState extends State<BackupScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColorsExtension>()!;
-    final rulesBox = _rulesBox;
-    if (rulesBox == null) {
-      return Scaffold(
-        backgroundColor: colors.bgPrimary,
-        appBar: AppBar(
-          backgroundColor: colors.bgPrimary,
-          elevation: 0,
-          title: const Text('Auto Backup'),
-        ),
-        body: const SizedBox.shrink(),
-      );
-    }
+    final sources = _vm.sources;
 
     return Scaffold(
       backgroundColor: colors.bgPrimary,
@@ -271,123 +268,41 @@ class _BackupScreenState extends State<BackupScreen> {
         elevation: 0,
         title: const Text('Auto Backup'),
       ),
-      body: ValueListenableBuilder<Box<BackupRule>>(
-        valueListenable: rulesBox.listenable(),
-        builder: (context, box, _) {
-          final rule = box.get('camera');
-          if (rule == null) return const SizedBox.shrink();
-          final extraRules =
-              box.values.where((r) => r.id != 'camera').toList();
-          final anyEnabled = box.values.any((r) => r.enabled);
-          final backfillPending =
-              box.values.any((r) => r.enabled && !r.backfillDone);
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _masterCard(colors, rule),
-              for (final extra in extraRules) ...[
-                const SizedBox(height: 12),
-                _sourceCard(colors, extra),
-              ],
-              const SizedBox(height: 12),
-              _addSourcesCard(colors),
-              const SizedBox(height: 16),
-              if (rule.enabled) ...[
-                BackupSettingsCards(rule: rule, onMutate: _mutate),
-                const SizedBox(height: 24),
-              ],
-              _progressCard(colors),
-              _backupNowButton(colors, anyEnabled, backfillPending),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _masterCard(AppColorsExtension colors, BackupRule rule) {
-    return AppSurfaceCard(
-      padding: const EdgeInsets.all(18),
-      borderColor: colors.borderSubtle,
-      child: Row(
+      body: ListView(
+        padding: const EdgeInsets.all(16),
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Back up Camera album',
-                    style: TextStyle(
-                        color: colors.textPrimary,
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold)),
-                const SizedBox(height: 2),
-                Text('Photos & videos upload to TelStorage automatically.',
-                    style:
-                        TextStyle(color: colors.textSecondary, fontSize: 12)),
-              ],
+          if (sources.isEmpty)
+            const AppEmptyState(
+              icon: Icons.cloud_upload_outlined,
+              title: 'No backup sources',
+              subtitle:
+                  'Add the Camera album or any device folder to back it up automatically.',
             ),
-          ),
-          Switch(
-            value: rule.enabled,
-            onChanged: (v) => _toggleRule(rule, v),
-            activeThumbColor: colors.brandPrimary,
-          ),
+          for (final rule in sources) ...[
+            BackupSourceTile(
+              key: ValueKey(rule.id),
+              rule: rule,
+              viewModel: _vm,
+              expanded: _expandedId == rule.id,
+              onToggleExpanded: () => setState(() {
+                _expandedId = _expandedId == rule.id ? null : rule.id;
+              }),
+              onEnabledChanged: (value) => _toggleRule(rule, value),
+              onRemove: () => _removeRule(rule),
+              onMutate: (change) => _mutate(rule.id, change),
+            ),
+            const SizedBox(height: 12),
+          ],
+          _addSourcesCard(colors),
+          const SizedBox(height: 16),
+          _progressCard(colors),
+          _backupNowButton(colors),
         ],
       ),
     );
   }
 
-  Widget _sourceCard(AppColorsExtension colors, BackupRule rule) {
-    return AppSurfaceCard(
-      padding: const EdgeInsets.all(18),
-      borderColor: colors.borderSubtle,
-      child: Row(
-        children: [
-          Icon(
-            rule.isDirectory
-                ? Icons.folder_outlined
-                : Icons.photo_album_outlined,
-            color: colors.textSecondary,
-            size: 22,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(rule.albumName,
-                    style: TextStyle(
-                        color: colors.textPrimary,
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold)),
-                const SizedBox(height: 2),
-                Text(
-                  rule.isDirectory
-                      ? '${rule.sourcePath}${rule.mirrorsSubfolders ? ' · incl. subfolders' : ''}'
-                      : 'Device album',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: colors.textSecondary, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.delete_outline, size: 20),
-            color: colors.textTertiary,
-            tooltip: 'Remove source',
-            onPressed: () => _removeRule(rule),
-          ),
-          Switch(
-            value: rule.enabled,
-            onChanged: (v) => _toggleRule(rule, v),
-            activeThumbColor: colors.brandPrimary,
-          ),
-        ],
-      ),
-    );
-  }
-
+  /// Card offering the two source kinds.
   Widget _addSourcesCard(AppColorsExtension colors) {
     return AppSurfaceCard(
       padding: const EdgeInsets.all(6),
@@ -395,7 +310,8 @@ class _BackupScreenState extends State<BackupScreen> {
       child: Column(
         children: [
           ListTile(
-            leading: Icon(Icons.photo_album_outlined, color: colors.textPrimary),
+            leading:
+                Icon(Icons.photo_album_outlined, color: colors.textPrimary),
             title: Text('Add device album',
                 style: TextStyle(color: colors.textPrimary, fontSize: 14)),
             subtitle: Text('Screenshots, WhatsApp, Downloads…',
@@ -416,65 +332,60 @@ class _BackupScreenState extends State<BackupScreen> {
     );
   }
 
+  /// Live run progress card, hidden when idle.
   Widget _progressCard(AppColorsExtension colors) {
-    return ValueListenableBuilder<BackupRunProgress?>(
-      valueListenable: AutoBackupScheduler.instance.runProgress,
-      builder: (context, progress, _) {
-        if (progress == null) return const SizedBox.shrink();
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: AppSurfaceCard(
-            padding: const EdgeInsets.all(18),
-            borderColor: colors.borderSubtle,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(progress.label,
-                    style: TextStyle(
-                        color: colors.textPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold)),
-                const SizedBox(height: 10),
-                LinearProgressIndicator(
-                  value: progress.scanning ? null : progress.fraction,
-                  color: colors.brandPrimary,
-                  backgroundColor: colors.bgSurfaceInset,
-                ),
-                if (progress.currentFileName != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    progress.currentFileName!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style:
-                        TextStyle(color: colors.textSecondary, fontSize: 12),
-                  ),
-                ],
-              ],
+    final progress = _vm.runProgress;
+    if (progress == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: AppSurfaceCard(
+        padding: const EdgeInsets.all(18),
+        borderColor: colors.borderSubtle,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(progress.label,
+                style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            LinearProgressIndicator(
+              value: progress.scanning ? null : progress.fraction,
+              color: colors.brandPrimary,
+              backgroundColor: colors.bgSurfaceInset,
             ),
-          ),
-        );
-      },
+            if (progress.currentFileName != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                progress.currentFileName!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    TextStyle(color: colors.textSecondary, fontSize: 12),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _backupNowButton(
-    AppColorsExtension colors,
-    bool anyEnabled,
-    bool backfillPending,
-  ) {
+  /// Single context-aware manual action.
+  ///
+  /// Stays tappable while a run is in progress so the scheduler can answer
+  /// "already running" and the user gets explicit feedback.
+  Widget _backupNowButton(AppColorsExtension colors) {
     return ElevatedButton(
-      onPressed: anyEnabled && !_isBackingUp ? _backupNow : null,
+      onPressed: _vm.anyEnabled && !_isBackingUp ? _backupNow : null,
       style: ElevatedButton.styleFrom(
         backgroundColor: colors.brandPrimary,
         foregroundColor: colors.bgPrimary,
         padding: const EdgeInsets.symmetric(vertical: 16),
       ),
-      child: Text(_isBackingUp
+      child: Text(_isBackingUp || _vm.isRunInProgress
           ? 'Backup running…'
-          : backfillPending
-              ? 'Back up existing photos'
-              : 'Back up now'),
+          : _vm.manualActionLabel),
     );
   }
 }

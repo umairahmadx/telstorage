@@ -374,13 +374,23 @@ class AutoBackupBackgroundRunner {
     }
 
     var watermarkFailed = false;
-    if (completed.isNotEmpty) {
+    if (completed.isNotEmpty || failed > 0) {
+      // Stamp the run even when everything failed, so the dashboard never
+      // reports an older result as current.
       final watermark = await _backup.advanceWatermark(
         rule: rule,
         uploads: completed,
         destFileIdsByAssetId: destinationIds,
         destFolderId: albumFolderId,
         destFolderIdsByAssetId: destinationFolders,
+        skippedKnown: result.plan.skippedKnown,
+        skippedBackfill: result.plan.skippedBackfill,
+        skippedCloudAdopted: result.plan.skippedCloudAdopted,
+        skippedOversized: result.plan.skippedOversized,
+        skippedType: result.plan.skippedType,
+        skippedUnreadable: skippedUnresolvable + unresolved,
+        failedUploads: failed,
+        planCapped: result.plan.capped,
       );
       watermarkFailed = watermark.isFailure;
     }

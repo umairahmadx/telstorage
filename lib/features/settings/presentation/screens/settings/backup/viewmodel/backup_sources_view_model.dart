@@ -11,12 +11,16 @@ import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import 'package:telstorage/core/constants/app_constants.dart';
+import 'package:telstorage/core/models/backup_ledger_entry.dart';
 import 'package:telstorage/core/models/backup_rule.dart';
+import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/services/auto_backup_engine.dart';
 import 'package:telstorage/core/services/auto_backup_scheduler.dart';
 import 'package:telstorage/core/services/auto_backup_types.dart';
+import 'package:telstorage/core/services/backup_health.dart';
 import 'package:telstorage/core/services/backup_rules_service.dart';
 import 'package:telstorage/core/services/device_media_scanner.dart';
+import 'package:telstorage/core/services/hive_service.dart';
 import 'package:telstorage/core/utils/connectivity.dart';
 import 'package:telstorage/core/utils/power_state.dart';
 
@@ -82,12 +86,16 @@ class BackupSourcesViewModel extends ChangeNotifier {
     _rulesBox = rulesBox ?? _openRulesBox();
     _boxListenable = _rulesBox?.listenable();
     _boxListenable?.addListener(_onBoxChanged);
+    _ledgerBox = _openLedgerBox();
     this.scheduler.runProgress.addListener(_onRunProgress);
     unawaited(rules.seedDefaultSources());
   }
 
   /// Box backing the source list; null when Hive is not open yet.
   Box<BackupRule>? _rulesBox;
+
+  /// Ledger box, read-only here for the health aggregate.
+  Box<BackupLedgerEntry>? _ledgerBox;
 
   /// Stable listenable so detaching works despite lazy wrappers.
   ValueListenable<Box<BackupRule>>? _boxListenable;
@@ -103,6 +111,17 @@ class BackupSourcesViewModel extends ChangeNotifier {
     try {
       return Hive.isBoxOpen(AppConstants.backupRulesBox)
           ? Hive.box<BackupRule>(AppConstants.backupRulesBox)
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Opens the ledger box when available.
+  Box<BackupLedgerEntry>? _openLedgerBox() {
+    try {
+      return Hive.isBoxOpen(AppConstants.backupLedgerBox)
+          ? Hive.box<BackupLedgerEntry>(AppConstants.backupLedgerBox)
           : null;
     } catch (_) {
       return null;
@@ -138,6 +157,29 @@ class BackupSourcesViewModel extends ChangeNotifier {
   bool get backfillPending =>
       sources.any((rule) => rule.enabled && !rule.backfillDone);
 
+  /// Per-source health aggregate (ledger counts, size, last run, skips).
+  BackupHealth healthFor(BackupRule rule) {
+    final ledger = <BackupLedgerEntry>[];
+    try {
+      if (_ledgerBox != null) ledger.addAll(_ledgerBox!.values);
+    } catch (_) {}
+    return backupHealthSummary(
+      rule: rule,
+      ledger: ledger,
+      allFiles: _allFiles(),
+    );
+  }
+
+  /// Cached file records from the local index, empty when unavailable.
+  List<FileRecord> _allFiles() {
+    try {
+      final hive = HiveService.instance;
+      return hive.allFiles;
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// Label for the single manual action.
   String get manualActionLabel =>
       backfillPending ? 'Back up existing media' : 'Back up now';
@@ -148,18 +190,18 @@ class BackupSourcesViewModel extends ChangeNotifier {
   /// aggregate card shows the first blocking reason across enabled sources,
   /// which is why this is public.
   Future<String> statusFor(BackupRule rule) async {
-    if (!rule.enabled) return const BackupEligibility(BackupBlockReason.disabled).label;
+    if (!rule.enabled) {
+      return const BackupEligibility(BackupBlockReason.disabled).label;
+    }
     try {
       final progress = runProgress;
       if (progress != null) return progress.label;
       if (isRunInProgress) return 'Backing up…';
       // Permission precedes network, mirroring the engine's gate precedence.
-      final permission =
-          rule.isDirectory || await probes.permissionChecker();
+      final permission = rule.isDirectory || await probes.permissionChecker();
       final connected = await probes.connectionChecker();
       if (!connected) return 'Waiting for network';
-      final unmetered =
-          rule.wifiOnly ? await probes.unmeteredChecker() : true;
+      final unmetered = rule.wifiOnly ? await probes.unmeteredChecker() : true;
       final charging =
           rule.chargingOnly ? await probes.chargingChecker() : true;
       if (rule.lastResult == 'failed' || rule.lastResult == 'error') {
@@ -198,7 +240,9 @@ class BackupSourcesViewModel extends ChangeNotifier {
         return label;
       }
     }
-    return enabledCount == 1 ? '1 source on · Ready' : '$enabledCount sources on · Ready';
+    return enabledCount == 1
+        ? '1 source on · Ready'
+        : '$enabledCount sources on · Ready';
   }
 
   /// Runs the manual backup action (window/Wi-Fi/charging bypassed).

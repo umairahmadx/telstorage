@@ -37,13 +37,20 @@ class BackupRuleAdapter extends TypeAdapter<BackupRule> {
       kind: fields[17] as String?,
       sourcePath: fields[18] as String?,
       includeSubfolders: fields[19] as bool?,
+      lastSkippedKnown: fields[20] as int,
+      lastSkippedBackfill: fields[21] as int,
+      lastSkippedCloudAdopted: fields[22] as int,
+      lastSkippedOversized: fields[23] as int,
+      lastSkippedType: fields[24] as int,
+      lastSkippedUnreadable: fields[25] as int,
+      lastFailedUploads: fields[26] as int,
     );
   }
 
   @override
   void write(BinaryWriter writer, BackupRule obj) {
     writer
-      ..writeByte(20)
+      ..writeByte(27)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -83,7 +90,21 @@ class BackupRuleAdapter extends TypeAdapter<BackupRule> {
       ..writeByte(18)
       ..write(obj.sourcePath)
       ..writeByte(19)
-      ..write(obj.includeSubfolders);
+      ..write(obj.includeSubfolders)
+      ..writeByte(20)
+      ..write(obj.lastSkippedKnown)
+      ..writeByte(21)
+      ..write(obj.lastSkippedBackfill)
+      ..writeByte(22)
+      ..write(obj.lastSkippedCloudAdopted)
+      ..writeByte(23)
+      ..write(obj.lastSkippedOversized)
+      ..writeByte(24)
+      ..write(obj.lastSkippedType)
+      ..writeByte(25)
+      ..write(obj.lastSkippedUnreadable)
+      ..writeByte(26)
+      ..write(obj.lastFailedUploads);
   }
 
   @override

@@ -71,7 +71,6 @@ class AutoBackupService {
     BackupLoadPage? loadPage,
     UnmeteredProvider? isUnmetered,
     ChargingStateProvider? isCharging,
-    FreeSpaceProvider? freeSpaceBytes,
   })  : _ledgerBox = ledgerBox,
         _hive = hive ?? HiveService.instance,
         _files = fileManager,
@@ -436,16 +435,6 @@ class AutoBackupService {
     } catch (e) {
       return Failure(UnknownFailure('Backup retention failed: $e', e));
     }
-  }
-
-  /// Pre-flight free-space guard — intentionally a no-op (always succeeds).
-  ///
-  /// Uploads stream directly from MediaStore paths (RawStreamChunker reads
-  /// in-place, Mp4FastStartProjector uses virtual projection), so nothing is
-  /// duplicated to disk and free space is not a precondition. Kept for API
-  /// compatibility with the run pipeline.
-  Future<Result<void>> ensureFreeSpaceFor(List<BackupAsset> assets) async {
-    return const Success(null);
   }
 
   /// Persists a rule when it lives in the rules box, else a no-op.

@@ -32,7 +32,6 @@ class _FakeBackupService extends AutoBackupService {
           requestPermission: () async => true,
           hasPermission: () async => true,
           isUnmetered: () async => true,
-          freeSpaceBytes: () async => 1024 * 1024 * 1024,
         );
 
   @override
@@ -64,10 +63,6 @@ class _FakeBackupService extends AutoBackupService {
       const Success(
         BackupPath(backupFolderId: 'backup-root', albumFolderId: 'album-1'),
       );
-
-  @override
-  Future<Result<void>> ensureFreeSpaceFor(List<BackupAsset> assets) async =>
-      const Success(null);
 
   @override
   Future<Result<void>> advanceWatermark({
@@ -131,6 +126,7 @@ class _FakeUploadService extends UploadService {
     String? filePath,
     int? fileLength,
     bool skipGlobalMetadataUpdate = false,
+    bool suppressCompletionNotification = false,
     String? taskId,
     String? precomputedHash,
     Uint8List? precomputedThumbnailBytes,

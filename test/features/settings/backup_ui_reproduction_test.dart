@@ -19,6 +19,7 @@ import 'package:telstorage/core/services/auto_backup_service.dart';
 import 'package:telstorage/core/services/auto_backup_engine.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
 import 'package:telstorage/features/settings/presentation/screens/settings/backup/backup_screen.dart';
+import 'package:telstorage/features/settings/presentation/screens/settings/backup/viewmodel/backup_sources_view_model.dart';
 import 'package:telstorage/features/settings/presentation/screens/settings/widgets/settings_backup_card.dart';
 
 class _MockUiBackupService extends AutoBackupService {
@@ -76,6 +77,7 @@ void main() {
       'camera',
       BackupRule(id: 'camera', albumName: 'Camera', enabled: true),
     );
+    await stateBox.put('backup_sources_seeded', true);
 
     mockService = _MockUiBackupService(
       manualEligibility:
@@ -112,10 +114,14 @@ void main() {
           body: SingleChildScrollView(
             child: SettingsBackupCard(
               enablePolling: false,
-              permissionChecker: () async => true,
-              connectionChecker: () async => true,
-              unmeteredChecker: () async => true,
-              chargingChecker: () async => true,
+              viewModel: BackupSourcesViewModel(
+                probes: BackupStatusProbes(
+                  permissionChecker: () async => true,
+                  connectionChecker: () async => true,
+                  unmeteredChecker: () async => true,
+                  chargingChecker: () async => true,
+                ),
+              ),
             ),
           ),
         ),
@@ -141,7 +147,16 @@ void main() {
         theme: ThemeData.dark().copyWith(
           extensions: const [AppTheme.darkColorsExtension],
         ),
-        home: const BackupScreen(),
+        home: BackupScreen(
+          viewModel: BackupSourcesViewModel(
+            probes: BackupStatusProbes(
+              permissionChecker: () async => true,
+              connectionChecker: () async => true,
+              unmeteredChecker: () async => true,
+              chargingChecker: () async => true,
+            ),
+          ),
+        ),
       ));
       await tester.pump();
 

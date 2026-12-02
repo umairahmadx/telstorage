@@ -7,6 +7,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:telstorage/core/models/backup_rule.dart';
+import 'package:telstorage/core/services/folder_traversal_service.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
 import 'package:telstorage/shared/widgets/app_surface_card.dart';
 
@@ -188,6 +189,7 @@ class BackupSettingsCards extends StatelessWidget {
   }
 
   Widget _destinationCard(AppColorsExtension colors) {
+    final folder = FolderTraversalService.sanitizeSegment(rule.albumName);
     return AppSurfaceCard(
       padding: const EdgeInsets.all(18),
       borderColor: colors.borderSubtle,
@@ -201,12 +203,12 @@ class BackupSettingsCards extends StatelessWidget {
                   fontWeight: FontWeight.bold)),
           const SizedBox(height: 4),
           Text(
-              'root/Backup/Camera — each added album or folder gets its own '
-              'subfolder under root/Backup, mirroring subfolders inside it.\n'
+              'root/Backup/$folder — subfolders inside this source are '
+              'mirrored as folder-in-folder.\n'
               'An existing root "Backup" folder is adopted, not duplicated.',
               style: TextStyle(color: colors.textSecondary, fontSize: 12)),
           const SizedBox(height: 8),
-          Text('Deleting device photos never deletes backups.',
+          Text('Deleting device files never deletes backups.',
               style: TextStyle(color: colors.textTertiary, fontSize: 12)),
         ],
       ),

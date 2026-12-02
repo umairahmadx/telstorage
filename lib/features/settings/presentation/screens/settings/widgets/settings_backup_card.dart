@@ -1,26 +1,22 @@
 /*
  * File: settings_backup_card.dart
- * Description: Settings card exposing the auto-backup master switch, live
- * status line, destination copy, and navigation to the backup rule screen.
+ * Description: Settings card summarizing all auto-backup sources with an
+ * aggregate status line and a master switch that governs every source.
  */
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+
 import 'package:telstorage/core/constants/app_constants.dart';
 import 'package:telstorage/core/models/backup_rule.dart';
-import 'package:telstorage/core/services/auto_backup_engine.dart';
-import 'package:telstorage/core/services/auto_backup_scheduler.dart';
-import 'package:telstorage/core/utils/connectivity.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
 import 'package:telstorage/features/settings/presentation/screens/settings/backup/backup_screen.dart';
+import 'package:telstorage/features/settings/presentation/screens/settings/backup/viewmodel/backup_sources_view_model.dart';
 import 'package:telstorage/shared/widgets/app_surface_card.dart';
-import 'package:telstorage/core/services/device_media_scanner.dart';
-import 'package:telstorage/core/utils/backup_permission_helper.dart';
-import 'package:telstorage/core/utils/power_state.dart';
 
-/// Card component rendering the auto-backup master switch and live status.
+/// Card component rendering the auto-backup summary and master switch.
 class SettingsBackupCard extends StatefulWidget {
   /// Optional permission checker used to read the current media access state.
   final Future<bool> Function()? permissionChecker;
@@ -34,6 +30,9 @@ class SettingsBackupCard extends StatefulWidget {
   /// Optional battery checker used to read the current charging state.
   final Future<bool> Function()? chargingChecker;
 
+  /// Optional injected view model (tests); created internally otherwise.
+  final BackupSourcesViewModel? viewModel;
+
   /// Whether to schedule periodic status refreshes (disabled in widget tests).
   final bool enablePolling;
 
@@ -44,6 +43,7 @@ class SettingsBackupCard extends StatefulWidget {
     this.unmeteredChecker,
     this.connectionChecker,
     this.chargingChecker,
+    this.viewModel,
     this.enablePolling = true,
   });
 
@@ -53,109 +53,44 @@ class SettingsBackupCard extends StatefulWidget {
 
 class _SettingsBackupCardState extends State<SettingsBackupCard>
     with WidgetsBindingObserver {
-  Box<BackupRule>? _rulesBox;
+  /// View model providing the uniform source list and status.
+  late final BackupSourcesViewModel _vm;
+
+  /// Whether the internally created view model must be disposed.
+  late final bool _ownsViewModel;
+
+  /// Cached aggregate status line.
   Future<String>? _statusFuture;
-  String? _statusKey;
+
+  /// Timer refreshing the status while the app is foregrounded.
   Timer? _statusRefreshTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    AutoBackupScheduler.instance.runProgress.addListener(_onRunProgress);
+    _ownsViewModel = widget.viewModel == null;
+    _vm = widget.viewModel ??
+        BackupSourcesViewModel(
+          probes: BackupStatusProbes(
+            permissionChecker: widget.permissionChecker ??
+                BackupStatusProbes.defaultPermission,
+            connectionChecker: widget.connectionChecker ??
+                BackupStatusProbes.defaultConnection,
+            unmeteredChecker:
+                widget.unmeteredChecker ?? BackupStatusProbes.defaultUnmetered,
+            chargingChecker:
+                widget.chargingChecker ?? BackupStatusProbes.defaultCharging,
+          ),
+        );
+    _vm.addListener(_refreshStatus);
     if (widget.enablePolling) {
       _statusRefreshTimer = Timer.periodic(
         const Duration(seconds: 30),
         (_) => _refreshStatus(),
       );
     }
-    if (Hive.isBoxOpen(AppConstants.backupRulesBox)) {
-      _rulesBox = Hive.box<BackupRule>(AppConstants.backupRulesBox);
-      // Seed the default Camera rule so the card always has a rule to toggle.
-      if (_rulesBox!.get('camera') == null) {
-        _rulesBox!.put(
-            'camera',
-            BackupRule(
-                id: 'camera', albumName: 'Camera', createdAt: DateTime.now()));
-      }
-    }
   }
-
-  /// Reads the current rule snapshot from the box.
-  BackupRule? get _rule => _rulesBox?.get('camera');
-
-  /// Builds a stable key so status checks refresh when rule state changes.
-  String _statusKeyFor(BackupRule rule) => [
-        rule.enabled,
-        rule.wifiOnly,
-        rule.chargingOnly,
-        rule.windowStartMinutes,
-        rule.windowEndMinutes,
-        rule.lastResult,
-        rule.lastUploadedCount,
-      ].join('|');
-
-  /// Reads the current eligibility state without prompting for permission.
-  Future<String> _loadStatusLine(BackupRule rule) async {
-    if (!rule.enabled) return 'Off';
-    try {
-      final progress = AutoBackupScheduler.instance.runProgress.value;
-      if (progress != null) return progress.label;
-      if (AutoBackupScheduler.instance.isRunInProgress) {
-        return 'Backing up…';
-      }
-      final permissionGranted = await (widget.permissionChecker ??
-          DeviceMediaScanner.hasPermission)();
-      final connected =
-          await (widget.connectionChecker ?? Connectivity.hasConnection)();
-      if (!connected) return 'Waiting for network';
-      final unmetered = rule.wifiOnly
-          ? await (widget.unmeteredChecker ?? Connectivity.isUnmetered)()
-          : true;
-      final charging = rule.chargingOnly
-          ? await (widget.chargingChecker ?? PowerState.isCharging)()
-          : true;
-      final eligibility = evaluateEligibility(
-        rule: rule,
-        now: DateTime.now(),
-        unmetered: unmetered,
-        charging: charging,
-        permissionGranted: permissionGranted,
-      );
-      if (rule.lastResult == 'failed' || rule.lastResult == 'error') {
-        return 'Last run failed';
-      }
-      if (rule.lastResult == 'completed') {
-        return 'Last run: ${rule.lastUploadedCount} item(s) backed up';
-      }
-      if (!eligibility.isEligible) return eligibility.label;
-      return eligibility.label;
-    } catch (_) {
-      return 'Backup status unavailable';
-    }
-  }
-
-  Future<String> _statusLine(BackupRule rule) {
-    final key = _statusKeyFor(rule);
-    if (_statusFuture == null || _statusKey != key) {
-      _statusKey = key;
-      _statusFuture = _loadStatusLine(rule);
-    }
-    return _statusFuture!;
-  }
-
-  void _invalidateStatus() {
-    _statusFuture = null;
-    _statusKey = null;
-  }
-
-  void _refreshStatus() {
-    if (!mounted) return;
-    _invalidateStatus();
-    setState(() {});
-  }
-
-  void _onRunProgress() => _refreshStatus();
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -165,59 +100,51 @@ class _SettingsBackupCardState extends State<SettingsBackupCard>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    AutoBackupScheduler.instance.runProgress.removeListener(_onRunProgress);
+    _vm.removeListener(_refreshStatus);
+    if (_ownsViewModel) _vm.dispose();
     _statusRefreshTimer?.cancel();
     super.dispose();
   }
 
+  /// Invalidates the cached status and rebuilds.
+  void _refreshStatus() {
+    if (!mounted) return;
+    setState(() => _statusFuture = null);
+  }
+
+  /// Whether the rules box is open in this isolate.
+  bool get _boxOpen => Hive.isBoxOpen(AppConstants.backupRulesBox);
+
+  /// Lazily computes (and caches) the aggregate status line.
+  Future<String> _statusLine() {
+    return _statusFuture ??= _vm.aggregateStatus();
+  }
+
+  /// Enables or disables every source from the master switch.
+  ///
+  /// Per-source permission prompts are issued from the Backup screen, where
+  /// each source is visible; the aggregate toggle only flips state.
   Future<void> _toggle(bool value) async {
-    final rule = _rule;
-    if (rule == null) return;
-    rule.enabled = value;
-    await rule.save();
-    if (mounted) {
-      _invalidateStatus();
-      setState(() {});
-    }
-    if (value && mounted) {
-      final granted = await BackupPermissionHelper.promptForRule(context, rule);
-      if (!granted && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-                'Allow access to photos and videos to run the backup.'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-      if (mounted) {
-        _invalidateStatus();
-        setState(() {});
-      }
-    }
+    await _vm.setAllEnabled(value);
+    if (mounted) _refreshStatus();
   }
 
   @override
   Widget build(BuildContext context) {
-    final rulesBox = _rulesBox;
-    if (rulesBox == null) return const SizedBox.shrink();
-
+    if (!_boxOpen) return const SizedBox.shrink();
     final colors = Theme.of(context).extension<AppColorsExtension>()!;
-
     return ValueListenableBuilder<Box<BackupRule>>(
-      valueListenable: rulesBox.listenable(),
+      valueListenable: Hive.box<BackupRule>(AppConstants.backupRulesBox)
+          .listenable(),
       builder: (context, box, _) {
-        final rule = box.get('camera');
-        if (rule == null) return const SizedBox.shrink();
+        final sources = _vm.sources;
+        final enabled = sources.where((rule) => rule.enabled).length;
         return AppSurfaceCard(
           onTap: () async {
             await Navigator.of(context, rootNavigator: true).push(
               MaterialPageRoute(builder: (_) => const BackupScreen()),
             );
-            if (mounted) {
-              _invalidateStatus();
-              setState(() {});
-            }
+            if (mounted) _refreshStatus();
           },
           padding: const EdgeInsets.all(18),
           borderColor: colors.borderSubtle,
@@ -251,9 +178,9 @@ class _SettingsBackupCardState extends State<SettingsBackupCard>
                         ),
                         const SizedBox(height: 2),
                         FutureBuilder<String>(
-                          future: _statusLine(rule),
+                          future: _statusLine(),
                           initialData:
-                              rule.enabled ? 'Checking backup status…' : 'Off',
+                              enabled > 0 ? 'Checking backup status…' : 'Off',
                           builder: (context, snapshot) => Text(
                             snapshot.data ?? 'Checking backup status…',
                             style: TextStyle(
@@ -266,7 +193,7 @@ class _SettingsBackupCardState extends State<SettingsBackupCard>
                     ),
                   ),
                   Switch(
-                    value: rule.enabled,
+                    value: enabled > 0,
                     onChanged: _toggle,
                     activeThumbColor: colors.brandPrimary,
                   ),
@@ -274,8 +201,11 @@ class _SettingsBackupCardState extends State<SettingsBackupCard>
               ),
               const SizedBox(height: 12),
               Text(
-                'Backup to: root/Backup/Camera\n'
-                'An existing root "Backup" folder is adopted, not duplicated.',
+                sources.isEmpty
+                    ? 'No sources yet — open Auto Backup to add the Camera '
+                        'album or a device folder.'
+                    : '$enabled of ${sources.length} source(s) on · '
+                        'Backups go to root/Backup/<source>.',
                 style: TextStyle(
                   color: colors.textSecondary,
                   fontSize: 12,

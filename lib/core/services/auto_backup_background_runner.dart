@@ -194,8 +194,7 @@ class AutoBackupBackgroundRunner {
     final label = anyRan
         ? 'Backed up $photos photos, $videos videos'
         : outcomes
-            .firstWhere((o) => o.status == status,
-                orElse: () => outcomes.first)
+            .firstWhere((o) => o.status == status, orElse: () => outcomes.first)
             .label;
     return BackupRunOutcome(
       status: status,
@@ -233,11 +232,13 @@ class AutoBackupBackgroundRunner {
     }
     final result = collected.dataOrNull!;
     if (result.uploads.isEmpty) {
+      // Unreadable assets are permanent skips; only a capped batch means the
+      // next scheduled pass has more work (F2).
       return BackupRunOutcome(
         status: BackupRunStatus.ran,
         label: 'Already up to date',
         skippedUnresolvable: result.skippedUnresolvable,
-        needsRetry: result.plan.capped || result.skippedUnresolvable > 0,
+        needsRetry: result.plan.capped,
       );
     }
 
@@ -269,7 +270,10 @@ class AutoBackupBackgroundRunner {
     final metadataBatch = <Map<String, dynamic>>[];
     final seenTaskIds = <String>{};
     var failed = 0;
-    var unresolved = result.skippedUnresolvable;
+    // Scan-time unreadable assets are permanent skips; a path that fails to
+    // resolve at enqueue time is retried on a later pass.
+    final skippedUnresolvable = result.skippedUnresolvable;
+    var unresolved = 0;
     var photos = 0;
     var videos = 0;
 
@@ -330,8 +334,8 @@ class AutoBackupBackgroundRunner {
       }
 
       final fileMeta = outcome.dataOrNull!;
-      final destinationId =
-          fileMeta['file_id'] as String? ?? fileMeta['metadata_file_id'] as String?;
+      final destinationId = fileMeta['file_id'] as String? ??
+          fileMeta['metadata_file_id'] as String?;
       if (destinationId == null || destinationId.isEmpty) {
         failed++;
         AppLogger.e(
@@ -382,6 +386,8 @@ class AutoBackupBackgroundRunner {
     }
     await _backup.enforceRetention(rule);
 
+    // Scan-time skips are permanent and never hold the flag (F2). Enqueue
+    // failures, upload failures, and capped batches are retried.
     final needsRetry =
         failed > 0 || unresolved > 0 || result.plan.capped || watermarkFailed;
     return BackupRunOutcome(
@@ -389,7 +395,7 @@ class AutoBackupBackgroundRunner {
       label: 'Backed up $photos photos, $videos videos',
       uploadedPhotos: photos,
       uploadedVideos: videos,
-      skippedUnresolvable: unresolved,
+      skippedUnresolvable: skippedUnresolvable + unresolved,
       needsRetry: needsRetry,
     );
   }

@@ -19,6 +19,7 @@ import 'package:telstorage/core/services/auto_backup_engine.dart';
 import 'package:telstorage/core/services/auto_backup_scheduler.dart';
 import 'package:telstorage/core/services/auto_backup_service.dart';
 import 'package:telstorage/core/services/auto_backup_types.dart';
+import 'package:telstorage/core/services/backup_run_lease.dart';
 import 'package:telstorage/core/services/error_log_service.dart';
 import 'package:telstorage/core/services/transfer_queue_service.dart';
 import 'package:telstorage/features/upload/presentation/viewmodels/upload_view_model.dart';
@@ -718,6 +719,49 @@ void main() {
 
       expect(outcome.status, BackupRunStatus.failed);
       expect(outcome.label, 'Backup run failed');
+    });
+
+    test('a live background lease blocks the foreground run (F6)', () async {
+      final leaseBox = await Hive.openBox<String>(
+        AppConstants.backupRunLeaseBox,
+      );
+      await leaseBox.clear();
+      await BackupRunLease(leaseBox).claim(backgroundRunOwner, DateTime.now());
+      final photo = asset('lb1', 'IMG_LOCKED.jpg');
+      fakeService.plan = BackupPlan(
+        uploads: [
+          BackupUploadItem(asset: photo, destinationName: 'IMG_LOCKED.jpg'),
+        ],
+        adoptions: const [],
+      );
+      await rulesBox.put('camera', cameraRule());
+      await stateBox.put(AppConstants.autoBackupDueKey, true);
+
+      final scheduler = AutoBackupScheduler(
+        service: fakeService,
+        rulesBox: rulesBox,
+        stateBox: stateBox,
+        leaseBox: leaseBox,
+        uploadBloc: bloc,
+        registerTask: (name) async => registeredTasks.add(name),
+        cancelTask: (name) async => cancelledTasks.add(name),
+        resolvePath: (a) async =>
+            (path: '/fake/${a.title}', isTemporary: false),
+        notify: (title, body) async => notifications.add('$title|$body'),
+        isUnmetered: () async => true,
+        pollInterval: const Duration(milliseconds: 10),
+        watchTimeout: const Duration(seconds: 2),
+      );
+
+      final outcome = await scheduler.consumeDueFlag();
+
+      expect(outcome.status, BackupRunStatus.ineligible);
+      expect(outcome.label, contains('already running'));
+      expect(bloc.enqueued, isEmpty,
+          reason:
+              'The foreground must not enqueue while the worker holds the lease');
+      expect(stateBox.get(AppConstants.autoBackupDueKey), isTrue,
+          reason: 'A blocked run must leave the due flag for the lease holder');
     });
   });
 

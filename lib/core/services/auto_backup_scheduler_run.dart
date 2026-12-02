@@ -29,6 +29,16 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
         label: 'A backup is already running',
       );
     }
+    // F6: claim the cross-isolate lease so the WorkManager worker cannot run
+    // the same pass concurrently. Unknown box (unit tests) skips the claim.
+    final lease = runLease;
+    final now = DateTime.now();
+    if (lease != null && !await lease.claim(foregroundRunOwner, now)) {
+      return const BackupRunOutcome(
+        status: BackupRunStatus.ineligible,
+        label: 'A backup is already running in the background',
+      );
+    }
     _runInProgress = true;
     _runProgress.value = const BackupRunProgress(scanning: true);
     AppLogger.i('Backup run started type=${manual ? 'manual' : 'scheduled'}',
@@ -59,6 +69,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
     } finally {
       _runInProgress = false;
       _runProgress.value = null;
+      await lease?.release(foregroundRunOwner);
     }
   }
 

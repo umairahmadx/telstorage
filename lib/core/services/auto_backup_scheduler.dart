@@ -15,6 +15,7 @@ import 'package:telstorage/core/models/transfer_task.dart';
 import 'package:telstorage/core/services/auto_backup_engine.dart';
 import 'package:telstorage/core/services/auto_backup_service.dart';
 import 'package:telstorage/core/services/auto_backup_types.dart';
+import 'package:telstorage/core/services/backup_run_lease.dart';
 import 'package:telstorage/core/services/notification_service.dart';
 import 'package:telstorage/core/services/transfer_queue_service.dart';
 import 'package:telstorage/core/utils/app_logger.dart';
@@ -59,6 +60,7 @@ class AutoBackupScheduler {
   final AutoBackupService _service;
   final Box<BackupRule>? _rulesBox;
   final Box<bool>? _stateBox;
+  final Box<String>? _leaseBox;
   UploadBloc? _bloc;
   final BackupScheduleAction _registerTask;
   final BackupScheduleAction _cancelTask;
@@ -74,6 +76,7 @@ class AutoBackupScheduler {
     AutoBackupService? service,
     Box<BackupRule>? rulesBox,
     Box<bool>? stateBox,
+    Box<String>? leaseBox,
     UploadBloc? uploadBloc,
     BackupScheduleAction? registerTask,
     BackupScheduleAction? cancelTask,
@@ -85,6 +88,7 @@ class AutoBackupScheduler {
   })  : _service = service ?? AutoBackupService(),
         _rulesBox = rulesBox,
         _stateBox = stateBox,
+        _leaseBox = leaseBox,
         _bloc = uploadBloc,
         _registerTask = registerTask ?? _defaultRegister,
         _cancelTask = cancelTask ?? _defaultCancel,
@@ -101,6 +105,18 @@ class AutoBackupScheduler {
   /// Resolves the scheduler state box (opened in main.dart).
   Box<bool> get _state =>
       _stateBox ?? Hive.box<bool>(AppConstants.autoBackupStateBox);
+
+  /// Resolves the cross-isolate run lease (F6), or null when unavailable.
+  ///
+  /// Used to stop the app and the WorkManager worker running a backup at the
+  /// same time. Null in unit tests that do not open the lease box.
+  BackupRunLease? get runLease {
+    final box = _leaseBox ??
+        (Hive.isBoxOpen(AppConstants.backupRunLeaseBox)
+            ? Hive.box<String>(AppConstants.backupRunLeaseBox)
+            : null);
+    return box == null ? null : BackupRunLease(box);
+  }
 
   /// Attaches the UploadBloc pipeline (the bloc lives in the widget tree).
   void attachUploadBloc(UploadBloc bloc) => _bloc = bloc;

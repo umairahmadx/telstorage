@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hive/hive.dart';
 import 'package:telstorage/core/constants/app_constants.dart';
+import 'package:telstorage/core/models/backup_ledger_entry.dart';
 import 'package:telstorage/core/models/backup_rule.dart';
 import 'package:telstorage/core/services/auto_backup_scheduler.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
@@ -40,9 +41,14 @@ void main() {
     if (!Hive.isAdapterRegistered(4)) {
       Hive.registerAdapter(BackupRuleAdapter());
     }
+    if (!Hive.isAdapterRegistered(5)) {
+      Hive.registerAdapter(BackupLedgerEntryAdapter());
+    }
     rulesBox = await Hive.openBox<BackupRule>(AppConstants.backupRulesBox);
     await Hive.openBox<bool>(AppConstants.autoBackupStateBox);
+    await Hive.openBox<BackupLedgerEntry>(AppConstants.backupLedgerBox);
     await rulesBox.clear();
+    await Hive.box<BackupLedgerEntry>(AppConstants.backupLedgerBox).clear();
     await Hive.box<bool>(AppConstants.autoBackupStateBox).clear();
     await Hive.box<bool>(AppConstants.autoBackupStateBox)
         .put('backup_sources_seeded', true);
@@ -173,8 +179,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(rulesBox.get('camera')!.enabled, isTrue);
-      expect(
-          rulesBox.get('dir:/storage/emulated/0/MyFolder')!.enabled, isTrue,
+      expect(rulesBox.get('dir:/storage/emulated/0/MyFolder')!.enabled, isTrue,
           reason: 'The master switch governs every backup source');
     });
   });
@@ -228,8 +233,7 @@ void main() {
           reason: 'Tapping a non-camera row must open its settings');
     });
 
-    testWidgets('the destination copy follows the source name',
-        (tester) async {
+    testWidgets('the destination copy follows the source name', (tester) async {
       await tester.runAsync(seedFolderRule);
       await tester.pumpWidget(backupScreen());
       await tester.pump();
@@ -241,8 +245,70 @@ void main() {
           reason: 'Destination copy must not hardcode Camera');
     });
 
-    testWidgets('a removed Camera source is never resurrected',
-        (tester) async {
+    testWidgets('the expanded source shows its health summary', (tester) async {
+      await tester.runAsync(() async {
+        final camera = rulesBox.get('camera')!
+          ..enabled = true
+          ..albumFolderId = 'album-camera'
+          ..lastRunAt = DateTime(2026, 1, 1, 3)
+          ..lastResult = 'completed'
+          ..lastUploadedCount = 7
+          ..lastSkippedKnown = 2
+          ..lastSkippedUnreadable = 1;
+        await camera.save();
+        // Two ledger rows backed up by this source so the count is real.
+        final ledgerBox =
+            await Hive.openBox<BackupLedgerEntry>(AppConstants.backupLedgerBox);
+        await ledgerBox.put(
+          'a1',
+          BackupLedgerEntry(
+            assetId: 'a1',
+            fingerprint: 'fp-a1',
+            destFileId: 'cloud-a1',
+            destFolderId: 'album-camera',
+          ),
+        );
+        await ledgerBox.put(
+          'a2',
+          BackupLedgerEntry(
+            assetId: 'a2',
+            fingerprint: 'fp-a2',
+            destFileId: 'cloud-a2',
+            destFolderId: 'album-camera',
+          ),
+        );
+      });
+      await tester.pumpWidget(backupScreen());
+      await tester.pump();
+
+      await tester.tap(find.text('Camera'));
+      await tester.pump();
+
+      expect(find.textContaining('2 file(s) backed up'), findsOneWidget,
+          reason: 'The health section must show the backing-up totals');
+      expect(find.textContaining('3 skipped'), findsOneWidget,
+          reason: 'The skip breakdown (duplicates + unreadable) must show');
+    });
+
+    testWidgets('a failed last run is surfaced as an issue', (tester) async {
+      await tester.runAsync(() async {
+        final camera = rulesBox.get('camera')!
+          ..enabled = true
+          ..lastRunAt = DateTime(2026, 1, 1, 3)
+          ..lastResult = 'failed'
+          ..lastFailedUploads = 2;
+        await camera.save();
+      });
+      await tester.pumpWidget(backupScreen());
+      await tester.pump();
+
+      await tester.tap(find.text('Camera'));
+      await tester.pump();
+
+      expect(find.textContaining('2 upload(s) failed'), findsOneWidget);
+    });
+
+    testWidgets('a removed Camera source is never resurrected', (tester) async {
       await tester.runAsync(() async {
         await rulesBox.clear();
       });

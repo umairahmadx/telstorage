@@ -127,8 +127,10 @@ class _BackupScreenState extends State<BackupScreen> {
     }
     final albums = await DeviceMediaScanner.loadAlbums();
     if (!mounted) return;
-    final existing =
-        _vm.sources.where((r) => !r.isDirectory).map((r) => r.albumName.toLowerCase()).toSet();
+    final existing = _vm.sources
+        .where((r) => !r.isDirectory)
+        .map((r) => r.albumName.toLowerCase())
+        .toSet();
     final candidates = albums
         .where((a) =>
             !(a.pathEntity?.isAll ?? false) &&
@@ -361,8 +363,7 @@ class _BackupScreenState extends State<BackupScreen> {
                 progress.currentFileName!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style:
-                    TextStyle(color: colors.textSecondary, fontSize: 12),
+                style: TextStyle(color: colors.textSecondary, fontSize: 12),
               ),
             ],
           ],

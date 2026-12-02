@@ -96,6 +96,34 @@ class BackupRule extends HiveObject {
   @HiveField(19)
   bool? includeSubfolders;
 
+  /// Assets skipped because their fingerprint was already recorded.
+  @HiveField(20)
+  int lastSkippedKnown;
+
+  /// Assets skipped by the conservative backfill cutoff (A2).
+  @HiveField(21)
+  int lastSkippedBackfill;
+
+  /// Assets adopted from an existing cloud copy instead of re-uploading (A7).
+  @HiveField(22)
+  int lastSkippedCloudAdopted;
+
+  /// Assets larger than the whole per-run byte budget (E1).
+  @HiveField(23)
+  int lastSkippedOversized;
+
+  /// Assets excluded by the photos/videos toggles.
+  @HiveField(24)
+  int lastSkippedType;
+
+  /// Assets whose size or metadata could not be read.
+  @HiveField(25)
+  int lastSkippedUnreadable;
+
+  /// Uploads that failed during the last run.
+  @HiveField(26)
+  int lastFailedUploads;
+
   /// Constructs BackupRule.
   BackupRule({
     required this.id,
@@ -118,6 +146,13 @@ class BackupRule extends HiveObject {
     this.kind = 'album',
     this.sourcePath,
     this.includeSubfolders = true,
+    this.lastSkippedKnown = 0,
+    this.lastSkippedBackfill = 0,
+    this.lastSkippedCloudAdopted = 0,
+    this.lastSkippedOversized = 0,
+    this.lastSkippedType = 0,
+    this.lastSkippedUnreadable = 0,
+    this.lastFailedUploads = 0,
   });
 
   /// Whether this rule backs up a device directory tree instead of an album.

@@ -26,6 +26,18 @@ void main() {
       expect(rule.lastRunAt, isNull);
     });
 
+    test('run stat counters default to zero (append-only fields)', () {
+      final rule = BackupRule(id: 'camera', albumName: 'Camera');
+
+      expect(rule.lastSkippedKnown, 0);
+      expect(rule.lastSkippedBackfill, 0);
+      expect(rule.lastSkippedCloudAdopted, 0);
+      expect(rule.lastSkippedOversized, 0);
+      expect(rule.lastSkippedType, 0);
+      expect(rule.lastSkippedUnreadable, 0);
+      expect(rule.lastFailedUploads, 0);
+    });
+
     test('window check handles normal and midnight-spanning windows', () {
       final rule = BackupRule(id: 'camera', albumName: 'Camera');
 

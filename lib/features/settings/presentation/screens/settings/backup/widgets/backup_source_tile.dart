@@ -11,6 +11,7 @@ import 'package:telstorage/core/models/backup_rule.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
 import 'package:telstorage/features/settings/presentation/screens/settings/backup/backup_settings_cards.dart';
 import 'package:telstorage/features/settings/presentation/screens/settings/backup/viewmodel/backup_sources_view_model.dart';
+import 'package:telstorage/features/settings/presentation/screens/settings/backup/widgets/backup_health_section.dart';
 import 'package:telstorage/shared/widgets/app_surface_card.dart';
 
 /// Uniform backup-source row shared by every source kind.
@@ -140,16 +141,16 @@ class _BackupSourceTileState extends State<BackupSourceTile> {
                           : 'Device album',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          color: colors.textSecondary, fontSize: 12),
+                      style:
+                          TextStyle(color: colors.textSecondary, fontSize: 12),
                     ),
                     const SizedBox(height: 2),
                     FutureBuilder<String>(
                       future: _status,
                       builder: (context, snapshot) => Text(
                         snapshot.data ?? (rule.enabled ? 'Checking…' : 'Off'),
-                        style: TextStyle(
-                            color: colors.textTertiary, fontSize: 12),
+                        style:
+                            TextStyle(color: colors.textTertiary, fontSize: 12),
                       ),
                     ),
                   ],
@@ -172,13 +173,23 @@ class _BackupSourceTileState extends State<BackupSourceTile> {
         if (widget.expanded)
           Padding(
             padding: const EdgeInsets.only(top: 8, bottom: 8),
-            child: BackupSettingsCards(
-              rule: rule,
-              onMutate: (change) async {
-                await widget.onMutate(change);
-                if (mounted) _refreshStatus();
-              },
-            ),          ),
+            child: Column(
+              children: [
+                BackupHealthSection(
+                  health: widget.viewModel.healthFor(rule),
+                  now: DateTime.now(),
+                ),
+                const SizedBox(height: 16),
+                BackupSettingsCards(
+                  rule: rule,
+                  onMutate: (change) async {
+                    await widget.onMutate(change);
+                    if (mounted) _refreshStatus();
+                  },
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }

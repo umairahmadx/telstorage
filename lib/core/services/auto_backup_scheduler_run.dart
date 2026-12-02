@@ -208,6 +208,19 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
         rule.backfillDone = true;
         await rule.save();
       }
+      // Stamp the run so the dashboard reports the latest outcome and skips.
+      await _activeService.advanceWatermark(
+        rule: rule,
+        uploads: const [],
+        destFileIdsByAssetId: const {},
+        skippedKnown: result.plan.skippedKnown,
+        skippedBackfill: result.plan.skippedBackfill,
+        skippedCloudAdopted: result.plan.skippedCloudAdopted,
+        skippedOversized: result.plan.skippedOversized,
+        skippedType: result.plan.skippedType,
+        skippedUnreadable: result.skippedUnresolvable,
+        planCapped: result.plan.capped,
+      );
       return BackupRunOutcome(
         status: BackupRunStatus.ran,
         label: 'Already up to date',
@@ -409,6 +422,16 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
     var photos = 0;
     var videos = 0;
     var watermarkFailed = false;
+    if (completedIds.isEmpty && failedTasks > 0) {
+      // Every upload failed: stamp the failure so the dashboard does not
+      // keep showing an older, healthier result.
+      await _activeService.advanceWatermark(
+        rule: rule,
+        uploads: const [],
+        destFileIdsByAssetId: const {},
+        failedUploads: failedTasks,
+      );
+    }
     if (completedIds.isNotEmpty) {
       final destIds = <String, String>{
         for (final id in completedIds) planned[id]!.asset.assetId: id,
@@ -420,6 +443,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
         destFileIdsByAssetId: destIds,
         destFolderId: albumFolderId,
         destFolderIdsByAssetId: destFolderIdsByAssetId,
+        failedUploads: failedTasks,
       );
       watermarkFailed = watermark.isFailure;
       for (final upload in completedUploads) {

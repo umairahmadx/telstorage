@@ -200,8 +200,10 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
     final result = collected.dataOrNull!;
     final uploads = result.uploads;
     if (uploads.isEmpty) {
-      final backfillComplete =
-          backfill && !result.plan.capped && result.skippedUnresolvable == 0;
+      // A bounded batch or a still-active duplicate means more work remains;
+      // an unreadable asset is permanent and must not hold the run open, or
+      // the due flag never clears and the backfill never completes (F2).
+      final backfillComplete = backfill && !result.plan.capped;
       if (backfillComplete) {
         rule.backfillDone = true;
         await rule.save();
@@ -211,7 +213,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
         label: 'Already up to date',
         skippedUnresolvable: result.skippedUnresolvable,
         backfillComplete: backfillComplete,
-        needsRetry: result.plan.capped || result.skippedUnresolvable > 0,
+        needsRetry: result.plan.capped,
       );
     }
 
@@ -299,17 +301,13 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
           skippedUnresolvable: result.skippedUnresolvable + unresolved,
         );
       }
+      // Unresolvable assets are permanent skips, not pending work (F2).
       return BackupRunOutcome(
         status: BackupRunStatus.ran,
         label: 'Already up to date',
         skippedUnresolvable: result.skippedUnresolvable,
-        backfillComplete: backfill &&
-            !result.plan.capped &&
-            alreadyActive == 0 &&
-            result.skippedUnresolvable == 0,
-        needsRetry: result.plan.capped ||
-            alreadyActive > 0 ||
-            result.skippedUnresolvable > 0,
+        backfillComplete: backfill && !result.plan.capped && alreadyActive == 0,
+        needsRetry: result.plan.capped || alreadyActive > 0,
       );
     }
 
@@ -391,8 +389,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
           }
         }
       }
-      final processed =
-          tracker.processed + completedIds.length + failedTasks;
+      final processed = tracker.processed + completedIds.length + failedTasks;
       _runProgress.value = BackupRunProgress(
         completed: processed,
         total: tracker.total,
@@ -443,11 +440,12 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
       );
     }
 
+    // Permanently unreadable assets are excluded: they would otherwise keep
+    // the run in "needs retry" forever and never clear the due flag (F2).
     final complete = pending.isEmpty &&
         failedTasks == 0 &&
         !watermarkFailed &&
         allPlannedResolved &&
-        skippedUnresolvable == 0 &&
         !backfillPlanCapped;
     final label = watermarkFailed
         ? 'Backup uploaded, but completion could not be recorded'
@@ -469,7 +467,6 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
           pending.isNotEmpty ||
           backfillPlanCapped ||
           !allPlannedResolved ||
-          skippedUnresolvable > 0 ||
           watermarkFailed,
     );
   }

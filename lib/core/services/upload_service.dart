@@ -35,6 +35,7 @@ import '../models/transfer_task.dart';
 import '../errors/result.dart';
 import '../events/domain_event_bus.dart';
 import 'video_stream_server.dart';
+import 'upload_dedupe.dart';
 import 'upload_service_contract.dart';
 
 /// Handles chunked and streaming uploads to Telegram with non-blocking hashing and STORE ZIP packaging.
@@ -47,7 +48,8 @@ class UploadService implements UploadServiceContract {
 
   static const int _partSize = AppConstants.chunkSizeBytes; // 19 MB
 
-  Future<T> _withRetry<T>(Future<T> Function() fn, {int maxAttempts = 3}) async {
+  Future<T> _withRetry<T>(Future<T> Function() fn,
+      {int maxAttempts = 3}) async {
     for (int attempt = 1;; attempt++) {
       try {
         return await fn();
@@ -60,6 +62,20 @@ class UploadService implements UploadServiceContract {
     }
   }
 
+  /// Posts a completed-upload notification with the shared actions.
+  Future<void> _notifyComplete({
+    required String title,
+    required String body,
+  }) =>
+      NotificationService.instance.showCompletionNotification(
+        title: title,
+        body: body,
+        payload: 'transfer_upload',
+        actions: const [
+          AndroidNotificationAction('view_uploads', 'View Uploads',
+              showsUserInterface: true),
+        ],
+      );
   @override
   Future<Result<Map<String, dynamic>>> uploadFile(
     Uint8List? bytes,
@@ -69,6 +85,7 @@ class UploadService implements UploadServiceContract {
     String? filePath,
     int? fileLength,
     bool skipGlobalMetadataUpdate = false,
+    bool suppressCompletionNotification = false,
     String? taskId,
     String? precomputedHash,
     Uint8List? precomputedThumbnailBytes,
@@ -148,63 +165,25 @@ class UploadService implements UploadServiceContract {
         fileHash = hash;
 
         // ── Step 1.2: Check for SHA-256 Deduplication ──────────────────────────
-        if (hash.isNotEmpty) {
-          final existingFile = _hive.allFiles.firstWhere(
-            (f) =>
-                f.sha256Hash == hash &&
-                (f.sizeMb - sizeMb).abs() < 0.01 &&
-                f.metadataFileId != null,
-            orElse: () => FileRecord.empty(),
-          );
-
-        if (existingFile.fileId.isNotEmpty &&
-            existingFile.metadataFileId != null) {
-          AppLogger.i(
-              'Duplicate file hash detected for $name — linking existing remote chunks instantly!',
-              tag: 'UploadService');
-          internalOnProgress(0.90, 'Instant deduplication copy…');
-
-          final fileMeta = <String, dynamic>{
-            'file_id': fileId,
-            'name': name,
-            'folder_id': folderId,
-            'sha256': hash,
-            'size_mb': sizeMb,
-            'mime_type': mimeType,
-            'chunk_count': existingFile.chunkCount,
-            'uploaded_at': DateTime.now().toIso8601String(),
-            'metadata_message_id': existingFile.metadataMessageId,
-            'metadata_file_id': existingFile.metadataFileId,
-            if (existingFile.thumbnailFileId != null)
-              'thumbnail_file_id': existingFile.thumbnailFileId,
-          };
-
-          final savedFile = FileRecord.fromMap(fileMeta);
-          await _hive.saveFile(savedFile);
-          DomainEventBus.instance.fire(FileUploadedEvent(savedFile));
-
-          if (!skipGlobalMetadataUpdate) {
-            try {
-              final appMeta = await _metadata.fetch();
-              await _metadata.addFile(appMeta, fileMeta);
-            } catch (_) {}
+        final link = await UploadDeduplicator(_hive, _metadata).tryLink(
+          fileId: fileId,
+          name: name,
+          folderId: folderId,
+          hash: hash,
+          sizeMb: sizeMb,
+          mimeType: mimeType,
+          skipGlobalMetadataUpdate: skipGlobalMetadataUpdate,
+          onProgress: internalOnProgress,
+        );
+        if (link != null) {
+          if (!suppressCompletionNotification) {
+            await _notifyComplete(
+              title: 'Instant Upload Complete',
+              body: '$name linked instantly via deduplication.',
+            );
           }
-
-          internalOnProgress(1.0, 'Upload complete (Instant Deduplication)!');
-          TransferQueueService.instance.updateTask(fileId, status: TransferStatus.completed);
-
-          await NotificationService.instance.showCompletionNotification(
-            title: 'Instant Upload Complete',
-            body: '$name linked instantly via deduplication.',
-            payload: 'transfer_upload',
-            actions: const [
-              AndroidNotificationAction('view_uploads', 'View Uploads', showsUserInterface: true),
-            ],
-          );
-
-          return Success(fileMeta);
+          return Success(link.fileMeta);
         }
-      }
 
         // ── Step 1.5: Generate and Upload Thumbnail ────────────────────────────
         final resumeKey = hash.isNotEmpty ? hash : 'up_${fileId}_$totalBytes';
@@ -249,8 +228,13 @@ class UploadService implements UploadServiceContract {
               );
               thumbnailFileId = thumbUpload['file_id'] as String?;
               thumbnailMessageId = thumbUpload['message_id'] as int?;
-              if (thumbnailFileId != null) await resume.saveThumbnailFileId(resumeKey, thumbnailFileId);
-              if (thumbnailMessageId != null) await resume.saveThumbnailMessageId(resumeKey, thumbnailMessageId);
+              if (thumbnailFileId != null) {
+                await resume.saveThumbnailFileId(resumeKey, thumbnailFileId);
+              }
+              if (thumbnailMessageId != null) {
+                await resume.saveThumbnailMessageId(
+                    resumeKey, thumbnailMessageId);
+              }
             }
           } catch (e) {
             AppLogger.e('Thumbnail upload step failed for $name: $e',
@@ -309,7 +293,8 @@ class UploadService implements UploadServiceContract {
               ChunkResumeService.instance.getUploadedChunks(resumeKey);
           var uploadedBytesBefore = 0;
           final shaSink = AccumulatorSink<Digest>();
-          final shaInput = hash.isEmpty ? sha256.startChunkedConversion(shaSink) : null;
+          final shaInput =
+              hash.isEmpty ? sha256.startChunkedConversion(shaSink) : null;
 
           for (var i = 0; i < totalParts; i++) {
             final chunkIndex = i + 1;
@@ -415,7 +400,9 @@ class UploadService implements UploadServiceContract {
         DomainEventBus.instance.fire(FileUploadedEvent(savedFile));
         if (savedFile.isVideo) {
           final cMap = {for (final c in chunkInfos) c.index: c};
-          try { VideoStreamServer.instance.seedMetadata(fileId, cMap); } catch (_) {}
+          try {
+            VideoStreamServer.instance.seedMetadata(fileId, cMap);
+          } catch (_) {}
         }
 
         // Clean up cached chunk and thumbnail references upon successful commit
@@ -429,7 +416,8 @@ class UploadService implements UploadServiceContract {
             final appMeta = await _metadata.fetch();
             await _metadata.addFile(appMeta, fileMeta);
           } catch (e) {
-            AppLogger.w('Direct metadata update failed ($e), enqueuing background sync',
+            AppLogger.w(
+                'Direct metadata update failed ($e), enqueuing background sync',
                 tag: 'UploadService');
             final pending = PendingAction(
               id: const Uuid().v4(),
@@ -438,7 +426,8 @@ class UploadService implements UploadServiceContract {
               timestamp: DateTime.now(),
             );
             if (Hive.isBoxOpen(AppConstants.pendingActionsBox)) {
-              await Hive.box<PendingAction>(AppConstants.pendingActionsBox).put(pending.id, pending);
+              await Hive.box<PendingAction>(AppConstants.pendingActionsBox)
+                  .put(pending.id, pending);
               ServiceLocator.instance.syncQueue.processQueue();
             }
           }
@@ -446,15 +435,17 @@ class UploadService implements UploadServiceContract {
 
         internalOnProgress(1.0, 'Upload complete!');
         TransferQueueService.instance.updateTask(fileId,
-            progress: 1.0, currentStage: 'Upload complete!', status: TransferStatus.completed);
+            progress: 1.0,
+            currentStage: 'Upload complete!',
+            status: TransferStatus.completed);
         AppLogger.i('Upload complete: $name', tag: 'UploadService');
 
-        await NotificationService.instance.showCompletionNotification(
-          title: 'Upload Complete',
-          body: '$name has been successfully uploaded.',
-          payload: 'transfer_upload',
-          actions: const [AndroidNotificationAction('view_uploads', 'View Uploads', showsUserInterface: true)],
-        );
+        if (!suppressCompletionNotification) {
+          await _notifyComplete(
+            title: 'Upload Complete',
+            body: '$name has been successfully uploaded.',
+          );
+        }
 
         return Success(fileMeta);
       } catch (e, st) {
@@ -462,21 +453,28 @@ class UploadService implements UploadServiceContract {
             TransferQueueService.instance.isCancelled(transferId);
         if (wasCancelled) {
           try {
-            if (activeResumeKey != null) await ChunkResumeService.instance.clearFileCache(activeResumeKey);
-            if (fileHash != null && fileHash.isNotEmpty && fileHash != activeResumeKey) {
+            if (activeResumeKey != null) {
+              await ChunkResumeService.instance.clearFileCache(activeResumeKey);
+            }
+            if (fileHash != null &&
+                fileHash.isNotEmpty &&
+                fileHash != activeResumeKey) {
               await ChunkResumeService.instance.clearFileCache(fileHash);
             }
           } catch (_) {}
         }
         if (transferId != null) {
           TransferQueueService.instance.updateTask(transferId,
-              status: wasCancelled ? TransferStatus.cancelled : TransferStatus.failed,
+              status: wasCancelled
+                  ? TransferStatus.cancelled
+                  : TransferStatus.failed,
               error: wasCancelled ? null : e.toString());
         }
         AppLogger.e('Upload failed: $e',
             tag: 'UploadService', error: e, stackTrace: st);
         if (wasCancelled) return const Failure(CancelledFailure());
-        if (e is OfflineException || e.toString().contains('OfflineException')) {
+        if (e is OfflineException ||
+            e.toString().contains('OfflineException')) {
           return Failure(NetworkFailure(e.toString(), e));
         }
         return Failure(UnknownFailure('Upload failed: $e', e));
@@ -488,11 +486,13 @@ class UploadService implements UploadServiceContract {
   static List<Uint8List> splitBytesZeroCopy(Uint8List bytes, int partSize) {
     return [
       for (var i = 0; i < bytes.length; i += partSize)
-        Uint8List.sublistView(bytes, i, (i + partSize < bytes.length) ? i + partSize : bytes.length)
+        Uint8List.sublistView(bytes, i,
+            (i + partSize < bytes.length) ? i + partSize : bytes.length)
     ];
   }
 
   /// Batch update global metadata in 1 single API call for multi-file uploads.
-  Future<void> commitUploadBatch(List<Map<String, dynamic>> filesDataList) async =>
+  Future<void> commitUploadBatch(
+          List<Map<String, dynamic>> filesDataList) async =>
       await _metadata.addBatchFiles(filesDataList);
 }

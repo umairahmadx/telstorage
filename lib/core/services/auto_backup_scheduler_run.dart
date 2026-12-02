@@ -242,16 +242,6 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
     }
     final albumFolderId = pathResult.dataOrNull!.albumFolderId;
 
-    final freeSpace = await _activeService.ensureFreeSpaceFor(
-      uploads.map((u) => u.asset).toList(),
-    );
-    if (freeSpace.isFailure) {
-      return BackupRunOutcome(
-        status: BackupRunStatus.failed,
-        label: freeSpace.failureOrNull?.message ?? 'Low storage',
-      );
-    }
-
     final planned = <String, BackupUploadItem>{};
     final tasks = <UploadTask>[];
     final destFolders = <String, String>{};

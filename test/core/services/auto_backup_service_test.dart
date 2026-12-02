@@ -630,28 +630,5 @@ void main() {
       expect(ledgerBox.get('tree-1')!.destFolderId, 'sub-folder');
       expect(rule.lastUploadedCount, 1);
     });
-
-    test('free-space guard is a no-op for streaming uploads', () async {
-      final tight = AutoBackupService(
-        ledgerBox: ledgerBox,
-        freeSpaceBytes: () async => 100,
-      );
-      const asset = BackupAsset(
-        assetId: 'big',
-        title: 'MOV_BIG.mp4',
-        modifiedMs: 1749000000000,
-        sizeBytes: 1024,
-        isVideo: true,
-      );
-      final blocked = await tight.ensureFreeSpaceFor([asset]);
-      expect(blocked.isSuccess, isTrue);
-
-      final unknown = AutoBackupService(
-        ledgerBox: ledgerBox,
-        freeSpaceBytes: () async => null,
-      );
-      final allowed = await unknown.ensureFreeSpaceFor([asset]);
-      expect(allowed.isSuccess, isTrue);
-    });
   });
 }

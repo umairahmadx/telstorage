@@ -22,7 +22,15 @@ import 'package:telstorage/core/utils/app_logger.dart';
 
 /// Video extensions used to classify directory files (no MediaStore here).
 const Set<String> _videoExtensions = {
-  '.mp4', '.mov', '.mkv', '.avi', '.webm', '.m4v', '.3gp', '.ts', '.mpeg',
+  '.mp4',
+  '.mov',
+  '.mkv',
+  '.avi',
+  '.webm',
+  '.m4v',
+  '.3gp',
+  '.ts',
+  '.mpeg',
   '.mpg',
 };
 
@@ -87,8 +95,8 @@ Future<({List<BackupAsset> assets, int skippedUnresolvable})>
           relativePath: relDirPosix,
           modifiedMs: stat.modified.millisecondsSinceEpoch,
           sizeBytes: stat.size,
-          isVideo: _videoExtensions
-              .contains(p.extension(filePath).toLowerCase()),
+          isVideo:
+              _videoExtensions.contains(p.extension(filePath).toLowerCase()),
         ));
       } catch (_) {
         skippedUnresolvable++;
@@ -115,9 +123,8 @@ Map<String, CloudFileRef> cloudTreeFilesByPath(
     // item.relativePath starts with the sanitized root folder name; strip
     // it so keys match BackupAsset.containerPath (tree-relative).
     final slash = item.relativePath.indexOf('/');
-    final key = slash == -1
-        ? item.file.name
-        : item.relativePath.substring(slash + 1);
+    final key =
+        slash == -1 ? item.file.name : item.relativePath.substring(slash + 1);
     if (map.containsKey(key)) continue;
     map[key] = CloudFileRef(
       fileId: item.file.fileId,
@@ -154,6 +161,41 @@ MediaAlbum? findBackupAlbum(List<MediaAlbum> albums, String name) {
     if (album.name.toLowerCase() == lower) return album;
   }
   return null;
+}
+
+/// Pages through one album converting to engine DTOs without file reads.
+///
+/// Duplicate MediaStore rows are dropped: pagination can repeat rows when the
+/// library changes mid-scan, and uploading one twice while watermarking once
+/// would inflate the run counts.
+Future<({List<BackupAsset> assets, int skippedUnresolvable})> scanAlbumAssets(
+  MediaAlbum album, {
+  required Future<List<AssetEntity>> Function(
+    MediaAlbum album,
+    int page,
+    int pageSize,
+  ) loadPage,
+  required int pageSize,
+  required int maxPages,
+}) async {
+  final assets = <BackupAsset>[];
+  final seenIds = <String>{};
+  var skippedUnresolvable = 0;
+  for (var page = 0; page < maxPages; page++) {
+    final slice = await loadPage(album, page, pageSize);
+    if (slice.isEmpty) break;
+    for (final entity in slice) {
+      if (!seenIds.add(entity.id)) continue;
+      final dto = await backupAssetFromEntity(entity);
+      if (dto == null) {
+        skippedUnresolvable++;
+        continue;
+      }
+      assets.add(dto);
+    }
+    if (slice.length < pageSize) break;
+  }
+  return (assets: assets, skippedUnresolvable: skippedUnresolvable);
 }
 
 /// Converts one AssetEntity to a DTO; null when metadata is unreadable.
@@ -200,8 +242,7 @@ Future<Result<String>> resolveBackupSubfolderPath({
       return const Failure(
           NotFoundFailure('Backup path missing for subfolder'));
     }
-    final normalized =
-        p.normalize(relativeDir.trim()).replaceAll('\\', '/');
+    final normalized = p.normalize(relativeDir.trim()).replaceAll('\\', '/');
     if (normalized.isEmpty || normalized == '.') {
       return Success(rootId);
     }

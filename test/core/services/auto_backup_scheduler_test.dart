@@ -157,6 +157,14 @@ class _FakeBackupService extends AutoBackupService {
     String? destFolderId,
     Map<String, String>? destFolderIdsByAssetId,
     bool deleteReplaced = true,
+    int skippedKnown = 0,
+    int skippedBackfill = 0,
+    int skippedCloudAdopted = 0,
+    int skippedOversized = 0,
+    int skippedType = 0,
+    int skippedUnreadable = 0,
+    int failedUploads = 0,
+    bool planCapped = false,
   }) async {
     watermarkCalls.add(destFileIdsByAssetId);
     return const Success(null);

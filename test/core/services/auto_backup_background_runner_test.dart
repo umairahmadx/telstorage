@@ -77,6 +77,14 @@ class _FakeBackupService extends AutoBackupService {
     String? destFolderId,
     Map<String, String>? destFolderIdsByAssetId,
     bool deleteReplaced = true,
+    int skippedKnown = 0,
+    int skippedBackfill = 0,
+    int skippedCloudAdopted = 0,
+    int skippedOversized = 0,
+    int skippedType = 0,
+    int skippedUnreadable = 0,
+    int failedUploads = 0,
+    bool planCapped = false,
   }) async {
     watermarkCalls++;
     if (failWatermark) {
@@ -89,6 +97,14 @@ class _FakeBackupService extends AutoBackupService {
       destFolderId: destFolderId,
       destFolderIdsByAssetId: destFolderIdsByAssetId,
       deleteReplaced: deleteReplaced,
+      skippedKnown: skippedKnown,
+      skippedBackfill: skippedBackfill,
+      skippedCloudAdopted: skippedCloudAdopted,
+      skippedOversized: skippedOversized,
+      skippedType: skippedType,
+      skippedUnreadable: skippedUnreadable,
+      failedUploads: failedUploads,
+      planCapped: planCapped,
     );
   }
 
@@ -267,7 +283,10 @@ void main() {
 
     expect(outcome.needsRetry, isTrue);
     expect(stateBox.get(AppConstants.autoBackupDueKey), isTrue);
-    expect(backup.watermarkCalls, 0);
+    // The run is stamped (failed) so the dashboard is honest, but no ledger
+    // row is written for the failed asset.
+    expect(backup.watermarkCalls, 1);
+    expect(rulesBox.get('camera')!.lastResult, 'failed');
     expect(ledgerBox.get(asset.assetId), isNull);
   });
 
@@ -282,7 +301,10 @@ void main() {
 
     expect(outcome.needsRetry, isTrue);
     expect(stateBox.get(AppConstants.autoBackupDueKey), isTrue);
-    expect(backup.watermarkCalls, 0);
+    // The upload failed, so the run is stamped failed and no ledger row is
+    // written for the asset.
+    expect(backup.watermarkCalls, 1);
+    expect(rulesBox.get('camera')!.lastResult, 'failed');
     expect(ledgerBox.get(asset.assetId), isNull);
   });
 }

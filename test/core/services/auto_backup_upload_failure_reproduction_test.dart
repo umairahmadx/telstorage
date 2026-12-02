@@ -91,6 +91,14 @@ class _FolderCreatingBackupService extends AutoBackupService {
     String? destFolderId,
     Map<String, String>? destFolderIdsByAssetId,
     bool deleteReplaced = true,
+    int skippedKnown = 0,
+    int skippedBackfill = 0,
+    int skippedCloudAdopted = 0,
+    int skippedOversized = 0,
+    int skippedType = 0,
+    int skippedUnreadable = 0,
+    int failedUploads = 0,
+    bool planCapped = false,
   }) async =>
       const Success(null);
 }
@@ -105,7 +113,8 @@ void main() {
   late _FailingUploadBloc bloc;
 
   setUp(() async {
-    tempDir = await Directory.systemTemp.createTemp('backup_upload_fail_repro_');
+    tempDir =
+        await Directory.systemTemp.createTemp('backup_upload_fail_repro_');
     Hive.init(tempDir.path);
     if (!Hive.isAdapterRegistered(4)) {
       Hive.registerAdapter(BackupRuleAdapter());
@@ -173,7 +182,8 @@ void main() {
         rulesBox: rulesBox,
         stateBox: stateBox,
         uploadBloc: bloc,
-        resolvePath: (a) async => (path: '/dummy/path/IMG_0001.jpg', isTemporary: false),
+        resolvePath: (a) async =>
+            (path: '/dummy/path/IMG_0001.jpg', isTemporary: false),
         pollInterval: const Duration(milliseconds: 20),
         watchTimeout: const Duration(seconds: 2),
       );

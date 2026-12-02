@@ -534,6 +534,77 @@ void main() {
       expect(rule.lastUploadedCount, 1);
     });
 
+    test('watermark persists the run skip counters', () async {
+      final service = AutoBackupService(ledgerBox: ledgerBox);
+      final rule = cameraRule();
+      const asset = BackupAsset(
+        assetId: 'done-1',
+        title: 'IMG_DONE.jpg',
+        modifiedMs: 1749000000000,
+        sizeBytes: 1024,
+        isVideo: false,
+      );
+
+      await service.advanceWatermark(
+        rule: rule,
+        uploads: [
+          const BackupUploadItem(asset: asset, destinationName: 'IMG_DONE.jpg'),
+        ],
+        destFileIdsByAssetId: {'done-1': 'cloud-done-1'},
+        deleteReplaced: false,
+        skippedKnown: 4,
+        skippedBackfill: 2,
+        skippedCloudAdopted: 1,
+        skippedOversized: 3,
+        skippedType: 5,
+        skippedUnreadable: 2,
+        failedUploads: 0,
+        planCapped: false,
+      );
+
+      expect(rule.lastSkippedKnown, 4);
+      expect(rule.lastSkippedBackfill, 2);
+      expect(rule.lastSkippedCloudAdopted, 1);
+      expect(rule.lastSkippedOversized, 3);
+      expect(rule.lastSkippedType, 5);
+      expect(rule.lastSkippedUnreadable, 2);
+      expect(rule.lastResult, 'completed');
+    });
+
+    test('watermark records failed and partial outcomes honestly', () async {
+      const asset = BackupAsset(
+        assetId: 'a1',
+        title: 'IMG_A.jpg',
+        modifiedMs: 1749000000000,
+        sizeBytes: 1024,
+        isVideo: false,
+      );
+      final uploads = [
+        const BackupUploadItem(asset: asset, destinationName: 'IMG_A.jpg'),
+      ];
+
+      final failedRule = cameraRule();
+      await AutoBackupService(ledgerBox: ledgerBox).advanceWatermark(
+        rule: failedRule,
+        uploads: uploads,
+        destFileIdsByAssetId: const {},
+        deleteReplaced: false,
+        failedUploads: 1,
+      );
+      expect(failedRule.lastResult, 'failed');
+
+      final partialRule = cameraRule();
+      await AutoBackupService(ledgerBox: ledgerBox).advanceWatermark(
+        rule: partialRule,
+        uploads: uploads,
+        destFileIdsByAssetId: const {'a1': 'cloud-a1'},
+        deleteReplaced: false,
+        failedUploads: 1,
+      );
+      expect(partialRule.lastResult, 'partial');
+      expect(partialRule.lastFailedUploads, 1);
+    });
+
     test('watermark stores per-asset destination folders for trees', () async {
       final service = AutoBackupService(ledgerBox: ledgerBox);
       final rule = cameraRule();

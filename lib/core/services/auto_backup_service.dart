@@ -16,6 +16,7 @@ import 'package:telstorage/core/services/auto_backup_engine.dart';
 import 'package:telstorage/core/services/auto_backup_ledger.dart';
 import 'package:telstorage/core/services/auto_backup_sources.dart';
 import 'package:telstorage/core/services/auto_backup_types.dart';
+import 'package:telstorage/core/services/backup_run_stats.dart';
 import 'package:telstorage/core/services/file_manager.dart';
 import 'package:telstorage/core/services/folder_traversal_service.dart';
 import 'package:telstorage/core/services/hive_service.dart';
@@ -189,7 +190,12 @@ class AutoBackupService {
         if (album == null) {
           return Failure(NotFoundFailure('Album "${rule.albumName}" missing'));
         }
-        final scanned = await _scanAlbum(album);
+        final scanned = await scanAlbumAssets(
+          album,
+          loadPage: _loadPage,
+          pageSize: scanPageSize,
+          maxPages: maxScanPages,
+        );
         scannedAssets = scanned.assets;
         skippedUnresolvable = scanned.skippedUnresolvable;
       }
@@ -238,10 +244,9 @@ class AutoBackupService {
 
   /// Resolves `root/Backup/<Album>` idempotently, adopting collisions (D5).
   ///
-  /// Matches `(name == Backup, parentId == null)` first and adopts it;
-  /// creates via [FileManagerService.createFolder] only when missing, then
-  /// matches-or-creates the sanitized album child. Caches both ids on
-  /// [rule] when supplied. Foreground only.
+  /// Adopts an existing root `Backup` folder, creates it only when missing,
+  /// then matches-or-creates the sanitized album child. Caches both ids on
+  /// [rule]. Foreground only.
   Future<Result<BackupPath>> ensureBackupPath(
     String albumName, {
     BackupRule? rule,
@@ -304,7 +309,7 @@ class AutoBackupService {
   /// Skips assets missing from [destFileIdsByAssetId] so uncompleted items
   /// keep no ledger entry (E4). Deletes replaced cloud copies for edited
   /// assets (A3) best-effort, then evicts the ledger LRU (E5) and stamps
-  /// the rule run outcome.
+  /// the rule run outcome and skip breakdown ([stampRunStats]).
   Future<Result<void>> advanceWatermark({
     required BackupRule rule,
     required List<BackupUploadItem> uploads,
@@ -312,6 +317,14 @@ class AutoBackupService {
     String? destFolderId,
     Map<String, String>? destFolderIdsByAssetId,
     bool deleteReplaced = true,
+    int skippedKnown = 0,
+    int skippedBackfill = 0,
+    int skippedCloudAdopted = 0,
+    int skippedOversized = 0,
+    int skippedType = 0,
+    int skippedUnreadable = 0,
+    int failedUploads = 0,
+    bool planCapped = false,
   }) async {
     try {
       final now = DateTime.now();
@@ -344,9 +357,19 @@ class AutoBackupService {
         completed++;
       }
       await evictLedgerIfNeeded(_ledger, maxEntries: maxLedgerEntries);
-      rule.lastRunAt = now;
-      rule.lastResult = 'completed';
-      rule.lastUploadedCount = completed;
+      stampRunStats(
+        rule,
+        now: now,
+        completed: completed,
+        failed: failedUploads,
+        skippedKnown: skippedKnown,
+        skippedBackfill: skippedBackfill,
+        skippedCloudAdopted: skippedCloudAdopted,
+        skippedOversized: skippedOversized,
+        skippedType: skippedType,
+        skippedUnreadable: skippedUnreadable,
+        planCapped: planCapped,
+      );
       await _saveRule(rule);
       return const Success(null);
     } catch (e) {
@@ -417,11 +440,10 @@ class AutoBackupService {
 
   /// Pre-flight free-space guard — intentionally a no-op (always succeeds).
   ///
-  /// AutoBackup streams directly from MediaStore paths to Telegram without
-  /// local caching or disk duplication (RawStreamChunker reads in-place,
-  /// Mp4FastStartProjector uses virtual projection). No temporary files or
-  /// duplicated media are written to disk, so free space is not a precondition
-  /// for backup uploads. Retained as a no-op for API compatibility.
+  /// Uploads stream directly from MediaStore paths (RawStreamChunker reads
+  /// in-place, Mp4FastStartProjector uses virtual projection), so nothing is
+  /// duplicated to disk and free space is not a precondition. Kept for API
+  /// compatibility with the run pipeline.
   Future<Result<void>> ensureFreeSpaceFor(List<BackupAsset> assets) async {
     return const Success(null);
   }
@@ -455,30 +477,4 @@ class AutoBackupService {
         files: _files,
         cache: cache,
       );
-
-  /// Pages through one album converting to engine DTOs without file reads.
-  Future<({List<BackupAsset> assets, int skippedUnresolvable})> _scanAlbum(
-    MediaAlbum album,
-  ) async {
-    final assets = <BackupAsset>[];
-    final seenIds = <String>{};
-    var skippedUnresolvable = 0;
-    for (var page = 0; page < maxScanPages; page++) {
-      final slice = await _loadPage(album, page, scanPageSize);
-      if (slice.isEmpty) break;
-      for (final entity in slice) {
-        // MediaStore pagination can repeat rows when the library changes
-        // mid-scan; duplicates would upload twice but watermark once.
-        if (!seenIds.add(entity.id)) continue;
-        final dto = await backupAssetFromEntity(entity);
-        if (dto == null) {
-          skippedUnresolvable++;
-          continue;
-        }
-        assets.add(dto);
-      }
-      if (slice.length < scanPageSize) break;
-    }
-    return (assets: assets, skippedUnresolvable: skippedUnresolvable);
-  }
 }

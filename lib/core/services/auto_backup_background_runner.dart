@@ -5,7 +5,6 @@
  */
 
 import 'dart:io';
-import 'package:disk_space_plus/disk_space_plus.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hive/hive.dart';
 import 'package:photo_manager/photo_manager.dart';
@@ -91,10 +90,6 @@ class AutoBackupBackgroundRunner {
       hive: hive,
       fileManager: files,
       isUnmetered: Connectivity.isUnmetered,
-      freeSpaceBytes: () async {
-        final free = await DiskSpacePlus().getFreeDiskSpace;
-        return free?.toInt();
-      },
     );
     final uploads = UploadService(telegram, metadata, hive);
     final rules = Hive.box<BackupRule>(AppConstants.backupRulesBox);
@@ -253,15 +248,6 @@ class AutoBackupBackgroundRunner {
       );
     }
     final albumFolderId = pathResult.dataOrNull!.albumFolderId;
-    final freeSpace = await _backup.ensureFreeSpaceFor(
-      result.uploads.map((upload) => upload.asset).toList(),
-    );
-    if (freeSpace.isFailure) {
-      return BackupRunOutcome(
-        status: BackupRunStatus.failed,
-        label: freeSpace.failureOrNull?.message ?? 'Low storage',
-      );
-    }
 
     final completed = <BackupUploadItem>[];
     final destinationIds = <String, String>{};
@@ -311,6 +297,9 @@ class AutoBackupBackgroundRunner {
         filePath: resolved.path,
         fileLength: upload.asset.sizeBytes,
         skipGlobalMetadataUpdate: true,
+        // The scheduler emits one "Backup complete" summary; per-file
+        // notifications would storm the tray during a backfill (F4).
+        suppressCompletionNotification: true,
         taskId: taskId,
       );
 

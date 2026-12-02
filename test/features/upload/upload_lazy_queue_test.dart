@@ -37,6 +37,7 @@ class _MockUploadService implements UploadService {
     String? filePath,
     int? fileLength,
     bool skipGlobalMetadataUpdate = false,
+    bool suppressCompletionNotification = false,
     String? taskId,
     String? precomputedHash,
     int? precomputedCrc,
@@ -247,10 +248,8 @@ void main() {
       }
       // Cleanup runs after the mock records the upload; poll for deletion
       // instead of a fixed delay to avoid flakes under load.
-      final deleteDeadlineA =
-          DateTime.now().add(const Duration(seconds: 5));
-      while (await fileA.exists() &&
-          DateTime.now().isBefore(deleteDeadlineA)) {
+      final deleteDeadlineA = DateTime.now().add(const Duration(seconds: 5));
+      while (await fileA.exists() && DateTime.now().isBefore(deleteDeadlineA)) {
         await Future<void>.delayed(const Duration(milliseconds: 30));
       }
 
@@ -265,10 +264,8 @@ void main() {
       while (!mockUploadService.uploadedFiles.contains('batch_b.jpg')) {
         await Future<void>.delayed(const Duration(milliseconds: 30));
       }
-      final deleteDeadlineB =
-          DateTime.now().add(const Duration(seconds: 5));
-      while (await fileB.exists() &&
-          DateTime.now().isBefore(deleteDeadlineB)) {
+      final deleteDeadlineB = DateTime.now().add(const Duration(seconds: 5));
+      while (await fileB.exists() && DateTime.now().isBefore(deleteDeadlineB)) {
         await Future<void>.delayed(const Duration(milliseconds: 30));
       }
 
@@ -278,7 +275,8 @@ void main() {
       await bloc.close();
     });
 
-    test('Test 5: Preserves folderId on queued UploadTask and delivers it to uploadFile',
+    test(
+        'Test 5: Preserves folderId on queued UploadTask and delivers it to uploadFile',
         () async {
       final file = File('${tempDir.path}/nested_doc.pdf');
       await file.writeAsBytes(Uint8List.fromList([1, 2, 3, 4, 5]));
@@ -357,12 +355,14 @@ void main() {
       final bloc = UploadBloc();
       bloc.add(AddUploads([task]));
 
-      while (!mockUploadService.uploadedFiles.contains('large_stream_video.mp4')) {
+      while (
+          !mockUploadService.uploadedFiles.contains('large_stream_video.mp4')) {
         await Future<void>.delayed(const Duration(milliseconds: 30));
       }
       await Future<void>.delayed(const Duration(milliseconds: 50));
 
-      expect(mockUploadService.uploadedFilePaths['large_stream_video.mp4'], equals(largeFile.path));
+      expect(mockUploadService.uploadedFilePaths['large_stream_video.mp4'],
+          equals(largeFile.path));
       expect(mockUploadService.uploadedBytes['large_stream_video.mp4'], isNull);
 
       await bloc.close();

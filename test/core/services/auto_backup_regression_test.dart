@@ -1,8 +1,8 @@
 /*
  * File: auto_backup_regression_test.dart
  * Description: Regression tests for the five auto-backup root causes:
- *   (1) dependency wiring — AutoBackupService constructed with DiskSpacePlus-backed
- *       FreeSpaceProvider and Connectivity.isUnmetered hook;
+ *   (1) dependency wiring — AutoBackupService constructed with the
+ *       Connectivity.isUnmetered hook;
  *   (2) rule eligibility — BackupRule stores createdAt and passes eligibility gates;
  *   (3) isolate startup / box cleanup — HiveService.clearAll() clears all three
  *       auto-backup boxes;
@@ -23,16 +23,8 @@ import 'package:telstorage/core/models/folder_record.dart';
 import 'package:telstorage/core/services/auto_backup_scheduler.dart';
 import 'package:telstorage/core/services/auto_backup_engine.dart';
 import 'package:telstorage/core/services/auto_backup_service.dart';
-import 'package:telstorage/core/services/auto_backup_types.dart';
 import 'package:telstorage/core/services/hive_service.dart';
 import 'package:telstorage/core/errors/result.dart';
-
-/// Helper function for DiskSpacePlus free space probe.
-/// Used in auto-backup dependency wiring tests.
-Future<int?> _diskSpacePlusWrapped() async {
-  final free = await Future<double>.value(10.5);
-  return free.toInt();
-}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -101,23 +93,6 @@ void main() {
 
       expect(
           AutoBackupScheduler.instance.activeServiceForTesting, same(service));
-    });
-
-    test('AutoBackupService accepts DiskSpacePlus-compatible freeSpaceBytes',
-        () async {
-      FreeSpaceProvider diskSpacePlusWrapped = _diskSpacePlusWrapped;
-      final free = await Future<double>.value(10.5);
-      expect(await diskSpacePlusWrapped(), free.toInt());
-
-      final service = AutoBackupService(
-        ledgerBox: ledgerBox,
-        freeSpaceBytes: diskSpacePlusWrapped,
-      );
-
-      final rule = cameraRule(enabled: false);
-      final result = await service.isEligibleNow(rule);
-      expect(result.isSuccess, isTrue);
-      expect(result.dataOrNull!.reason, BackupBlockReason.disabled);
     });
 
     test('AutoBackupService accepts Connectivity.isUnmetered-shaped hook',

@@ -33,6 +33,21 @@ class NotificationService {
     instance._initAttempted = true;
   }
 
+  /// When true, [showCompletionNotification] counts calls instead of posting a
+  /// platform notification. Test-only; never set in production.
+  @visibleForTesting
+  static bool recordCompletionForTesting = false;
+
+  /// Number of completion notifications requested while recording is enabled.
+  @visibleForTesting
+  static int get completionNotificationCount => _completionCount;
+
+  /// Resets the test-only completion counter.
+  @visibleForTesting
+  static void resetCompletionCountForTesting() => _completionCount = 0;
+
+  static int _completionCount = 0;
+
   /// Initialize notification settings for Android and iOS.
   Future<void> init() async {
     if (_initialized || _initAttempted) return;
@@ -436,6 +451,10 @@ class NotificationService {
     String? payload,
     List<AndroidNotificationAction>? actions,
   }) async {
+    if (recordCompletionForTesting) {
+      _completionCount++;
+      return;
+    }
     if (!_initialized && !_initAttempted) await init();
     if (!_initialized) return;
 

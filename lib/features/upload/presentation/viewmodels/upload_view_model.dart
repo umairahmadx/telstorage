@@ -326,6 +326,9 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
       filePath: task.path,
       fileLength: task.fileSizeOnDisk ?? task.size,
       skipGlobalMetadataUpdate: isBatch,
+      // Bulk queues (including backup) stay quiet per file; the batch finish
+      // and the backup summary are the aggregate signals.
+      suppressCompletionNotification: isBatch,
       taskId: task.id,
       precomputedHash: task.precomputedHash,
       precomputedThumbnailBytes: task.precomputedThumbnailBytes,

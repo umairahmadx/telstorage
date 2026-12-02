@@ -33,7 +33,6 @@ import 'telegram_rate_limiter.dart';
 import 'auto_backup_scheduler.dart';
 import 'auto_backup_service.dart';
 import 'account_reset_service.dart';
-import 'package:disk_space_plus/disk_space_plus.dart';
 import 'package:telstorage/core/utils/connectivity.dart';
 import '../../features/storage/data/repositories/storage_repository.dart';
 import 'upload_service_contract.dart';
@@ -228,17 +227,11 @@ class ServiceLocator {
         hive: _hive,
       );
 
-      // AutoBackupService wired with production hooks. Free-space probe is
-      // backed by disk_space_plus; null (unknown) fails closed in the service
-      // (E3) so a backup never proceeds when free space cannot be determined.
+      // AutoBackupService wired with production hooks.
       _autoBackupService = AutoBackupService(
         hive: _hive,
         fileManager: _fileManager,
         isUnmetered: Connectivity.isUnmetered,
-        freeSpaceBytes: () async {
-          final free = await DiskSpacePlus().getFreeDiskSpace;
-          return free?.toInt();
-        },
       );
       AutoBackupScheduler.instance.configureService(_autoBackupService);
 

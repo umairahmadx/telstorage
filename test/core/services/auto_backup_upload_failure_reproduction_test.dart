@@ -80,10 +80,6 @@ class _FolderCreatingBackupService extends AutoBackupService {
   }
 
   @override
-  Future<Result<void>> ensureFreeSpaceFor(List<BackupAsset> assets) async =>
-      const Success(null);
-
-  @override
   Future<Result<void>> advanceWatermark({
     required BackupRule rule,
     required List<BackupUploadItem> uploads,

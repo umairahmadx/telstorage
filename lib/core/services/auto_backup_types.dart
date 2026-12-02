@@ -8,10 +8,6 @@ import 'package:photo_manager/photo_manager.dart';
 import 'package:telstorage/core/services/auto_backup_engine.dart';
 import 'package:telstorage/core/services/device_media_scanner.dart';
 
-/// Free-space probe in bytes; null means unknown and FAILS CLOSED (see E3).
-/// A backup must never proceed when free space cannot be determined.
-typedef FreeSpaceProvider = Future<int?> Function();
-
 /// Permission prompt hook (F2). Defaults to DeviceMediaScanner.
 typedef BackupRequestPermission = Future<bool> Function();
 
@@ -47,7 +43,9 @@ typedef BackupNotifier = Future<void> Function(String title, String body);
 String backupDiagnosticFailure(String reason) {
   final value = reason.toLowerCase();
   if (value.contains('permission')) return 'permission_or_access';
-  if (value.contains('space') || value.contains('storage')) return 'storage_check';
+  if (value.contains('space') || value.contains('storage')) {
+    return 'storage_check';
+  }
   if (value.contains('path') || value.contains('folder')) {
     return 'destination_setup';
   }

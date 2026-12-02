@@ -15,6 +15,7 @@ abstract class UploadServiceContract {
     String? filePath,
     int? fileLength,
     bool skipGlobalMetadataUpdate = false,
+    bool suppressCompletionNotification = false,
     String? taskId,
     String? precomputedHash,
     Uint8List? precomputedThumbnailBytes,

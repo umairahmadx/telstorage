@@ -28,6 +28,7 @@ class _FakeUploadService extends Fake implements UploadService {
     String? filePath,
     int? fileLength,
     bool skipGlobalMetadataUpdate = false,
+    bool suppressCompletionNotification = false,
     String? taskId,
     String? precomputedHash,
     Uint8List? precomputedThumbnailBytes,

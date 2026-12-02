@@ -72,6 +72,9 @@ class _FakeBackupService extends AutoBackupService {
   bool lastIncludeBackfill = false;
   bool failCollection = false;
 
+  /// Unresolvable-asset count reported by collectDueAssets.
+  int skippedUnresolvable = 0;
+
   /// Optional per-rule plan builder (multi-rule runs).
   BackupPlan Function(BackupRule rule)? planBuilder;
 
@@ -119,7 +122,10 @@ class _FakeBackupService extends AutoBackupService {
     if (failCollection) {
       return const Failure(UnknownFailure('Backup scan failed'));
     }
-    return Success(BackupCollectResult(plan: planBuilder?.call(rule) ?? plan));
+    return Success(BackupCollectResult(
+      plan: planBuilder?.call(rule) ?? plan,
+      skippedUnresolvable: skippedUnresolvable,
+    ));
   }
 
   @override
@@ -494,6 +500,45 @@ void main() {
       expect(rulesBox.get('camera')!.backfillDone, isTrue);
     });
 
+    test('a permanently unresolvable asset does not wedge retry or backfill',
+        () async {
+      // One corrupt asset that can never be read must not keep the run in
+      // "needs retry" forever: that would re-arm the due flag every resume,
+      // never mark the backfill done, and re-scan with no uploads each time.
+      fakeService.skippedUnresolvable = 1;
+      fakeService.plan = const BackupPlan(uploads: [], adoptions: []);
+      final rule = cameraRule()..backfillDone = false;
+      await rulesBox.put('camera', rule);
+      await stateBox.put(AppConstants.autoBackupDueKey, true);
+      final scheduler = buildScheduler();
+
+      final outcome = await scheduler.consumeDueFlag(backfill: true);
+
+      expect(outcome.needsRetry, isFalse,
+          reason: 'Permanent skips are not transient failures');
+      expect(rulesBox.get('camera')!.backfillDone, isTrue,
+          reason: 'Backfill completes even when one file is unreadable');
+      expect(stateBox.get(AppConstants.autoBackupDueKey), isFalse,
+          reason: 'The due flag must clear so runs stop repeating');
+    });
+
+    test('a capped plan still requires a retry', () async {
+      fakeService.plan = const BackupPlan(
+        uploads: [],
+        adoptions: [],
+        capped: true,
+      );
+      await rulesBox.put('camera', cameraRule());
+      await stateBox.put(AppConstants.autoBackupDueKey, true);
+      final scheduler = buildScheduler();
+
+      final outcome = await scheduler.consumeDueFlag();
+
+      expect(outcome.needsRetry, isTrue,
+          reason: 'Capping means more work remains in the next batch');
+      expect(stateBox.get(AppConstants.autoBackupDueKey), isTrue);
+    });
+
     test('backup outcomes are persisted in diagnostic logs', () async {
       final logBox = await Hive.openBox(AppConstants.errorLogsBox);
       ErrorLogService.withBox(logBox);
@@ -655,8 +700,11 @@ void main() {
       expect(outcome.status, BackupRunStatus.ran);
     });
 
-    test('unexpected exception in eligibility is caught and returns failed outcome', () async {
-      fakeService.throwOnEligibility = StateError('unexpected eligibility boom');
+    test(
+        'unexpected exception in eligibility is caught and returns failed outcome',
+        () async {
+      fakeService.throwOnEligibility =
+          StateError('unexpected eligibility boom');
       final rule = cameraRule();
       await rulesBox.put('camera', rule);
       await stateBox.put(AppConstants.autoBackupDueKey, true);

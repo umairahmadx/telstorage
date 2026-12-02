@@ -280,11 +280,66 @@ void main() {
           uploadedAt: DateTime(2025, 7, 1),
         ),
       );
+      // The cloud copy must still exist in the local files index for the
+      // fingerprint match to skip it (A6).
+      await HiveService.instance.saveFile(FileRecord(
+        fileId: 'cloud-a1',
+        name: 'IMG_001.jpg',
+        folderId: 'album-folder',
+        metadataMessageId: 1,
+        sizeMb: 0.001,
+        mimeType: 'image/jpeg',
+        uploadedAt: DateTime(2025, 7, 1),
+        chunkCount: 1,
+        sha256Hash: 'h',
+      ));
       final result = await service.collectDueAssets(cameraRule());
       expect(result.isSuccess, isTrue);
       final collected = result.dataOrNull!;
       expect(collected.uploads.map((u) => u.asset.assetId), ['a2']);
       expect(collected.plan.skippedKnown, 1);
+    });
+
+    test('ledger hit whose cloud copy is gone is re-queued (A6)', () async {
+      final gone = _FakeAsset(
+        id: 'a1',
+        title: 'IMG_001.jpg',
+        modifiedDateSecond: 1749000000,
+        fileSize: 1024,
+      );
+      final service = AutoBackupService(
+        ledgerBox: ledgerBox,
+        requestPermission: () async => true,
+        loadAlbums: () async => [cameraAlbum()],
+        loadPage: (album, page, pageSize) async => page == 0 ? [gone] : [],
+      );
+      const knownDto = BackupAsset(
+        assetId: 'a1',
+        title: 'IMG_001.jpg',
+        modifiedMs: 1749000000000,
+        sizeBytes: 1024,
+        isVideo: false,
+      );
+      await ledgerBox.put(
+        'a1',
+        BackupLedgerEntry(
+          assetId: 'a1',
+          fingerprint: knownDto.fingerprint,
+          destFileId: 'deleted-file',
+          uploadedAt: DateTime(2025, 7, 1),
+        ),
+      );
+      // No FileRecord for 'deleted-file': the user deleted the copy in-app.
+
+      final result = await service.collectDueAssets(cameraRule());
+
+      expect(result.isSuccess, isTrue);
+      final collected = result.dataOrNull!;
+      expect(collected.uploads.map((u) => u.asset.assetId), ['a1'],
+          reason: 'A deleted backup copy must be uploaded again');
+      expect(collected.plan.skippedKnown, 0);
+      expect(collected.uploads.single.replacesFileId, isNull,
+          reason: 'Stale destFileId must not be deleted again');
     });
 
     test('unreadable size counts as skippedUnresolvable', () async {
@@ -318,16 +373,14 @@ void main() {
         ledgerBox: ledgerBox,
         requestPermission: () async => true,
         loadAlbums: () async => [cameraAlbum()],
-        loadPage: (album, page, pageSize) async =>
-            page == 0 ? [dup, dup] : [],
+        loadPage: (album, page, pageSize) async => page == 0 ? [dup, dup] : [],
       );
       final result = await service.collectDueAssets(cameraRule());
       expect(result.isSuccess, isTrue);
       expect(result.dataOrNull!.uploads.length, 1);
     });
 
-    test('directory rule scans subfolders with tree-relative paths',
-        () async {
+    test('directory rule scans subfolders with tree-relative paths', () async {
       final root = Directory(p.join(tempDir.path, 'Docs'))..createSync();
       File(p.join(root.path, 'a.txt')).writeAsStringSync('a');
       Directory(p.join(root.path, 'sub')).createSync();
@@ -436,9 +489,8 @@ void main() {
       expect(second.dataOrNull, first.dataOrNull);
       expect(files.createdFolders, ['Camera', 'sub', 'deep']);
       expect(files.createdParents['sub'], rule.albumFolderId);
-      final subId = HiveService.instance.allFolders
-          .firstWhere((f) => f.name == 'sub')
-          .id;
+      final subId =
+          HiveService.instance.allFolders.firstWhere((f) => f.name == 'sub').id;
       expect(files.createdParents['deep'], subId);
 
       final rootLevel =
@@ -482,8 +534,7 @@ void main() {
       expect(rule.lastUploadedCount, 1);
     });
 
-    test('watermark stores per-asset destination folders for trees',
-        () async {
+    test('watermark stores per-asset destination folders for trees', () async {
       final service = AutoBackupService(ledgerBox: ledgerBox);
       final rule = cameraRule();
       const asset = BackupAsset(

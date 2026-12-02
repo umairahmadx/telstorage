@@ -187,8 +187,7 @@ class AutoBackupService {
         final albums = await _loadAlbums();
         final album = findBackupAlbum(albums, rule.albumName);
         if (album == null) {
-          return Failure(
-              NotFoundFailure('Album "${rule.albumName}" missing'));
+          return Failure(NotFoundFailure('Album "${rule.albumName}" missing'));
         }
         final scanned = await _scanAlbum(album);
         scannedAssets = scanned.assets;
@@ -197,6 +196,11 @@ class AutoBackupService {
       final cloudByName = rule.isDirectory
           ? cloudTreeFilesByPath(_hive, rule.albumFolderId)
           : cloudFilesByName(_hive, rule.albumFolderId);
+      // Every file id still present locally; a ledger row whose copy was
+      // deleted in-app must be re-queued, not skipped (invariant A6).
+      final existingCloudFileIds = <String>{
+        for (final file in _hive.allFiles) file.fileId,
+      };
       final byId = <String, BackupLedgerEntry>{};
       final byPath = <String, BackupLedgerEntry>{};
       for (final entry in _ledger.values) {
@@ -217,6 +221,7 @@ class AutoBackupService {
         ledgerByAssetId: byId,
         ledgerByPath: byPath,
         cloudFilesByName: cloudByName,
+        existingCloudFileIds: existingCloudFileIds,
         includeBackfill: includeBackfill,
         maxItems: maxItems,
         maxBytes: maxBytes,

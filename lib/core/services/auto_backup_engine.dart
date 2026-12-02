@@ -231,12 +231,21 @@ String uniqueDestinationName(String name, Set<String> takenNames) {
 
 /// Plans one run: which assets to upload, which ledger rows to repair, and what
 /// was skipped. Pure — no I/O, no hidden clock reads.
+///
+/// [existingCloudFileIds] is the set of file ids still present in the local
+/// files index. A ledger row only proves the asset was uploaded once; the
+/// copy can have been deleted in-app since (invariant A6), so a fingerprint
+/// match is trusted for skipping only while its [BackupLedgerEntry.destFileId]
+/// is still in this set. Stale ids are re-uploaded and never handed to the
+/// replacement path, so nothing is deleted twice. When null (existence
+/// unknown), the ledger is trusted; production always supplies the set.
 BackupPlan planRun({
   required BackupRule rule,
   required List<BackupAsset> assets,
   required Map<String, BackupLedgerEntry> ledgerByAssetId,
   required Map<String, BackupLedgerEntry> ledgerByPath,
   required Map<String, CloudFileRef> cloudFilesByName,
+  Set<String>? existingCloudFileIds,
   bool includeBackfill = false,
   int maxItems = 200,
   int maxBytes = 2147483648,
@@ -244,6 +253,11 @@ BackupPlan planRun({
   final uploads = <BackupUploadItem>[];
   final adoptions = <BackupAdoption>[];
   final takenNames = cloudFilesByName.keys.toSet();
+  // Reverse index so a replaced copy can free the name it occupies (A3/A8).
+  final namesByFileId = <String, String>{};
+  cloudFilesByName.forEach((name, ref) {
+    namesByFileId.putIfAbsent(ref.fileId, () => name);
+  });
   final cutoffMs = rule.createdAt?.millisecondsSinceEpoch;
   var skippedKnown = 0;
   var skippedBackfill = 0;
@@ -272,15 +286,21 @@ BackupPlan planRun({
     final byId = ledgerByAssetId[asset.assetId];
     final byPath = ledgerByPath[asset.containerPath];
     final known = byId ?? byPath;
+    final knownDestId = known?.destFileId;
+    // The cloud copy backs the ledger row only while it still exists (A6).
+    // A null set means existence is unknown, so the ledger is trusted.
+    final destExists = knownDestId != null &&
+        (existingCloudFileIds == null ||
+            existingCloudFileIds.contains(knownDestId));
 
-    if (known != null && known.fingerprint == asset.fingerprint) {
+    if (known != null && known.fingerprint == asset.fingerprint && destExists) {
       if (byId == null) {
         adoptions.add(BackupAdoption(
           key: asset.assetId,
           fingerprint: asset.fingerprint,
           replacedKey: known.assetId,
           lastKnownPath: asset.containerPath,
-          destFileId: known.destFileId,
+          destFileId: knownDestId,
         ));
       }
       skippedKnown++;
@@ -301,8 +321,8 @@ BackupPlan planRun({
     if (known == null) {
       // Directory rules key cloud copies by tree-relative path so identically
       // named files in different subfolders never adopt each other (A7).
-      final cloud =
-          cloudFilesByName[asset.containerPath] ?? cloudFilesByName[asset.title];
+      final cloud = cloudFilesByName[asset.containerPath] ??
+          cloudFilesByName[asset.title];
       // Size tolerance mirrors the UploadService dedupe threshold (under
       // 0.01 MB) so an MB-to-bytes round trip never misses a match (A7).
       if (cloud != null &&
@@ -331,6 +351,14 @@ BackupPlan planRun({
       break;
     }
 
+    // An edited asset frees the name of the copy it replaces so the new
+    // upload keeps the original destination name instead of drifting to
+    // ` (2)` (A3/A8). A stale id never frees anything: that copy is gone.
+    if (destExists) {
+      final replacedName = namesByFileId[knownDestId];
+      if (replacedName != null) takenNames.remove(replacedName);
+    }
+
     final destinationName = uniqueDestinationName(asset.title, takenNames);
     takenNames.add(destinationName);
     plannedBytes += asset.sizeBytes;
@@ -338,7 +366,7 @@ BackupPlan planRun({
     uploads.add(BackupUploadItem(
       asset: asset,
       destinationName: destinationName,
-      replacesFileId: known?.destFileId,
+      replacesFileId: destExists ? knownDestId : null,
     ));
   }
 

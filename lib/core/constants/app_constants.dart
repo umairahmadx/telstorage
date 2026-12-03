@@ -71,8 +71,17 @@ class AppConstants {
   /// by the foreground scheduler (set by the Workmanager due-check).
   static const String autoBackupDueKey = 'auto_backup_due';
 
+  /// Hive box holding the cross-isolate backup run lease (F6).
+  ///
+  /// Stores the owner id and claim timestamp so the foreground app and the
+  /// WorkManager isolate cannot run a backup at the same time.
+  static const String backupRunLeaseBox = 'backup_run_lease';
 
+  /// Lease entry key for the owning process id.
+  static const String backupRunLeaseOwnerKey = 'owner';
 
+  /// Lease entry key for the claim timestamp in milliseconds since epoch.
+  static const String backupRunLeaseAtKey = 'claimed_at_ms';
 
   // ── Secure Storage Keys ──────────────────────────────────────────────────
 

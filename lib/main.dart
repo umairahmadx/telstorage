@@ -66,9 +66,12 @@ void callbackDispatcher() {
             await Hive.openBox<BackupRule>(AppConstants.backupRulesBox);
         final stateBox =
             await Hive.openBox<bool>(AppConstants.autoBackupStateBox);
+        final leaseBox =
+            await Hive.openBox<String>(AppConstants.backupRunLeaseBox);
         final scheduler = AutoBackupScheduler(
           rulesBox: rulesBox,
           stateBox: stateBox,
+          leaseBox: leaseBox,
         );
         try {
           final armed = await scheduler.checkDueInBackground();
@@ -89,7 +92,7 @@ void callbackDispatcher() {
         final outcome = await AutoBackupBackgroundRunner.runProduction();
         debugPrint(
             "WorkManager: background backup result=${outcome.status.name} "
-                "label=${outcome.label}");
+            "label=${outcome.label}");
         final summary = 'Background backup result=${outcome.status.name} '
             'photos=${outcome.uploadedPhotos} '
             'videos=${outcome.uploadedVideos} '
@@ -183,6 +186,9 @@ Future<void> main() async {
   );
   await HiveService.openBoxDefensively<bool>(
     AppConstants.autoBackupStateBox,
+  );
+  await HiveService.openBoxDefensively<String>(
+    AppConstants.backupRunLeaseBox,
   );
 
   // Initialize ErrorLogService & Hive Box

@@ -19,6 +19,7 @@ import 'package:telstorage/core/models/pending_action.dart';
 import 'package:telstorage/core/services/auto_backup_engine.dart';
 import 'package:telstorage/core/services/auto_backup_service.dart';
 import 'package:telstorage/core/services/auto_backup_types.dart';
+import 'package:telstorage/core/services/backup_run_lease.dart';
 import 'package:telstorage/core/services/error_log_service.dart';
 import 'package:telstorage/core/services/file_manager.dart';
 import 'package:telstorage/core/services/hive_service.dart';
@@ -126,11 +127,15 @@ class AutoBackupBackgroundRunner {
     await HiveService.openBoxDefensively<bool>(
       AppConstants.autoBackupStateBox,
     );
+    await HiveService.openBoxDefensively<String>(
+      AppConstants.backupRunLeaseBox,
+    );
     await HiveService.openBoxDefensively(AppConstants.errorLogsBox);
   }
 
   /// Runs one due scheduled pass and leaves the due flag armed on failure.
   Future<BackupRunOutcome> run({DateTime? now}) async {
+    final at = now ?? DateTime.now();
     final due =
         _state.get(AppConstants.autoBackupDueKey, defaultValue: false) ?? false;
     if (!due) {
@@ -140,23 +145,47 @@ class AutoBackupBackgroundRunner {
       );
     }
 
-    final rules = _rules.values.where((rule) => rule.enabled).toList();
-    if (rules.isEmpty) {
+    // F6: do not run while the app is already backing up. Leave the due flag
+    // armed so the app (or the next worker) performs the pass.
+    final lease = _runLease;
+    if (lease != null && !await lease.claim(backgroundRunOwner, at)) {
       return const BackupRunOutcome(
-        status: BackupRunStatus.noRule,
-        label: 'Off',
+        status: BackupRunStatus.ineligible,
+        label: 'A backup is already running in the app',
       );
     }
+    try {
+      final rules = _rules.values.where((rule) => rule.enabled).toList();
+      if (rules.isEmpty) {
+        return const BackupRunOutcome(
+          status: BackupRunStatus.noRule,
+          label: 'Off',
+        );
+      }
 
-    final outcomes = <BackupRunOutcome>[];
-    for (final rule in rules) {
-      outcomes.add(await _runRule(rule, now: now));
+      final outcomes = <BackupRunOutcome>[];
+      for (final rule in rules) {
+        outcomes.add(await _runRule(rule, now: now));
+      }
+      final merged = _mergeOutcomes(outcomes);
+      if (merged.status == BackupRunStatus.ran && !merged.needsRetry) {
+        await _state.put(AppConstants.autoBackupDueKey, false);
+      }
+      return merged;
+    } finally {
+      await lease?.release(backgroundRunOwner);
     }
-    final merged = _mergeOutcomes(outcomes);
-    if (merged.status == BackupRunStatus.ran && !merged.needsRetry) {
-      await _state.put(AppConstants.autoBackupDueKey, false);
+  }
+
+  /// Cross-isolate run lease (F6), or null when the box is not open.
+  BackupRunLease? get _runLease {
+    try {
+      return Hive.isBoxOpen(AppConstants.backupRunLeaseBox)
+          ? BackupRunLease(Hive.box<String>(AppConstants.backupRunLeaseBox))
+          : null;
+    } catch (_) {
+      return null;
     }
-    return merged;
   }
 
   /// Combines per-rule outcomes; a single rule keeps its exact outcome.

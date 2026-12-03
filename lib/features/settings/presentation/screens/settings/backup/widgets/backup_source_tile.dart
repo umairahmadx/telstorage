@@ -12,6 +12,7 @@ import 'package:telstorage/core/theme/app_theme.dart';
 import 'package:telstorage/features/settings/presentation/screens/settings/backup/backup_settings_cards.dart';
 import 'package:telstorage/features/settings/presentation/screens/settings/backup/viewmodel/backup_sources_view_model.dart';
 import 'package:telstorage/features/settings/presentation/screens/settings/backup/widgets/backup_health_section.dart';
+import 'package:telstorage/features/settings/presentation/screens/settings/backup/widgets/backup_restore_dialog.dart';
 import 'package:telstorage/shared/widgets/app_surface_card.dart';
 
 /// Uniform backup-source row shared by every source kind.
@@ -180,6 +181,8 @@ class _BackupSourceTileState extends State<BackupSourceTile> {
                   now: DateTime.now(),
                 ),
                 const SizedBox(height: 16),
+                _restoreCard(colors),
+                const SizedBox(height: 16),
                 BackupSettingsCards(
                   rule: rule,
                   onMutate: (change) async {
@@ -191,6 +194,60 @@ class _BackupSourceTileState extends State<BackupSourceTile> {
             ),
           ),
       ],
+    );
+  }
+
+  /// Action card restoring this source's backup to the device.
+  Widget _restoreCard(AppColorsExtension colors) {
+    final rule = widget.rule;
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(6),
+      borderColor: colors.borderSubtle,
+      child: ListTile(
+        leading: Icon(Icons.restore_outlined, color: colors.textPrimary),
+        title: Text('Restore to device',
+            style: TextStyle(color: colors.textPrimary, fontSize: 14)),
+        subtitle: Text(
+            'Copy this backup back to TelStorage/Backup/${rule.albumName}',
+            style: TextStyle(color: colors.textSecondary, fontSize: 12)),
+        trailing: Icon(Icons.chevron_right, color: colors.textTertiary),
+        onTap: () => _startRestore(rule),
+      ),
+    );
+  }
+
+  /// Shows the restore confirmation and enqueues the restore.
+  Future<void> _startRestore(BackupRule rule) async {
+    final plan = widget.viewModel.planRestoreFor(rule);
+    if (!mounted) return;
+    if (plan == null || plan.totalFiles == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('No backup found for "${rule.albumName}" yet.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    final decision = await showBackupRestoreDialog(
+      context,
+      sourceName: rule.albumName,
+      fileCount: plan.totalFiles,
+      totalSizeMb: plan.totalSizeMb,
+    );
+    if (decision == null || !mounted) return;
+    final result = await widget.viewModel.restoreSource(
+      rule,
+      policy: decision.policy,
+    );
+    if (!mounted) return;
+    final message = result.fold(
+      (summary) => 'Restoring ${summary.enqueued} file(s)… '
+          'Follow progress in Downloads.',
+      (failure) => failure.message,
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
     );
   }
 }

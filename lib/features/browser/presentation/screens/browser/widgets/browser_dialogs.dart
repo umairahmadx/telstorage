@@ -282,8 +282,7 @@ abstract final class BrowserDialogs {
       sha256Hash: '',
     );
 
-    final existing =
-        context.read<TransferCubit>().getShareJob(folder.id);
+    final existing = context.read<TransferCubit>().getShareJob(folder.id);
 
     showModalBottomSheet(
       context: context,
@@ -401,9 +400,10 @@ abstract final class BrowserDialogs {
     if (ok == true) {
       context.read<BrowserBloc>().add(DownloadFolder(
             folder,
-            conflictResolver: (fileName) =>
-                AppDialogs.showFileConflictDialog(context,
-                    fileName: fileName, isBatch: true),
+            conflictResolver: (fileName) => AppDialogs.showFileConflictDialog(
+                context,
+                fileName: fileName,
+                isBatch: true),
           ));
     }
   }

@@ -35,6 +35,9 @@ class AppBatchActionBar extends StatelessWidget {
   /// Callback to batch share selected items.
   final VoidCallback? onShare;
 
+  /// Callback to restore selected backup items to the device.
+  final VoidCallback? onRestore;
+
   /// Constructs AppBatchActionBar.
   const AppBatchActionBar({
     super.key,
@@ -47,6 +50,7 @@ class AppBatchActionBar extends StatelessWidget {
     this.onCopy,
     this.onDownload,
     this.onShare,
+    this.onRestore,
   });
 
   @override
@@ -107,6 +111,12 @@ class AppBatchActionBar extends StatelessWidget {
                 icon: const Icon(Icons.share_rounded),
                 tooltip: 'Share selected',
                 onPressed: onShare,
+              ),
+            if (onRestore != null)
+              IconButton(
+                icon: const Icon(Icons.restore_rounded),
+                tooltip: 'Restore selected to device',
+                onPressed: onRestore,
               ),
             if (onCopy != null)
               IconButton(

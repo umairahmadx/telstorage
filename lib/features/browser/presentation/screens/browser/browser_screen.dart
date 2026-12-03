@@ -10,6 +10,7 @@ import 'package:telstorage/core/constants/app_constants.dart';
 import 'package:telstorage/core/services/document_viewer_cache_service.dart';
 import 'package:telstorage/core/services/image_viewer_cache_service.dart';
 import 'package:telstorage/core/services/service_locator.dart';
+import 'package:telstorage/core/services/backup_restore_service.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
 import 'package:telstorage/features/viewer/presentation/screens/audio_player/audio_player_screen.dart';
 import 'package:telstorage/features/viewer/presentation/screens/document_viewer/document_viewer_screen.dart';
@@ -202,23 +203,31 @@ class _BrowserScreenState extends State<BrowserScreen> {
                           onDownload: () =>
                               BrowserBatchActions.handleBatchDownload(
                                   context, state),
-                          onDelete: () =>
-                              BrowserBatchActions.handleBatchDelete(
-                                  context, state),
-                          onMove: () => context.read<BrowserBloc>().add(
-                                SetClipboard(
-                                  mode: ClipboardMode.move,
-                                  fileIds: state.selectedFileIds,
-                                  folderIds: state.selectedFolderIds,
-                                  sourceFolderId: state.currentFolderId,
-                                )),
-                          onCopy: () => context.read<BrowserBloc>().add(
-                                SetClipboard(
-                                  mode: ClipboardMode.copy,
-                                  fileIds: state.selectedFileIds,
-                                  folderIds: state.selectedFolderIds,
-                                  sourceFolderId: state.currentFolderId,
-                                )),
+                          onRestore: state.currentFolderId != null &&
+                                  backupSourceNameForFolder(
+                                        folderId: state.currentFolderId!,
+                                        allFolders: state.folders,
+                                      ) !=
+                                      null
+                              ? () => BrowserBatchActions.handleBatchRestore(
+                                  context, state)
+                              : null,
+                          onDelete: () => BrowserBatchActions.handleBatchDelete(
+                              context, state),
+                          onMove: () =>
+                              context.read<BrowserBloc>().add(SetClipboard(
+                                    mode: ClipboardMode.move,
+                                    fileIds: state.selectedFileIds,
+                                    folderIds: state.selectedFolderIds,
+                                    sourceFolderId: state.currentFolderId,
+                                  )),
+                          onCopy: () =>
+                              context.read<BrowserBloc>().add(SetClipboard(
+                                    mode: ClipboardMode.copy,
+                                    fileIds: state.selectedFileIds,
+                                    folderIds: state.selectedFolderIds,
+                                    sourceFolderId: state.currentFolderId,
+                                  )),
                         );
                       }),
                   ],
@@ -232,7 +241,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
                     bottom: state.isMultiSelect ? 76 : 16,
                     child: BrowserFloatingClipboardBar(
                       state: state,
-                      onCancel: () => context.read<BrowserBloc>().add(ClearClipboard()),
+                      onCancel: () =>
+                          context.read<BrowserBloc>().add(ClearClipboard()),
                       onPaste: () => context
                           .read<BrowserBloc>()
                           .add(PasteClipboard(state.currentFolderId)),

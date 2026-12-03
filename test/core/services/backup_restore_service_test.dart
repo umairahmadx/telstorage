@@ -1,0 +1,348 @@
+/*
+ * File: backup_restore_service_test.dart
+ * Description: Unit tests for the restore-from-backup orchestration —
+ * source resolution, tree planning, restore-subpath layout, conflict policy,
+ * and the offline guard.
+ */
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:telstorage/core/models/backup_rule.dart';
+import 'package:telstorage/core/models/download_conflict_policy.dart';
+import 'package:telstorage/core/models/file_record.dart';
+import 'package:telstorage/core/models/folder_record.dart';
+import 'package:telstorage/core/services/backup_restore_service.dart';
+
+/// Records enqueued downloads without touching the real queue.
+class _RecordingDownloadQueue {
+  /// One entry per enqueued file: (fileId, subpath, policy).
+  final List<({String fileId, String? subpath, DownloadConflictPolicy policy})>
+      calls = [];
+
+  /// File ids considered already present on disk (conflict simulation).
+  final Set<String> existingOnDisk = {};
+
+  /// Reports whether [file] would collide at [subpath].
+  Future<bool> checkConflict(String fileId) async =>
+      existingOnDisk.contains(fileId);
+
+  /// Records one enqueue.
+  Future<void> enqueue(
+    FileRecord file, {
+    String? subpath,
+    DownloadConflictPolicy policy = DownloadConflictPolicy.overwrite,
+  }) async {
+    calls.add((fileId: file.fileId, subpath: subpath, policy: policy));
+  }
+}
+
+FolderRecord folder(String id, String name, {String? parentId}) => FolderRecord(
+      id: id,
+      name: name,
+      parentId: parentId,
+      createdAt: DateTime(2026, 1, 1),
+    );
+
+FileRecord file(String id, String name, String folderId, {double mb = 1}) =>
+    FileRecord(
+      fileId: id,
+      name: name,
+      folderId: folderId,
+      metadataMessageId: 1,
+      sizeMb: mb,
+      mimeType: 'image/jpeg',
+      uploadedAt: DateTime(2026, 1, 1),
+      chunkCount: 1,
+      sha256Hash: 'h',
+    );
+
+BackupRule cameraRule({String? albumFolderId}) => BackupRule(
+      id: 'camera',
+      albumName: 'Camera',
+      enabled: true,
+      albumFolderId: albumFolderId,
+    );
+
+void main() {
+  group('resolveSourceFolder (album source)', () {
+    test('uses the cached album folder id when present', () {
+      final folders = [
+        folder('backup-root', 'Backup'),
+        folder('camera-folder', 'Camera', parentId: 'backup-root'),
+      ];
+
+      final resolved = resolveBackupSourceFolder(
+        rule: cameraRule(albumFolderId: 'camera-folder'),
+        allFolders: folders,
+      );
+
+      expect(resolved, 'camera-folder');
+    });
+
+    test('resolves by sanitized name under the Backup root when uncached', () {
+      final folders = [
+        folder('backup-root', 'Backup'),
+        folder('screens-folder', 'Screenshots', parentId: 'backup-root'),
+        folder('unrelated', 'Screenshots'),
+      ];
+      final rule = BackupRule(
+        id: 'album:Screenshots',
+        albumName: 'Screenshots',
+      );
+
+      final resolved = resolveBackupSourceFolder(
+        rule: rule,
+        allFolders: folders,
+      );
+
+      expect(resolved, 'screens-folder',
+          reason: 'Must match the Backup child, not an unrelated folder');
+    });
+
+    test('returns null when the source has no backup folder', () {
+      final folders = [folder('backup-root', 'Backup')];
+
+      final resolved = resolveBackupSourceFolder(
+        rule: cameraRule(),
+        allFolders: folders,
+      );
+
+      expect(resolved, isNull);
+    });
+  });
+
+  group('planRestore', () {
+    test('collects the full descendant tree and its size', () {
+      final folders = [
+        folder('src', 'Camera'),
+        folder('sub', 'Trip', parentId: 'src'),
+      ];
+      final files = [
+        file('f1', 'a.jpg', 'src', mb: 2),
+        file('f2', 'b.jpg', 'sub', mb: 3),
+      ];
+
+      final plan = planBackupRestore(
+        sourceFolderId: 'src',
+        allFolders: folders,
+        allFiles: files,
+      );
+
+      expect(plan.items.length, 2);
+      expect(plan.totalFiles, 2);
+      expect(plan.totalSizeMb, closeTo(5.0, 0.001));
+    });
+
+    test('an empty source folder plans zero files', () {
+      final plan = planBackupRestore(
+        sourceFolderId: 'empty',
+        allFolders: [folder('empty', 'Camera')],
+        allFiles: const [],
+      );
+
+      expect(plan.totalFiles, 0);
+    });
+  });
+
+  group('enqueueRestore', () {
+    late _RecordingDownloadQueue queue;
+
+    setUp(() => queue = _RecordingDownloadQueue());
+
+    test('prefixes the restore subpath with Backup/<source>/<tree>', () async {
+      final folders = [
+        folder('src', 'Camera'),
+        folder('sub', 'Trip', parentId: 'src'),
+      ];
+      final files = [
+        file('f1', 'a.jpg', 'src'),
+        file('f2', 'b.jpg', 'sub'),
+      ];
+      final plan = planBackupRestore(
+        sourceFolderId: 'src',
+        allFolders: folders,
+        allFiles: files,
+      );
+
+      final summary = await enqueueBackupRestore(
+        plan: plan,
+        sourceName: 'Camera',
+        policy: DownloadConflictPolicy.keepBoth,
+        enqueue: queue.enqueue,
+        checkConflict: queue.checkConflict,
+      );
+
+      expect(summary.enqueued, 2);
+      final byId = {for (final c in queue.calls) c.fileId: c};
+      expect(byId['f1']!.subpath, 'Backup/Camera',
+          reason: 'Root files land directly under the source folder');
+      expect(byId['f2']!.subpath, 'Backup/Camera/Trip',
+          reason: 'Nested files mirror their subfolder tree');
+      expect(byId['f1']!.policy, DownloadConflictPolicy.keepBoth);
+    });
+
+    test('skip policy skips files already on disk', () async {
+      final files = [file('f1', 'a.jpg', 'src'), file('f2', 'b.jpg', 'src')];
+      final plan = planBackupRestore(
+        sourceFolderId: 'src',
+        allFolders: [folder('src', 'Camera')],
+        allFiles: files,
+      );
+      queue.existingOnDisk.add('f1');
+
+      final summary = await enqueueBackupRestore(
+        plan: plan,
+        sourceName: 'Camera',
+        policy: DownloadConflictPolicy.skip,
+        enqueue: queue.enqueue,
+        checkConflict: queue.checkConflict,
+      );
+
+      expect(summary.enqueued, 1);
+      expect(summary.skipped, 1);
+      expect(queue.calls.single.fileId, 'f2');
+    });
+
+    test('keepBoth enqueues every file regardless of conflicts', () async {
+      final files = [file('f1', 'a.jpg', 'src')];
+      final plan = planBackupRestore(
+        sourceFolderId: 'src',
+        allFolders: [folder('src', 'Camera')],
+        allFiles: files,
+      );
+      queue.existingOnDisk.add('f1');
+
+      final summary = await enqueueBackupRestore(
+        plan: plan,
+        sourceName: 'Camera',
+        policy: DownloadConflictPolicy.keepBoth,
+        enqueue: queue.enqueue,
+        checkConflict: queue.checkConflict,
+      );
+
+      expect(summary.enqueued, 1);
+      expect(summary.skipped, 0);
+    });
+
+    test('a selection restore keeps its own first folder segment', () async {
+      // Selections resolve relative to the chosen folder, so a nested folder's
+      // name must not be stripped (stripRootSegment: false).
+      final folders = [
+        folder('root', 'Backup'),
+        folder('cam', 'Camera', parentId: 'root'),
+        folder('trip', 'Trip', parentId: 'cam'),
+      ];
+      final files = [file('f1', 'a.jpg', 'trip')];
+      final plan = planSelectionRestore(
+        folderIds: const {'trip'},
+        fileIds: const {},
+        allFolders: folders,
+        allFiles: files,
+      );
+
+      await enqueueBackupRestore(
+        plan: plan,
+        sourceName: 'Camera',
+        policy: DownloadConflictPolicy.keepBoth,
+        stripRootSegment: false,
+        enqueue: queue.enqueue,
+        checkConflict: queue.checkConflict,
+      );
+
+      expect(queue.calls.single.subpath, 'Backup/Camera/Trip',
+          reason: 'The selected folder name is a real path segment');
+    });
+  });
+
+  group('browser selection support', () {
+    test('names the source folder for any folder inside a Backup tree', () {
+      final folders = [
+        folder('root', 'Backup'),
+        folder('cam', 'Camera', parentId: 'root'),
+        folder('trip', 'Trip', parentId: 'cam'),
+      ];
+
+      expect(
+        backupSourceNameForFolder(folderId: 'cam', allFolders: folders),
+        'Camera',
+      );
+      expect(
+        backupSourceNameForFolder(folderId: 'trip', allFolders: folders),
+        'Camera',
+        reason: 'Documents nested deeper still restore under their source',
+      );
+      expect(
+        backupSourceNameForFolder(folderId: 'root', allFolders: folders),
+        isNull,
+      );
+    });
+
+    test('returns null for a folder outside any Backup tree', () {
+      final folders = [
+        folder('work', 'Work'),
+        folder('sub', 'Sub', parentId: 'work'),
+      ];
+
+      expect(
+        backupSourceNameForFolder(folderId: 'sub', allFolders: folders),
+        isNull,
+      );
+    });
+
+    test('plans a selection restore with the selected files only', () {
+      final folders = [
+        folder('root', 'Backup'),
+        folder('cam', 'Camera', parentId: 'root'),
+      ];
+      final files = [
+        file('f1', 'a.jpg', 'cam', mb: 2),
+        file('f2', 'b.jpg', 'cam', mb: 3),
+      ];
+
+      final plan = planSelectionRestore(
+        folderIds: const {},
+        fileIds: const {'f1'},
+        allFolders: folders,
+        allFiles: files,
+      );
+
+      expect(plan.totalFiles, 1);
+      expect(plan.totalSizeMb, closeTo(2.0, 0.001));
+    });
+  });
+
+  group('offline guard', () {
+    test('returns a failure and enqueues nothing when offline', () async {
+      final queue = _RecordingDownloadQueue();
+      final result = await restoreBackupSource(
+        rule: cameraRule(albumFolderId: 'src'),
+        allFolders: [folder('src', 'Camera')],
+        allFiles: [file('f1', 'a.jpg', 'src')],
+        online: false,
+        policy: DownloadConflictPolicy.keepBoth,
+        enqueue: queue.enqueue,
+        checkConflict: queue.checkConflict,
+      );
+
+      expect(result.isFailure, isTrue);
+      expect(result.failureOrNull!.message.toLowerCase(), contains('offline'));
+      expect(queue.calls, isEmpty);
+    });
+
+    test('returns a failure when the source has no backup folder', () async {
+      final queue = _RecordingDownloadQueue();
+      final result = await restoreBackupSource(
+        rule: cameraRule(),
+        allFolders: [folder('backup-root', 'Backup')],
+        allFiles: const [],
+        online: true,
+        policy: DownloadConflictPolicy.keepBoth,
+        enqueue: queue.enqueue,
+        checkConflict: queue.checkConflict,
+      );
+
+      expect(result.isFailure, isTrue);
+      expect(
+          result.failureOrNull!.message.toLowerCase(), contains('no backup'));
+    });
+  });
+}

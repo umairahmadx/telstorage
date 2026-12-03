@@ -11,13 +11,17 @@ import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import 'package:telstorage/core/constants/app_constants.dart';
+import 'package:telstorage/core/errors/result.dart';
 import 'package:telstorage/core/models/backup_ledger_entry.dart';
 import 'package:telstorage/core/models/backup_rule.dart';
+import 'package:telstorage/core/models/download_conflict_policy.dart';
 import 'package:telstorage/core/models/file_record.dart';
+import 'package:telstorage/core/models/folder_record.dart';
 import 'package:telstorage/core/services/auto_backup_engine.dart';
 import 'package:telstorage/core/services/auto_backup_scheduler.dart';
 import 'package:telstorage/core/services/auto_backup_types.dart';
 import 'package:telstorage/core/services/backup_health.dart';
+import 'package:telstorage/core/services/backup_restore_service.dart';
 import 'package:telstorage/core/services/backup_rules_service.dart';
 import 'package:telstorage/core/services/device_media_scanner.dart';
 import 'package:telstorage/core/services/hive_service.dart';
@@ -178,6 +182,44 @@ class BackupSourcesViewModel extends ChangeNotifier {
     } catch (_) {
       return const [];
     }
+  }
+
+  /// Plans a restore of [rule]'s backup tree, or null when nothing is backed up.
+  ///
+  /// Returns the plan so the UI can show the count/size before confirming.
+  BackupRestorePlan? planRestoreFor(BackupRule rule) {
+    final List<FolderRecord> folders;
+    final List<FileRecord> files;
+    try {
+      final hive = HiveService.instance;
+      folders = hive.allFolders;
+      files = hive.allFiles;
+    } catch (_) {
+      return null;
+    }
+    final sourceId = resolveBackupSourceFolder(rule: rule, allFolders: folders);
+    if (sourceId == null) return null;
+    return planBackupRestore(
+      sourceFolderId: sourceId,
+      allFolders: folders,
+      allFiles: files,
+    );
+  }
+
+  /// Enqueues a restore of [rule]'s tree through the app download queue.
+  ///
+  /// The queue wiring lives in [restoreBackupSourceViaQueue] (core), so this
+  /// view model never reaches the service locator directly.
+  Future<Result<BackupRestoreSummary>> restoreSource(
+    BackupRule rule, {
+    required DownloadConflictPolicy policy,
+  }) async {
+    final online = await probes.connectionChecker();
+    return restoreBackupSourceViaQueue(
+      rule: rule,
+      online: online,
+      policy: policy,
+    );
   }
 
   /// Label for the single manual action.

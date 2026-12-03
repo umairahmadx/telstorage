@@ -158,15 +158,16 @@ class BrowserGridContent extends StatelessWidget {
                         final tracks = state.files
                             .where(AudioPlayerScreen.isAudioRecord)
                             .toList();
-                        final initialIndex = tracks
-                            .indexWhere((t) => t.fileId == file.fileId);
+                        final initialIndex =
+                            tracks.indexWhere((t) => t.fileId == file.fileId);
                         AudioPlayerScreen.open(
                           context,
                           tracks: tracks,
                           initialIndex: initialIndex >= 0 ? initialIndex : 0,
                           heroPrefix: 'browser',
                         );
-                      } else if (DocumentViewerCacheService.isDocumentRecord(file)) {
+                      } else if (DocumentViewerCacheService.isDocumentRecord(
+                          file)) {
                         DocumentViewerScreen.open(context, file: file);
                       } else {
                         BrowserDialogs.showFileDetail(context, file);

@@ -450,9 +450,11 @@ class TelegramService {
           throw TelegramPermissionException(
               'Bot needs admin permission to pin messages. Please make your bot an admin in the channel with "Pin Messages" permission.');
         }
+        AppLogger.w('Pin failed: $desc', tag: 'TelegramService', error: e);
         rethrow;
       } catch (e) {
         if (e is TelegramPermissionException || e is TelegramAuthException) rethrow;
+        AppLogger.w('Pin failed: $e', tag: 'TelegramService', error: e);
         throw Exception('Failed to pin message: $e');
       }
     }, operationName: 'pinMessage($messageId)');

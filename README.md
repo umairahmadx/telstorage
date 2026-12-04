@@ -148,7 +148,7 @@ Back up the device Camera album and any number of extra albums or folders to Tel
 4. Tap any source to expand its settings: **Photos** / **Videos**, **Daily window** (default 02:00–05:00), **Wi-Fi only** (default ON), **Charging only**, and **Retention** (keep last N files, 0 = keep all)
 
 #### How It Works
-- **Scheduled runs**: Every 15 min, Android checks if a source's daily window is active and (if Wi-Fi only) on an unmetered network. Eligible runs launch a foreground background worker with a persistent notification and upload new/changed assets even when the app UI is closed. iOS keeps the system-scheduled due check and consumes work when the app resumes.
+- **Scheduled runs**: Every 15 min, Android checks if a source's daily window is active and (if Wi-Fi only) on an unmetered network. Eligible runs launch a foreground background worker with a persistent notification and upload new/changed assets even when the app UI is closed. On iOS, both the due check and the upload run are submitted as a `BGProcessingTask` (declared in `Info.plist` via `BGTaskSchedulerPermittedIdentifiers` + `UIBackgroundModes`), which iOS schedules opportunistically while the device is idle; the app re-arms the request on every launch and resume, and uploads continue while the app is backgrounded.
 - **Manual backup**: The single action is labelled **Back up existing media** until the initial backfill finishes, then **Back up now**. It requests media access when tapped and bypasses window/Wi-Fi/charging gates.
 - **Deduplication**: Uses MediaStore ID + file fingerprint (size + modified time) to avoid re-uploads.
 - **Backfill**: The same action uploads pre-existing photos and videos in bounded batches. It remains available until every batch completes.
@@ -306,6 +306,18 @@ flutter clean
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs
 ```
+
+## Diagnostics & Bug Reports
+
+Settings → **Error & Diagnostic Logs** is the in-app bug-report screen. It captures automatically — no call site has to opt in:
+
+- **Every `AppLogger` level is persisted.** `d`/`i`/`w`/`e` all land in the log box (capped at 1000 entries, FIFO), including debug chatter, so the report reflects what actually happened.
+- **Stack traces are automatic.** `AppLogger.w`/`e` attach a stack trace even when the caller does not pass one.
+- **Uncaught errors are captured in both isolates.** `ErrorCapture` installs `FlutterError.onError`, `PlatformDispatcher.onError`, and runs the WorkManager dispatcher under the same capture, so a crash in the background backup pass appears in the report, tagged `BackgroundTask`.
+- **The report carries context**: app version/build, OS + version, and the writing isolate (`main` or `workmanager`), so a pasted report is reproducible.
+- **iOS background credential reads** use the shared `SecureStorage` instance with `first_unlock` keychain accessibility; legacy values are migrated on startup.
+
+Share or copy any filtered subset from the screen; each record shows its message, details, metadata, and stack trace.
 
 ## Pre-push Checklist
 

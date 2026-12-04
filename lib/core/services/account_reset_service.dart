@@ -12,6 +12,7 @@ import 'package:telstorage/core/errors/result.dart';
 import 'package:telstorage/core/models/app_metadata.dart';
 import 'package:telstorage/core/models/pending_action.dart';
 import 'package:telstorage/core/utils/app_logger.dart';
+import 'package:telstorage/core/utils/secure_storage.dart';
 import 'package:telstorage/core/services/hive_service.dart';
 import 'package:telstorage/core/services/lru_folder_cache_service.dart';
 import 'package:telstorage/core/services/metadata_service.dart';
@@ -33,7 +34,7 @@ class AccountResetService {
   })  : _telegram = telegram,
         _metadata = metadata,
         _hive = hive,
-        _storage = storage ?? const FlutterSecureStorage();
+        _storage = storage ?? SecureStorage.instance;
 
   /// Wipes all channel messages recorded in metadata and re-initializes pristine state.
   Future<Result<void>> resetChannelAndLocalData({

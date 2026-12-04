@@ -45,6 +45,19 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<!-- Background auto-backup: BGTaskScheduler delivers long-running
+	     processing tasks and app-refresh tasks. Identifiers must match
+	     AutoBackupScheduler.periodicTaskName / backgroundRunTaskName. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>processing</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>telstorage.autoBackupCheck</string>
+		<string>telstorage.autoBackupRun</string>
+	</array>
 	<!-- Photo library read access for device media backup -->
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>TelStorage needs access to your photo library to back up photos and videos to your TelStorage storage.</string>

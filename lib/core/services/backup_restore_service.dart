@@ -14,6 +14,7 @@ import 'package:telstorage/core/models/folder_record.dart';
 import 'package:telstorage/core/services/folder_traversal_service.dart';
 import 'package:telstorage/core/services/hive_service.dart';
 import 'package:telstorage/core/services/service_locator.dart';
+import 'package:telstorage/core/utils/app_logger.dart';
 
 /// Enqueue sink matching DownloadQueueService.enqueueDownload.
 typedef RestoreEnqueue = Future<void> Function(
@@ -277,7 +278,9 @@ Future<Result<BackupRestoreSummary>> restoreBackupSourceViaQueue({
     final hive = HiveService.instance;
     folders = hive.allFolders;
     files = hive.allFiles;
-  } catch (e) {
+  } catch (e, st) {
+    AppLogger.w('Restore unavailable: $e',
+        tag: 'BackupRestore', error: e, stackTrace: st);
     return Future.value(Failure(UnknownFailure('Restore unavailable: $e', e)));
   }
   final queue = ServiceLocator.instance.downloadQueue;

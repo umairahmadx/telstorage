@@ -5,7 +5,6 @@
  */
 
 import 'dart:io';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hive/hive.dart';
 import 'package:photo_manager/photo_manager.dart';
 
@@ -29,6 +28,7 @@ import 'package:telstorage/core/services/telegram_service.dart';
 import 'package:telstorage/core/services/upload_service.dart';
 import 'package:telstorage/core/utils/app_logger.dart';
 import 'package:telstorage/core/utils/connectivity.dart';
+import 'package:telstorage/core/utils/secure_storage.dart';
 import 'package:telstorage/core/services/device_media_scanner.dart';
 
 /// Executes a scheduled backup without the UI isolate or UploadBloc.
@@ -66,8 +66,7 @@ class AutoBackupBackgroundRunner {
     DateTime? now,
     Future<String?> Function(String key)? readCredential,
   }) async {
-    const storage = FlutterSecureStorage();
-    final read = readCredential ?? storage.read;
+    final read = readCredential ?? SecureStorage.instance.read;
     final token = await read(AppConstants.keyBotToken);
     final channelId = await read(AppConstants.keyChannelId);
     if (token == null || channelId == null) {

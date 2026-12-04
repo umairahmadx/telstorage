@@ -5,6 +5,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../../../core/models/error_log_record.dart';
 import '../../../../../core/services/error_log_service.dart';
@@ -74,6 +75,8 @@ class _ErrorLogsScreenState extends State<ErrorLogsScreen> {
               allLogs.where((l) => l.level == ErrorLogLevel.warning).length,
           ErrorLogLevel.info:
               allLogs.where((l) => l.level == ErrorLogLevel.info).length,
+          ErrorLogLevel.debug:
+              allLogs.where((l) => l.level == ErrorLogLevel.debug).length,
         };
 
         // Filter logs by level and search query
@@ -102,6 +105,7 @@ class _ErrorLogsScreenState extends State<ErrorLogsScreen> {
           ErrorLogLevel.error => 'Error',
           ErrorLogLevel.warning => 'Warning',
           ErrorLogLevel.info => 'Info',
+          ErrorLogLevel.debug => 'Debug',
         };
 
         return PopScope(
@@ -281,6 +285,21 @@ class _ErrorLogsScreenState extends State<ErrorLogsScreen> {
     );
   }
 
+  /// Cached app version string for reports (null when unavailable).
+  String? _appVersion;
+
+  /// Resolves the app version once for the diagnostic report header.
+  Future<String?> _resolveAppVersion() async {
+    if (_appVersion != null) return _appVersion;
+    try {
+      final info = await PackageInfo.fromPlatform();
+      _appVersion = '${info.version} (${info.buildNumber})';
+    } catch (_) {
+      _appVersion = 'unknown';
+    }
+    return _appVersion;
+  }
+
   Future<void> _handleShareLogs(
     BuildContext context,
     List<ErrorLogRecord> logsToShare,
@@ -297,7 +316,9 @@ class _ErrorLogsScreenState extends State<ErrorLogsScreen> {
       return;
     }
 
-    final report = ErrorLogService.instance.exportDiagnosticReport(logsToShare);
+    final appVersion = await _resolveAppVersion();
+    final report = ErrorLogService.instance
+        .exportDiagnosticReport(logsToShare, appVersion);
     await SharePlus.instance.share(
       ShareParams(
         text: report,
@@ -324,7 +345,9 @@ class _ErrorLogsScreenState extends State<ErrorLogsScreen> {
       return;
     }
 
-    final report = ErrorLogService.instance.exportDiagnosticReport(logsToCopy);
+    final appVersion = await _resolveAppVersion();
+    final report = ErrorLogService.instance
+        .exportDiagnosticReport(logsToCopy, appVersion);
     await Clipboard.setData(ClipboardData(text: report));
 
     if (isSelection) {

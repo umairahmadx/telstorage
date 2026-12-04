@@ -6,11 +6,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../constants/app_constants.dart';
 import '../models/app_metadata.dart';
 import '../models/folder_partition.dart';
 import '../utils/app_logger.dart';
+import '../utils/secure_storage.dart';
 import 'metadata_partition_service.dart';
 import 'telegram_service.dart';
 
@@ -19,7 +19,7 @@ class MetadataService {
   final TelegramService _telegram;
   late final MetadataPartitionService _partitionService;
   MetadataPartitionService get partitionService => _partitionService;
-  static const _storage = FlutterSecureStorage();
+  static const _storage = SecureStorage.instance;
 
   // Mutex lock to prevent parallel upload race conditions on metadata index
   Future<void>? _activeLock;

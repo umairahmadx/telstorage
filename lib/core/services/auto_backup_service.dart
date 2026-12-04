@@ -127,7 +127,9 @@ class AutoBackupService {
         return const Success(BackupEligibility(BackupBlockReason.notCharging));
       }
       return const Success(BackupEligibility(BackupBlockReason.ready));
-    } catch (e) {
+    } catch (e, st) {
+      AppLogger.w('Eligibility check failed: $e',
+          tag: 'AutoBackup', error: e, stackTrace: st);
       return Failure(UnknownFailure('Eligibility check failed: $e', e));
     }
   }
@@ -148,7 +150,9 @@ class AutoBackupService {
       }
       // Manual run: skip window, unmetered, charging checks.
       return const Success(BackupEligibility(BackupBlockReason.ready));
-    } catch (e) {
+    } catch (e, st) {
+      AppLogger.w('Manual eligibility check failed: $e',
+          tag: 'AutoBackup', error: e, stackTrace: st);
       return Failure(UnknownFailure('Eligibility check failed: $e', e));
     }
   }
@@ -236,7 +240,8 @@ class AutoBackupService {
         plan: plan,
         skippedUnresolvable: skippedUnresolvable,
       ));
-    } catch (e) {
+    } catch (e, st) {
+      AppLogger.w('Backup scan failed: $e', tag: 'AutoBackup', error: e, stackTrace: st);
       return Failure(UnknownFailure('Backup scan failed: $e', e));
     }
   }
@@ -298,7 +303,8 @@ class AutoBackupService {
         backupFolderId: resolvedBackupId,
         albumFolderId: albumId,
       ));
-    } catch (e) {
+    } catch (e, st) {
+      AppLogger.w('Backup path setup failed: $e', tag: 'AutoBackup', error: e, stackTrace: st);
       return Failure(UnknownFailure('Backup path setup failed: $e', e));
     }
   }
@@ -371,7 +377,8 @@ class AutoBackupService {
       );
       await _saveRule(rule);
       return const Success(null);
-    } catch (e) {
+    } catch (e, st) {
+      AppLogger.w('Backup watermark failed: $e', tag: 'AutoBackup', error: e, stackTrace: st);
       return Failure(UnknownFailure('Backup watermark failed: $e', e));
     }
   }
@@ -432,7 +439,8 @@ class AutoBackupService {
         }
       }
       return Success(deleted);
-    } catch (e) {
+    } catch (e, st) {
+      AppLogger.w('Backup retention failed: $e', tag: 'AutoBackup', error: e, stackTrace: st);
       return Failure(UnknownFailure('Backup retention failed: $e', e));
     }
   }

@@ -58,15 +58,15 @@ void main() {
       expect(logs[2].message, equals('Sync cycle started'));
     });
 
-    test('enforces FIFO limit of 200 items', () async {
-      for (int i = 0; i < 205; i++) {
+    test('enforces FIFO limit of 1000 items', () async {
+      for (int i = 0; i < 1005; i++) {
         await service.logInfo('Event $i', tag: 'TestTag');
       }
 
       expect(service.logsNotifier.value.length,
           equals(ErrorLogService.maxLogCapacity));
       expect(service.logsNotifier.value.first.message, equals('Event 5'));
-      expect(service.logsNotifier.value.last.message, equals('Event 204'));
+      expect(service.logsNotifier.value.last.message, equals('Event 1004'));
       expect(testBox.length, equals(ErrorLogService.maxLogCapacity));
     });
 
@@ -93,6 +93,17 @@ void main() {
       expect(report, contains('[TelegramService]'));
       expect(report, contains('Bot token revoked'));
       expect(report, contains('#0 TelegramService.auth'));
+    });
+
+    test('diagnostic report includes app, OS and isolate header metadata',
+        () async {
+      await service.logError('boom', tag: 'Test');
+
+      final report = service.exportDiagnosticReport();
+      final header = report.split('\n').take(8).join('\n');
+      expect(header, contains('App Version:'));
+      expect(header, contains('OS:'));
+      expect(header, contains('Isolate:'));
     });
 
     test('exports diagnostic report with custom log subset', () async {

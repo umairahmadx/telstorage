@@ -302,8 +302,9 @@ class HiveService {
         await Hive.box<T>(boxName).compact();
         AppLogger.d('Compacted box: $boxName', tag: 'HiveService');
       }
-    } catch (e) {
-      AppLogger.w('Failed to compact box $boxName: $e', tag: 'HiveService');
+    } catch (e, stack) {
+      AppLogger.w('Failed to compact box $boxName: $e',
+          tag: 'HiveService', error: e, stackTrace: stack);
     }
   }
 

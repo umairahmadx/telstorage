@@ -5,6 +5,8 @@
  * periodic/one-off WorkManager tasks on Android — and re-arms on resume.
  */
 
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:telstorage/core/services/auto_backup_scheduler.dart';
@@ -136,6 +138,23 @@ void main() {
       expect(platform.lastOneOffName,
           equals(AutoBackupScheduler.backgroundRunTaskName));
       expect(platform.calls, isNot(contains('processing')));
+    });
+
+    test('registration goes through WorkmanagerPlatform.instance, not the '
+        'host-resolving Workmanager() factory', () {
+      // The `Workmanager()` constructor re-selects a platform from the *host*
+      // OS. On a Linux CI runner that installs WorkmanagerLinux, whose
+      // registerProcessingTask throws — the iOS branch then fails on Linux
+      // even though the target is iOS. Registrations must use the injected
+      // WorkmanagerPlatform.instance so the decision depends on
+      // defaultTargetPlatform, never on the machine running the tests.
+      final source = File('lib/core/services/auto_backup_scheduler.dart')
+          .readAsStringSync();
+      expect(source.contains('Workmanager().register'), isFalse,
+          reason: 'Use WorkmanagerPlatform.instance — Workmanager() resolves '
+              'the host platform and breaks Linux/CI runs');
+      expect(source.contains('Workmanager().cancel'), isFalse,
+          reason: 'Cancellation must also route through the platform seam');
     });
   });
 }

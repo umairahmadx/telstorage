@@ -7,9 +7,9 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
 import '../utils/app_logger.dart';
+import '../utils/secure_storage.dart';
 import 'transfer_queue_service.dart';
 
 class WebShareApiClient {
@@ -95,7 +95,7 @@ class WebShareApiClient {
   }
 
   Future<String> getOrCreateVisitorToken() async {
-    const storage = FlutterSecureStorage();
+    const storage = SecureStorage.instance;
     String? token = await storage.read(key: 'visitor_token');
     if (token == null) {
       token =

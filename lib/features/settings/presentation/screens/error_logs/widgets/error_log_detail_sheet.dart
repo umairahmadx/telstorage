@@ -50,6 +50,11 @@ class ErrorLogDetailSheet extends StatelessWidget {
           colors.bgSurfaceInset,
           colors.borderSubtle,
         ),
+      ErrorLogLevel.debug => (
+          colors.textSecondary,
+          colors.bgSurfaceInset,
+          colors.borderSubtle,
+        ),
     };
 
 

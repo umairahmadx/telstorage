@@ -7,6 +7,8 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import 'auto_backup_scheduler.dart';
+
 /// Runs a pending auto-backup callback when the application resumes.
 class AutoBackupLifecycleObserver with WidgetsBindingObserver {
   /// Callback that consumes pending foreground backup work.
@@ -25,9 +27,14 @@ class AutoBackupLifecycleObserver with WidgetsBindingObserver {
   }
 
   /// Invokes the resume callback and releases the overlap guard.
+  ///
+  /// Also re-arms the iOS background schedule: BGProcessingTask requests are
+  /// consumed on delivery, so a resume that does not re-submit one leaves iOS
+  /// with nothing scheduled until the next cold launch.
   Future<void> _consumePendingBackup() async {
     _resumeInProgress = true;
     try {
+      await AutoBackupScheduler.instance.scheduleIosRefresh();
       await onResume();
     } finally {
       _resumeInProgress = false;

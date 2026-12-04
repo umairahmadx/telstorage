@@ -4,7 +4,6 @@
  */
 
 import 'dart:async';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../constants/app_constants.dart';
 import '../utils/app_logger.dart';
 import 'download_queue_service.dart';
@@ -41,6 +40,7 @@ import '../../features/storage/domain/repositories/storage_repository_contract.d
 import '../../features/storage/domain/usecases/download_file_usecase.dart';
 import '../../features/storage/domain/usecases/generate_web_share_usecase.dart';
 import 'storage_reconciler.dart';
+import '../utils/secure_storage.dart';
 
 /// Single initialization point for all services.
 /// Call [ServiceLocator.instance.init()] after login.
@@ -186,7 +186,16 @@ class ServiceLocator {
   Future<void> _doInit() async {
     AppLogger.i('Initializing ServiceLocator...', tag: 'ServiceLocator');
 
-    const storage = FlutterSecureStorage();
+    // One-time migration: earlier builds stored credentials with the default
+    // `unlocked` keychain accessibility, which the iOS background isolate
+    // cannot read while the device is locked. Re-save them as `first_unlock`.
+    await SecureStorage.migrateToFirstUnlock(const [
+      AppConstants.keyBotToken,
+      AppConstants.keyChannelId,
+      AppConstants.keyEmail,
+    ]);
+
+    const storage = SecureStorage.instance;
 
     final token = await storage.read(key: AppConstants.keyBotToken);
     final channelId = await storage.read(key: AppConstants.keyChannelId);

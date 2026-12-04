@@ -240,6 +240,8 @@ class SyncService {
         AppLogger.e('Sync failed: $e', tag: 'SyncService', error: e);
       }
       rethrow;
+    } finally {
+      AppLogger.d('Sync cycle finished', tag: 'SyncService');
     }
   }
 

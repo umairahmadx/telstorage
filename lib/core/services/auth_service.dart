@@ -4,8 +4,9 @@
  */
 
 import 'package:dio/dio.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../constants/app_constants.dart';
+import '../utils/app_logger.dart';
+import '../utils/secure_storage.dart';
 import 'service_locator.dart';
 
 /// Handles authentication via Google Apps Script.
@@ -13,7 +14,7 @@ class AuthService {
   static final AuthService instance = AuthService._();
   AuthService._();
 
-  final _storage = const FlutterSecureStorage();
+  final _storage = SecureStorage.instance;
   final _dio = Dio();
   String? _cachedEmail;
 
@@ -39,6 +40,8 @@ class AuthService {
 
       return res.data as Map<String, dynamic>;
     } catch (e) {
+      AppLogger.w('Auth request failed: $e',
+          tag: 'AuthService', error: e, stackTrace: StackTrace.current);
       return {'success': false, 'message': 'Network error: $e'};
     }
   }
@@ -68,6 +71,8 @@ class AuthService {
       }
       return res.data as Map<String, dynamic>;
     } catch (e) {
+      AppLogger.w('Auth request failed: $e',
+          tag: 'AuthService', error: e, stackTrace: StackTrace.current);
       return {'success': false, 'message': 'Network error: $e'};
     }
   }

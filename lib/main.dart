@@ -4,7 +4,6 @@
  */
 
 import 'dart:io';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -14,6 +13,7 @@ import 'package:workmanager/workmanager.dart';
 
 import 'app.dart';
 import 'core/constants/app_constants.dart';
+import 'core/errors/error_capture.dart';
 import 'core/models/backup_ledger_entry.dart';
 import 'core/models/backup_rule.dart';
 import 'core/models/download_job.dart';
@@ -34,6 +34,10 @@ import 'features/upload/presentation/viewmodels/incoming_share_service.dart';
 @pragma('vm:entry-point')
 void callbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
+    // Capture uncaught errors from the background isolate in the same
+    // diagnostics log the app reads, tagged so they are identifiable.
+    ErrorLogService.instance.isolateLabel = 'workmanager';
+    ErrorCapture.install(tag: 'BackgroundTask');
     try {
       WidgetsFlutterBinding.ensureInitialized();
       debugPrint("WorkManager: background sync task triggered: $task");
@@ -124,8 +128,10 @@ void callbackDispatcher() {
 
       await Hive.close();
       return true;
-    } catch (e) {
+    } catch (e, st) {
       debugPrint("WorkManager: background task failed: $e");
+      AppLogger.e('Background task "$task" failed: $e',
+          tag: 'BackgroundTask', error: e, stackTrace: st);
       return false;
     }
   });
@@ -195,29 +201,7 @@ Future<void> main() async {
   await ErrorLogService.instance.init();
 
   // Setup Global Error Handlers to record uncaught crashes
-  FlutterError.onError = (FlutterErrorDetails details) {
-    FlutterError.presentError(details);
-    // Defer error logging to post-frame callback to avoid setState() calls during build/paint frames.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      ErrorLogService.instance.logError(
-        details.exceptionAsString(),
-        tag: 'FlutterUI',
-        error: details.exception,
-        stackTrace: details.stack,
-        metadata: {'library': details.library},
-      );
-    });
-  };
-
-  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
-    ErrorLogService.instance.logError(
-      error.toString(),
-      tag: 'UncaughtAsync',
-      error: error,
-      stackTrace: stack,
-    );
-    return true;
-  };
+  ErrorCapture.install(tag: 'FlutterUI');
 
   // Initialize Theme Service
   await ThemeService.instance.init();

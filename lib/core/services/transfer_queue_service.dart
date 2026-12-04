@@ -5,6 +5,7 @@
 
 import 'package:flutter/foundation.dart';
 import '../models/transfer_task.dart';
+import '../utils/app_logger.dart';
 import 'notification_service.dart';
 import 'service_locator.dart';
 
@@ -278,8 +279,11 @@ class TransferQueueService {
           ));
         }
       }
-    } catch (e) {
-      // Fallback gracefully on initialization boundaries
+    } catch (e, st) {
+      // Fallback gracefully on initialization boundaries, but keep the failure
+      // visible for the Bug Report.
+      AppLogger.w('Transfer queue load failed: $e',
+          tag: 'TransferQueue', error: e, stackTrace: st);
     }
 
     _tasksNotifier.value = persistedTasks;

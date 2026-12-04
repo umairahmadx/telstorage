@@ -14,23 +14,21 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  FLUTTER_VERSION: '3.38.7'
+  JAVA_VERSION: '17'
+
 jobs:
-  verify:
-    name: Analyze, Test & Build APK
+  # ── 1. Quality gates: formatting, static analysis, architecture rules ───────
+  quality:
+    name: Quality gates
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
 
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Java JDK
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'zulu'
-          java-version: '17'
-
-      - name: Setup Python for architecture guardrails
+      - name: Setup Python (architecture guardrails)
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -38,11 +36,116 @@ jobs:
       - name: Setup Flutter SDK
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.38.7'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: 'stable'
           cache: true
 
-      # ── Caches ────────────────────────────────────────────────────────────
+      - name: Resolve dependencies (lockfile-enforced)
+        run: flutter pub get --enforce-lockfile
+
+      - name: Create CI env file (optional)
+        run: |
+          if [ -n "${{ secrets.SCRIPT_URL }}" ]; then
+            echo "SCRIPT_URL=${{ secrets.SCRIPT_URL }}" > .env
+            echo "WORKER_URL=${{ secrets.WORKER_URL }}" >> .env
+          else
+            cp .env.example .env
+            echo "::warning::SCRIPT_URL secret not set; using .env.example for static checks"
+          fi
+
+      - name: Architecture guardrails
+        run: |
+          python scripts/architecture_guardrails.py
+          python -m unittest discover -s scripts -p 'test_*.py' -v
+
+      - name: Static analysis (fatal infos)
+        run: flutter analyze --fatal-infos
+
+      # Report-only until the tree is one-time formatted; never blocks the build.
+      - name: Formatting check (advisory)
+        continue-on-error: true
+        run: |
+          dart format --output=none --set-exit-if-changed lib test \
+            && echo "All files formatted" \
+            || echo "::warning::Some files are not dart-format clean"
+
+  # ── 2. Tests: full suite with coverage + machine-readable report ────────────
+  test:
+    name: Tests & coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: quality
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: 'stable'
+          cache: true
+
+      - name: Resolve dependencies (lockfile-enforced)
+        run: flutter pub get --enforce-lockfile
+
+      - name: Create CI env file
+        run: |
+          echo "SCRIPT_URL=${{ secrets.SCRIPT_URL }}" > .env
+          echo "WORKER_URL=${{ secrets.WORKER_URL }}" >> .env
+
+      - name: Run tests with coverage
+        run: flutter test --coverage --reporter expanded
+
+      - name: Summarise coverage
+        run: |
+          if [ -f coverage/lcov.info ]; then
+            python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import re
+          total = hit = 0
+          for line in open('coverage/lcov.info', encoding='utf-8', errors='ignore'):
+              if line.startswith('LF:'): total += int(line[3:])
+              elif line.startswith('LH:'): hit += int(line[3:])
+          pct = (hit / total * 100) if total else 0
+          print(f"### Coverage\n\n**{pct:.1f}%** ({hit}/{total} lines)")
+          PY
+          else
+            echo "### Coverage\n\nlcov file not produced" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-coverage
+          path: coverage/
+          retention-days: 14
+          if-no-files-found: warn
+
+  # ── 3. Android release build (needs secrets; skipped on forks) ─────────────
+  build-android:
+    name: Build APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: test
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: 'stable'
+          cache: true
+
       - name: Cache Gradle
         uses: actions/cache@v4
         with:
@@ -59,68 +162,65 @@ jobs:
           path: /usr/local/lib/android/sdk/cmake
           key: ${{ runner.os }}-cmake-3.22.1
 
-      # ── Android SDK setup ─────────────────────────────────────────────────
       - name: Accept licenses & pre-install CMake
         run: |
-          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager \
-            --licenses > /dev/null 2>&1
-          $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager \
-            "cmake;3.22.1"
+          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1
+          $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "cmake;3.22.1"
 
-      # ── App setup ─────────────────────────────────────────────────────────
-      - name: Create CI env file
+      - name: Resolve dependencies (lockfile-enforced)
+        run: flutter pub get --enforce-lockfile
+
+      - name: Require build secrets
+        run: |
+          if [ -z "${{ secrets.SCRIPT_URL }}" ]; then
+            echo "::error::SCRIPT_URL secret is required to build a runnable APK"
+            exit 1
+          fi
+
+      - name: Create env file
         run: |
           echo "SCRIPT_URL=${{ secrets.SCRIPT_URL }}" > .env
           echo "WORKER_URL=${{ secrets.WORKER_URL }}" >> .env
 
-      - name: Install Dependencies
-        run: flutter pub get
-
-      # ── Quality gates ──────────────────────────────────────────────────────
-      - name: Run deterministic architecture guardrails
+      # Optional production signing: decoded only when the secret exists.
+      # (secrets are not available in step `if:` — check the env var in shell.)
+      - name: Configure release signing (optional)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          python scripts/architecture_guardrails.py
-          python -m unittest discover -s scripts -p 'test_*.py' -v
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::notice::No ANDROID_KEYSTORE_BASE64 secret; APKs are debug-signed"
+            exit 0
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > android/app/release.keystore
+          {
+            echo "storeFile=release.keystore"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > android/key.properties
 
-      - name: Run Static Analysis
-        run: flutter analyze
-
-      - name: Run Tests
-        run: flutter test
-
-      # ── Build ──────────────────────────────────────────────────────────────
-      - name: Build Split APKs (arm64-v8a · armeabi-v7a · x86_64)
+      - name: Build split APKs
         run: flutter build apk --release --split-per-abi
 
-      - name: Build Universal APK
+      - name: Build universal APK
         run: flutter build apk --release
-        # Gradle reuses compiled artifacts from above — significantly faster
 
-      # ── Upload all 4 APKs ─────────────────────────────────────────────────
-      - name: Upload arm64-v8a APK
+      - name: Checksums
+        run: |
+          cd build/app/outputs/flutter-apk
+          sha256sum *.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: apk-arm64-v8a
-          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          name: android-apks
+          path: |
+            build/app/outputs/flutter-apk/*.apk
+            build/app/outputs/flutter-apk/SHA256SUMS.txt
           if-no-files-found: error
-
-      - name: Upload armeabi-v7a APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: apk-armeabi-v7a
-          path: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
-          if-no-files-found: error
-
-      - name: Upload x86_64 APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: apk-x86_64
-          path: build/app/outputs/flutter-apk/app-x86_64-release.apk
-          if-no-files-found: error
-
-      - name: Upload Universal APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: apk-universal
-          path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
+          retention-days: 14

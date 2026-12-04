@@ -46,6 +46,7 @@ class ErrorLogTile extends StatelessWidget {
       ErrorLogLevel.error => (Icons.error_rounded, colors.error),
       ErrorLogLevel.warning => (Icons.warning_rounded, colors.warning),
       ErrorLogLevel.info => (Icons.info_rounded, colors.accentPrimary),
+      ErrorLogLevel.debug => (Icons.terminal_rounded, colors.textTertiary),
     };
 
     return Padding(

@@ -5,6 +5,9 @@
 
 /// Severity level for captured diagnostic logs.
 enum ErrorLogLevel {
+  /// Verbose diagnostic events (everything, including routine chatter).
+  debug,
+
   /// Fatal crashes or operation failures.
   error,
 

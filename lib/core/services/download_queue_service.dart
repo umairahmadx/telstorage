@@ -460,6 +460,8 @@ class DownloadQueueService {
             payload: 'transfer_download',
           );
         }
+        AppLogger.e('Download failed for ${job.name}: $e',
+            tag: 'DownloadQueue', error: e, stackTrace: StackTrace.current);
       } finally {
         _inFlightPolicies.remove(fileId);
         _runningFileIds.remove(fileId);

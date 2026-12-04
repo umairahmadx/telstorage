@@ -37,7 +37,6 @@ class AutoBackupScheduler {
 
   /// Workmanager unique name for a foreground background-upload pass.
   static const String backgroundRunTaskName = 'telstorage.autoBackupRun';
-
   /// Deterministic id prefix for backup upload tasks (A10).
   static const String taskIdPrefix = 'backup:';
 
@@ -201,7 +200,16 @@ class AutoBackupScheduler {
   }
 
   /// Default Workmanager registration for periodic checks and foreground runs.
+  ///
+  /// Android uses its native WorkManager task types (a 15-minute periodic
+  /// due-check and a foreground one-off worker). iOS has no periodic worker and
+  /// cannot run a multi-minute upload in a one-off background task, so both
+  /// entry points map to a [BGProcessingTask] (`registerProcessingTask`): a
+  /// long-running task iOS schedules while the device is idle/charging.
   static Future<void> _defaultRegister(String uniqueName) {
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      return _registerIosProcessing(uniqueName);
+    }
     if (uniqueName == backgroundRunTaskName) {
       return Workmanager().registerOneOffTask(
         uniqueName,
@@ -225,6 +233,36 @@ class AutoBackupScheduler {
       existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
       constraints: Constraints(networkType: NetworkType.connected),
     );
+  }
+
+  /// iOS: submit a [BGProcessingTask] for the given entry point.
+  ///
+  /// iOS requires a fresh `submit` for every occurrence and delivers at most
+  /// one task at a time, so the due-check asks for a run in 15 minutes and the
+  /// run itself asks to start as soon as constraints allow. Both require a
+  /// network connection; the run additionally requests external power so a
+  /// large upload is not interrupted mid-way.
+  static Future<void> _registerIosProcessing(String uniqueName) {
+    final isRun = uniqueName == backgroundRunTaskName;
+    return Workmanager().registerProcessingTask(
+      uniqueName,
+      uniqueName,
+      initialDelay: isRun ? Duration.zero : const Duration(minutes: 15),
+      constraints: Constraints(
+        networkType: NetworkType.connected,
+        requiresCharging: isRun,
+      ),
+    );
+  }
+
+  /// Re-arms the iOS background schedule.
+  ///
+  /// A `BGProcessingTask` is consumed when iOS delivers it, so the app must
+  /// submit a new request on every launch and resume or the schedule silently
+  /// dies. A no-op on Android, which keeps its own periodic registration.
+  Future<void> scheduleIosRefresh() async {
+    if (defaultTargetPlatform != TargetPlatform.iOS) return;
+    await _registerTask(periodicTaskName);
   }
 
   /// Default Workmanager cancellation.

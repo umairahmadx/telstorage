@@ -124,5 +124,64 @@ void main() {
         }
       }
     });
+    test(
+        'Rule 5: Auto-backup and persistence error paths log their failures',
+        () {
+      // Files whose caught exceptions must be visible in the Bug Report screen.
+      const instrumented = <String>[
+        'lib/core/services/auto_backup_service.dart',
+        'lib/core/services/auto_backup_background_runner.dart',
+        'lib/core/services/hive_service.dart',
+        'lib/core/services/device_media_scanner.dart',
+        'lib/core/services/transfer_queue_service.dart',
+        'lib/core/services/download_queue_service.dart',
+        'lib/core/services/auth_service.dart',
+        'lib/core/services/telegram_service.dart',
+        'lib/core/services/backup_restore_service.dart',
+        'lib/core/services/upload_service.dart',
+        'lib/core/services/sync_service.dart',
+      ];
+      final catchRegex = RegExp(r'\bcatch\s*\(');
+      final logRegex = RegExp(r'AppLogger\.|ErrorLogService\.');
+      final violations = <String>[];
+
+      for (final path in instrumented) {
+        final file = File(path);
+        expect(file.existsSync(), isTrue, reason: 'Missing $path');
+        final lines = file.readAsLinesSync();
+        for (int i = 0; i < lines.length; i++) {
+          if (!catchRegex.hasMatch(lines[i])) continue;
+          // An anonymous `catch (_)` is a deliberate best-effort fallback by
+          // convention: nothing is captured, so nothing is reportable. Named
+          // catches (`catch (e)`, `catch (e, st)`) capture a real error and
+          // must be logged.
+          if (RegExp(r'catch\s*\(\s*_\s*\)').hasMatch(lines[i])) continue;
+          // Otherwise the catch body (next 40 lines) must contain a log call.
+          final window = lines.skip(i).take(41).join('\n');
+          if (!logRegex.hasMatch(window)) {
+            violations.add('$path:${i + 1} -> ${lines[i].trim()}');
+          }
+        }
+      }
+
+      if (violations.isNotEmpty) {
+        fail('Caught exceptions must be logged to the diagnostics service:\n'
+            '${violations.join('\n')}');
+      }
+      expect(violations, isEmpty);
+    });
+
+    test('Rule 6: iOS Info.plist declares background capabilities and identifiers',
+        () {
+      final plist = File('ios/Runner/Info.plist').readAsStringSync();
+      expect(plist, contains('<key>BGTaskSchedulerPermittedIdentifiers</key>'),
+          reason: 'BGTaskScheduler rejects submits without permitted identifiers');
+      expect(plist, contains('telstorage.autoBackupCheck'));
+      expect(plist, contains('telstorage.autoBackupRun'));
+      expect(plist, contains('<key>UIBackgroundModes</key>'));
+      expect(plist, contains('<string>processing</string>'),
+          reason: 'BGProcessingTask requires the processing background mode');
+      expect(plist, contains('<string>fetch</string>'));
+    });
   });
 }

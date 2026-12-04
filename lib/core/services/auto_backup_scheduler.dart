@@ -211,7 +211,7 @@ class AutoBackupScheduler {
       return _registerIosProcessing(uniqueName);
     }
     if (uniqueName == backgroundRunTaskName) {
-      return Workmanager().registerOneOffTask(
+      return _platform.registerOneOffTask(
         uniqueName,
         uniqueName,
         existingWorkPolicy: ExistingWorkPolicy.keep,
@@ -226,7 +226,7 @@ class AutoBackupScheduler {
         ),
       );
     }
-    return Workmanager().registerPeriodicTask(
+    return _platform.registerPeriodicTask(
       uniqueName,
       uniqueName,
       frequency: const Duration(minutes: 15),
@@ -234,6 +234,16 @@ class AutoBackupScheduler {
       constraints: Constraints(networkType: NetworkType.connected),
     );
   }
+
+  /// The resolved Workmanager platform implementation.
+  ///
+  /// Never use the `Workmanager()` factory here: its constructor re-selects a
+  /// platform from the *host* OS, so on a Linux CI runner (or a desktop build)
+  /// it installs [WorkmanagerLinux] and routes iOS/Android registrations to an
+  /// implementation that throws. `WorkmanagerPlatform.instance` is the same
+  /// object the factory would forward to on a real device, but lets the target
+  /// platform (and tests) determine the implementation.
+  static WorkmanagerPlatform get _platform => WorkmanagerPlatform.instance;
 
   /// iOS: submit a [BGProcessingTask] for the given entry point.
   ///
@@ -244,7 +254,7 @@ class AutoBackupScheduler {
   /// large upload is not interrupted mid-way.
   static Future<void> _registerIosProcessing(String uniqueName) {
     final isRun = uniqueName == backgroundRunTaskName;
-    return Workmanager().registerProcessingTask(
+    return _platform.registerProcessingTask(
       uniqueName,
       uniqueName,
       initialDelay: isRun ? Duration.zero : const Duration(minutes: 15),
@@ -267,7 +277,7 @@ class AutoBackupScheduler {
 
   /// Default Workmanager cancellation.
   static Future<void> _defaultCancel(String uniqueName) =>
-      Workmanager().cancelByUniqueName(uniqueName);
+      _platform.cancelByUniqueName(uniqueName);
 
   /// Default path resolver: directly checks preserved metadata path on disk,
   /// then falls back to photo_manager AssetEntity resolution.

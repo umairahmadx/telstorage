@@ -128,7 +128,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: test
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
 
     steps:
       - uses: actions/checkout@v4
@@ -170,17 +169,17 @@ jobs:
       - name: Resolve dependencies (lockfile-enforced)
         run: flutter pub get --enforce-lockfile
 
-      - name: Require build secrets
-        run: |
-          if [ -z "${{ secrets.SCRIPT_URL }}" ]; then
-            echo "::error::SCRIPT_URL secret is required to build a runnable APK"
-            exit 1
-          fi
-
       - name: Create env file
+        # Fork/dependabot PRs receive no secrets. Fall back to .env.example so
+        # the Gradle build can still run and validate AGP/Kotlin upgrades.
         run: |
-          echo "SCRIPT_URL=${{ secrets.SCRIPT_URL }}" > .env
-          echo "WORKER_URL=${{ secrets.WORKER_URL }}" >> .env
+          if [ -n "${{ secrets.SCRIPT_URL }}" ]; then
+            echo "SCRIPT_URL=${{ secrets.SCRIPT_URL }}" > .env
+            echo "WORKER_URL=${{ secrets.WORKER_URL }}" >> .env
+          else
+            cp .env.example .env
+            echo "::warning::No SCRIPT_URL secret (fork/dependabot PR); building with .env.example — config validation only, not a runnable APK"
+          fi
 
       # Optional production signing: decoded only when the secret exists.
       # (secrets are not available in step `if:` — check the env var in shell.)

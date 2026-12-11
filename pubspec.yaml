@@ -11,16 +11,16 @@ dependencies:
     sdk: flutter
 
   # Environment configuration
-  flutter_dotenv: ^5.1.0
+  flutter_dotenv: ^6.0.2
 
   # UI
-  cupertino_icons: ^1.0.8
+  cupertino_icons: ^2.0.0
 
   # Networking
-  dio: ^5.4.0
+  dio: ^5.11.1
 
   # Secure credential storage
-  flutter_secure_storage: ^9.0.0
+  flutter_secure_storage: ^10.3.4
 
   # Local database for file index cache
   hive_flutter: ^1.1.0
@@ -33,53 +33,53 @@ dependencies:
   uuid: ^4.3.0
 
   # Hashing (SHA-256 for file integrity)
-  crypto: ^3.0.3
+  crypto: ^3.0.8
 
   # MIME type detection
-  mime: ^1.0.5
+  mime: ^2.1.0
 
   # State management
-  flutter_bloc: ^8.1.6
-  bloc: ^8.1.4
+  flutter_bloc: ^9.1.3
+  bloc: ^9.2.3
 
   # Preferences
-  shared_preferences: ^2.3.2
+  shared_preferences: ^2.5.6
 
   # Logging
-  logger: ^2.4.0
+  logger: ^2.8.0
 
   # Path utilities
-  path_provider: ^2.1.2
+  path_provider: ^2.1.6
   path: ^1.9.0
 
   # App version/build metadata for diagnostic reports
   package_info_plus: ^9.0.1
 
   # Background task execution
-  workmanager: ^0.10.7
+  workmanager: ^0.10.10
 
   # Animations
   flutter_animate: ^4.5.0
 
   # Utils
-  intl: ^0.19.0
-  archive: ^4.0.9
+  intl: ^0.20.3
+  archive: ^4.7.1
   convert: ^3.1.2
-  google_fonts: ^8.1.0
-  permission_handler: ^12.0.1
-  open_file: ^3.5.11
+  google_fonts: ^8.2.1
+  permission_handler: ^13.1.1
+  open_file: ^4.0.0
   share_plus: ^12.0.2
-  flutter_local_notifications: ^22.0.0
+  flutter_local_notifications: ^23.0.4
   wakelock_plus: ^1.2.8
-  screen_brightness: ^2.1.11
+  screen_brightness: ^2.1.12
   flutter_volume_controller: ^2.0.2
 
   # Video thumbnail extraction
   get_thumbnail_video: ^0.7.3
-  image: ^4.2.0
+  image: ^4.13.1
 
   # Web platform APIs
-  web: ^1.1.1
+  web: ^1.1.2
 
   # QR Code generation
   qr_flutter: ^4.1.0
@@ -88,7 +88,7 @@ dependencies:
   thumbnailer: 3.3.0
 
   # PDF Rendering
-  pdfx: ^2.6.0
+  pdfx: ^2.11.1
   pdfrx: ^2.2.24
 
   # Text & Code Editing
@@ -106,8 +106,8 @@ dependencies:
   media_kit_libs_video: ^1.0.7
 
   # Vector & Advanced Image Codecs
-  flutter_svg: ^2.0.17
-  j2k: ^0.9.0
+  flutter_svg: ^2.5.1
+  j2k: ^1.0.0
   koni_jxl: ^0.1.4
   file_share_intent: ^3.0.3
   battery_plus: ^7.1.2
@@ -115,10 +115,10 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^4.0.0
+  flutter_lints: ^6.0.0
   hive_generator: ^2.0.1
   build_runner: ^2.4.8
-  flutter_launcher_icons: ^0.13.1
+  flutter_launcher_icons: ^0.14.4
 
 flutter_launcher_icons:
   android: "launcher_icon"

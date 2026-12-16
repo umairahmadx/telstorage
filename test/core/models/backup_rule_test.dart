@@ -3,7 +3,12 @@
  * Description: Unit tests for BackupRule safe defaults and BackupLedgerEntry key shape.
  */
 
+// ignore_for_file: implementation_imports
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/src/binary/binary_reader_impl.dart';
+import 'package:hive/src/binary/binary_writer_impl.dart';
+import 'package:hive/src/registry/type_registry_impl.dart';
 import 'package:telstorage/core/models/backup_ledger_entry.dart';
 import 'package:telstorage/core/models/backup_rule.dart';
 
@@ -36,6 +41,60 @@ void main() {
       expect(rule.lastSkippedType, 0);
       expect(rule.lastSkippedUnreadable, 0);
       expect(rule.lastFailedUploads, 0);
+    });
+
+    BackupRule readLegacyRule(int fieldCount) {
+      final writer = BinaryWriterImpl(TypeRegistryImpl.nullImpl);
+      writer.writeByte(fieldCount);
+
+      void field(int index, Object? value) {
+        writer.writeByte(index);
+        writer.write(value);
+      }
+
+      field(0, 'camera');
+      field(1, 'Camera');
+      field(2, true);
+      field(3, true);
+      field(4, true);
+      field(5, true);
+      field(6, false);
+      field(7, 120);
+      field(8, 300);
+      field(9, true);
+      field(10, null);
+      field(11, null);
+      field(12, 0);
+      field(13, null);
+      field(14, null);
+      field(15, 0);
+      field(16, null);
+      if (fieldCount >= 20) {
+        field(17, 'album');
+        field(18, null);
+        field(19, true);
+      }
+
+      final reader = BinaryReaderImpl(
+        writer.toBytes(),
+        TypeRegistryImpl.nullImpl,
+      );
+      return BackupRuleAdapter().read(reader);
+    }
+
+    test('deserializes pre-dashboard legacy rows with zero run counters', () {
+      for (final fieldCount in [17, 20]) {
+        final rule = readLegacyRule(fieldCount);
+
+        expect(rule.id, 'camera');
+        expect(rule.lastSkippedKnown, 0);
+        expect(rule.lastSkippedBackfill, 0);
+        expect(rule.lastSkippedCloudAdopted, 0);
+        expect(rule.lastSkippedOversized, 0);
+        expect(rule.lastSkippedType, 0);
+        expect(rule.lastSkippedUnreadable, 0);
+        expect(rule.lastFailedUploads, 0);
+      }
     });
 
     test('window check handles normal and midnight-spanning windows', () {

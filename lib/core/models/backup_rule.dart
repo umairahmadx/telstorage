@@ -97,31 +97,31 @@ class BackupRule extends HiveObject {
   bool? includeSubfolders;
 
   /// Assets skipped because their fingerprint was already recorded.
-  @HiveField(20)
+  @HiveField(20, defaultValue: 0)
   int lastSkippedKnown;
 
   /// Assets skipped by the conservative backfill cutoff (A2).
-  @HiveField(21)
+  @HiveField(21, defaultValue: 0)
   int lastSkippedBackfill;
 
   /// Assets adopted from an existing cloud copy instead of re-uploading (A7).
-  @HiveField(22)
+  @HiveField(22, defaultValue: 0)
   int lastSkippedCloudAdopted;
 
   /// Assets larger than the whole per-run byte budget (E1).
-  @HiveField(23)
+  @HiveField(23, defaultValue: 0)
   int lastSkippedOversized;
 
   /// Assets excluded by the photos/videos toggles.
-  @HiveField(24)
+  @HiveField(24, defaultValue: 0)
   int lastSkippedType;
 
   /// Assets whose size or metadata could not be read.
-  @HiveField(25)
+  @HiveField(25, defaultValue: 0)
   int lastSkippedUnreadable;
 
   /// Uploads that failed during the last run.
-  @HiveField(26)
+  @HiveField(26, defaultValue: 0)
   int lastFailedUploads;
 
   /// Constructs BackupRule.

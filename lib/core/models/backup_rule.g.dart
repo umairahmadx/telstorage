@@ -37,13 +37,13 @@ class BackupRuleAdapter extends TypeAdapter<BackupRule> {
       kind: fields[17] as String?,
       sourcePath: fields[18] as String?,
       includeSubfolders: fields[19] as bool?,
-      lastSkippedKnown: fields[20] as int,
-      lastSkippedBackfill: fields[21] as int,
-      lastSkippedCloudAdopted: fields[22] as int,
-      lastSkippedOversized: fields[23] as int,
-      lastSkippedType: fields[24] as int,
-      lastSkippedUnreadable: fields[25] as int,
-      lastFailedUploads: fields[26] as int,
+      lastSkippedKnown: fields[20] == null ? 0 : fields[20] as int,
+      lastSkippedBackfill: fields[21] == null ? 0 : fields[21] as int,
+      lastSkippedCloudAdopted: fields[22] == null ? 0 : fields[22] as int,
+      lastSkippedOversized: fields[23] == null ? 0 : fields[23] as int,
+      lastSkippedType: fields[24] == null ? 0 : fields[24] as int,
+      lastSkippedUnreadable: fields[25] == null ? 0 : fields[25] as int,
+      lastFailedUploads: fields[26] == null ? 0 : fields[26] as int,
     );
   }
 

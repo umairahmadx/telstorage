@@ -101,7 +101,6 @@ class _SettingsToolsCardState extends State<SettingsToolsCard> {
               MobileShell.of(context)?.switchTab(1);
             },
           ),
-
           Divider(color: colors.borderSubtle, height: 1),
           _buildToolTile(
             colors,
@@ -155,7 +154,7 @@ class _SettingsToolsCardState extends State<SettingsToolsCard> {
             colors,
             icon: AppIcons.info,
             title: 'About TelStorage',
-            subtitle: 'v1.2.0 — Telegram-powered Cloud Storage',
+            subtitle: 'v1.2.1 — Telegram-powered Cloud Storage',
             borderRadius:
                 const BorderRadius.vertical(bottom: Radius.circular(16)),
             onTap: () {

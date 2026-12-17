@@ -3,9 +3,9 @@
     "short_name": "TelStorage",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#151515",
+    "theme_color": "#4A6CF7",
+    "description": "Turn a private Telegram channel into your personal cloud drive.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

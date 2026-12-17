@@ -1,82 +1,58 @@
-# Quick Setup Guide
+# CORS Proxy Quick Setup
 
-## Step 1: Install Wrangler
+Web browsers cannot download directly from Telegram's file API because of CORS. TelStorage's web build sends Telegram file downloads through a Cloudflare Worker proxy.
 
-Open a terminal and run:
+## 1. Install Wrangler
 
 ```bash
 npm install -g wrangler
 ```
 
-## Step 2: Login to Cloudflare
+## 2. Log in to Cloudflare
 
 ```bash
 wrangler login
 ```
 
-- This opens your browser
-- Sign up for a free Cloudflare account if you don't have one
-- Authorize Wrangler
+Create a free Cloudflare account if you do not have one and authorize Wrangler in the browser.
 
-## Step 3: Deploy
-
-Navigate to the backend folder and deploy:
+## 3. Deploy the worker
 
 ```bash
 cd backend
 wrangler deploy
 ```
 
-You'll see output like:
+Wrangler prints the deployed URL, for example:
 
-```
-✨ Successfully published your Worker
-🌍 https://telstorage-proxy.YOUR-SUBDOMAIN.workers.dev
-```
-
-**Copy this URL!** You'll need it in the next step.
-
-## Step 4: Update Flutter App
-
-Open `lib/core/services/telegram_service.dart` and find this line (around line 75):
-
-```dart
-final downloadUrl = kIsWeb 
-    ? 'https://api.allorigins.win/raw?url=${Uri.encodeComponent(fileUrl)}'
-    : fileUrl;
+```text
+https://telstorage-proxy.YOUR-SUBDOMAIN.workers.dev
 ```
 
-Replace it with:
+## 4. Configure the Flutter app
 
-```dart
-final downloadUrl = kIsWeb 
-    ? 'https://telstorage-proxy.YOUR-SUBDOMAIN.workers.dev?url=${Uri.encodeComponent(fileUrl)}'
-    : fileUrl;
+Copy the example environment file at the repository root and set `WORKER_URL`:
+
+```bash
+cp .env.example .env
 ```
 
-**Replace `YOUR-SUBDOMAIN` with your actual Cloudflare Workers subdomain!**
+```dotenv
+SCRIPT_URL=https://script.google.com/macros/s/YOUR_APPS_SCRIPT_DEPLOYMENT_ID/exec
+WORKER_URL=https://telstorage-proxy.YOUR-SUBDOMAIN.workers.dev
+```
 
-## Step 5: Test
+The app reads `WORKER_URL` at runtime from `lib/core/services/telegram_service.dart`; no source edits are needed.
 
-1. Run your Flutter web app: `flutter run -d chrome`
-2. Try uploading a file
-3. It should work without CORS errors! 🎉
+## 5. Test
+
+1. Run the Flutter web app: `flutter run -d chrome`.
+2. Sign in and upload or open a file.
+3. Confirm downloads complete without CORS errors.
 
 ## Troubleshooting
 
-**"wrangler: command not found"**
-- Make sure Node.js is installed: `node --version`
-- Reinstall wrangler: `npm install -g wrangler`
-
-**"Failed to publish"**
-- Check you're logged in: `wrangler whoami`
-- Try: `wrangler logout` then `wrangler login` again
-
-**Still getting CORS errors**
-- Make sure you updated the URL in `telegram_service.dart`
-- Clear browser cache and reload
-- Check the worker URL is correct (no typos)
-
-## Need Help?
-
-Check the full README.md for more details!
+- **`wrangler: command not found`** — install Node.js and reinstall Wrangler with `npm install -g wrangler`.
+- **`Failed to publish`** — check `wrangler whoami` and run `wrangler login` again.
+- **Still getting CORS errors** — confirm `WORKER_URL` in `.env` matches the deployed worker URL exactly, then restart the app so `.env` reloads.
+- **Requests rejected with 403** — the target URL must begin with `https://api.telegram.org/file/`.

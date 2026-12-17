@@ -1,0 +1,85 @@
+name: Bug report
+description: Report a reproducible bug or regression in TelStorage.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please search existing issues first, and **never paste bot tokens, channel IDs, passwords, or `.env` contents**.
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: A clear and concise description of the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps that consistently trigger the issue.
+      placeholder: |
+        1. Go to ...
+        2. Tap ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What actually happened, including any error message.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Android
+        - iOS
+        - Web
+        - Desktop (Linux / macOS / Windows)
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS / device
+      description: Device model and OS version, or browser name/version.
+      placeholder: "e.g. Android 15, Pixel 8"
+  - type: input
+    id: version
+    attributes:
+      label: TelStorage version
+      description: From Settings → About, or the release tag.
+      placeholder: "e.g. 1.2.1+2"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Diagnostics / logs
+      description: Paste relevant entries from Settings → Error & Diagnostic Logs. Redact secrets and personal data.
+      render: shell
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I removed all secrets, tokens, channel IDs, and personal data from this report.
+          required: true
+        - label: I am running a recent version (or can reproduce on `main`).
+          required: true

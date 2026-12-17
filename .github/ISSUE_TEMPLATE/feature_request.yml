@@ -1,0 +1,74 @@
+name: Feature request
+description: Suggest a new capability or improvement for TelStorage.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! Please describe the problem first, then the proposed solution. Search existing issues and discussions first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / use case
+      description: What problem are you trying to solve? Who benefits from it?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior or UI you would like to see.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other approaches or workarounds you have considered.
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Library / file browser
+        - Uploads & downloads
+        - Media viewers (image / video / audio / documents)
+        - Backup & restore
+        - Sharing
+        - Settings & diagnostics
+        - Auth / setup / platform
+        - Documentation & tooling
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - All platforms
+        - Android
+        - iOS
+        - Web
+        - Desktop
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Mockups, related issues, or constraints (for example Telegram API limits).
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and discussions for a similar request.
+          required: true
+        - label: This request respects Telegram's Terms of Service and Bot API limits.
+          required: true

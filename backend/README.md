@@ -1,96 +1,62 @@
 # TelStorage CORS Proxy
 
-A Cloudflare Worker that acts as a CORS proxy for downloading files from Telegram's file API.
+A small Cloudflare Worker that proxies Telegram file downloads for the web build of TelStorage.
 
-## Why This Proxy?
+## Why this proxy?
 
-Web browsers block direct downloads from Telegram's file API due to CORS restrictions. This proxy adds the necessary CORS headers to allow your Flutter web app to download files.
+Web browsers block direct downloads from Telegram's file API because of CORS restrictions. This worker validates that the requested target is a Telegram file URL, fetches it, and returns the response with CORS headers.
 
-## Setup Instructions
+- Only `https://api.telegram.org/file/` URLs are accepted.
+- Only `GET` and `OPTIONS` requests are handled.
+- Requests without a valid `url` query parameter are rejected.
 
-### 1. Install Wrangler (Cloudflare CLI)
+## Setup
 
-```bash
-npm install -g wrangler
-```
+1. Install the Cloudflare CLI:
 
-### 2. Login to Cloudflare
+   ```bash
+   npm install -g wrangler
+   ```
 
-```bash
-wrangler login
-```
+2. Log in to Cloudflare (the free tier is sufficient):
 
-This will open a browser window to authenticate with your Cloudflare account (free account works fine).
+   ```bash
+   wrangler login
+   ```
 
-### 3. Deploy the Worker
+3. Deploy from this directory:
 
-```bash
-cd backend
-wrangler deploy
-```
+   ```bash
+   cd backend
+   wrangler deploy
+   ```
 
-After deployment, you'll get a URL like:
-```
-https://telstorage-proxy.YOUR-SUBDOMAIN.workers.dev
-```
+   Wrangler prints a URL such as:
 
-### 4. Update Your Flutter App
+   ```text
+   https://telstorage-proxy.YOUR-SUBDOMAIN.workers.dev
+   ```
 
-Copy the worker URL and update `telegram_service.dart`:
+4. Add that URL to `WORKER_URL` in the repository root `.env` file:
 
-```dart
-// Replace this line:
-final downloadUrl = kIsWeb 
-    ? 'https://api.allorigins.win/raw?url=${Uri.encodeComponent(fileUrl)}'
-    : fileUrl;
+   ```dotenv
+   WORKER_URL=https://telstorage-proxy.YOUR-SUBDOMAIN.workers.dev
+   ```
 
-// With your worker URL:
-final downloadUrl = kIsWeb 
-    ? 'https://telstorage-proxy.YOUR-SUBDOMAIN.workers.dev?url=${Uri.encodeComponent(fileUrl)}'
-    : fileUrl;
-```
+   Do not edit Dart source files; the app reads `WORKER_URL` at runtime.
 
-## How It Works
-
-1. Your Flutter web app sends a request to the worker with the Telegram file URL as a parameter
-2. The worker fetches the file from Telegram
-3. The worker adds CORS headers and returns the file to your app
-4. Your app can now download and use the file
+5. Rebuild or restart the Flutter web app and verify downloads work without CORS errors.
 
 ## Usage
 
-The worker accepts GET requests with a `url` parameter:
+The worker accepts `GET` requests with a `url` query parameter:
 
-```
+```text
 https://telstorage-proxy.YOUR-SUBDOMAIN.workers.dev?url=https://api.telegram.org/file/bot.../documents/file.json
 ```
 
-## Security
-
-- Only allows Telegram file URLs (`https://api.telegram.org/file/`)
-- Rejects all other URLs for security
-- Free tier: 100,000 requests/day (more than enough for personal use)
+See [`SETUP.md`](SETUP.md) for a step-by-step walkthrough and troubleshooting tips.
 
 ## Cost
 
-**FREE** - Cloudflare Workers free tier includes:
-- 100,000 requests per day
-- 10ms CPU time per request
-- Perfect for personal projects
-
-## Troubleshooting
-
-If deployment fails:
-1. Make sure you're logged in: `wrangler whoami`
-2. Check your Cloudflare account is active
-3. Try: `wrangler deploy --legacy-env false`
-
-## Local Testing
-
-Test locally before deploying:
-
-```bash
-wrangler dev
-```
-
-This starts a local server at `http://localhost:8787`
+Cloudflare Workers' free tier includes 100,000 requests per day, which is more than enough for personal use.

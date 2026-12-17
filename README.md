@@ -1,365 +1,481 @@
-# TelStorage
-
-**Telegram as Ultimate Storage** — A Flutter mobile app that uses Telegram Bot API as a cloud storage backend with folder management, chunked uploads, and Google Sheets authentication.
-
-## Features
-
-- 📤 **Upload files** up to any size (automatically chunked into 45MB pieces)
-- 📁 **Folder management** with hierarchical structure
-- 🔐 **Secure authentication** via Google Sheets
-- 📊 **Storage analytics** with category breakdown
-- 🔍 **File browser** with folder navigation
-- ⬇️ **Download files** with integrity verification (SHA-256)
-- 🎨 **Modern UI** with Material Design 3
-- 💾 **Local caching** with Hive for offline access
-- 📸 **Auto Backup** — back up any device album or folder to Telegram with scheduling, retention, and manual trigger
-
-## Architecture
-
-```
-Flutter App (Mobile)
-    ↓
-Google Sheets (Authentication)
-    ↓
-Telegram Bot API (Cloud Storage)
-    ↓
-Private Telegram Channel (File Storage)
-```
-
-### Deterministic architecture guardrails
-
-Run `python scripts/architecture_guardrails.py` to enforce import boundaries and reject unresolved Dart merge markers. The allowed legacy boundary crossings are listed with reasons in `scripts/architecture_allowlist.json`; new crossings fail the check, and resolved exceptions must be removed. Run the guardrail's unit tests with `python -m unittest discover -s scripts -p 'test_*.py' -v`. CI runs both checks before Flutter analysis and tests.
-
-The incoming-share upload behavior and its remaining iOS setup requirements are documented in [`architecture/share_to_upload_flow.md`](architecture/share_to_upload_flow.md).
-
-## Prerequisites
-
-Before you begin, you'll need:
-- Flutter SDK (3.5.0 or higher)
-- A Google account
-- A Telegram account
-- Basic knowledge of Flutter development
-
-## Setup Instructions
-
-### 1. Telegram Bot Setup
-
-1. Open Telegram and search for **@BotFather**
-2. Send `/newbot` and follow the prompts
-3. Copy the **bot token** (format: `123456:ABC-DEF1234ghIkl...`)
-4. Create a **private Telegram channel** (this will store your files)
-5. Add your bot as an **Administrator** with full permissions
-6. Get the **channel ID**:
-   - Send any message to the channel
-   - Visit: `https://api.telegram.org/bot<YOUR_BOT_TOKEN>/getUpdates`
-   - Find `"chat":{"id":-1001234567890}` — copy this ID
-
-### 2. Google Sheets Setup
-
-1. Create a new Google Sheet
-2. Rename the first tab to **users**
-3. Add header row in row 1:
-   ```
-   email | password_hash | bot_token | channel_id
-   ```
-4. Go to **Extensions → Apps Script**
-5. Delete any existing code
-6. Copy the entire content from `google_apps_script/Code.gs` and paste it
-7. Click **Deploy → New Deployment**
-8. Select type: **Web app**
-9. Settings:
-   - Execute as: **Me**
-   - Who has access: **Anyone**
-10. Click **Deploy**
-11. Copy the **Web App URL**
-
-### 3. Environment Variable Configuration
-
-To keep sensitive backend links and credentials secure and separate from source code, the project uses a `.env` configuration file loaded dynamically at startup:
-
-1. Duplicate the `.env.example` file in the root directory and rename it to `.env`:
-   ```bash
-   cp .env.example .env
-   ```
-2. Open the new `.env` file and fill in your actual backend URLs:
-   - `SCRIPT_URL`: Your deployed Google Apps Script Web App URL (from Step 2).
-   - `WORKER_URL`: Your deployed Cloudflare Workers CORS Proxy URL (for Web download streams).
-
-> [!NOTE]
-> The `.env` file is registered in `.gitignore` so your private credentials and backend API endpoints are never checked into version control.
-
-### 4. Install Dependencies & Build
-
-Install the Dart packages (including the newly added `flutter_dotenv`) and compile code-generator files:
-
-```bash
-flutter pub get
-dart run build_runner build --delete-conflicting-outputs
-```
-
-### 5. Run the App
-
-Launch the application on Chrome (Web), Desktop, Android, or iOS:
-
-```bash
-flutter run
-```
-
-## Usage
-
-### First Time Setup
-
-1. Launch the app
-2. Click **Register**
-3. Enter:
-   - Email
-   - Password
-   - Bot Token (from Telegram setup)
-   - Channel ID (from Telegram setup)
-4. The app will initialize your storage
-
-### Login
-
-Use your email and password to login on subsequent launches.
-
-### Upload Files
-
-1. Click the **Upload** button (FAB)
-2. Select a file
-3. Watch the progress
-4. File appears in your browser
-
-### Manage Files
-
-- **Browse:** Navigate folders and files
-- **Rename:** Long press → Rename
-- **Move:** Long press → Move to folder
-- **Delete:** Long press → Delete
-- **Download:** Tap file to download and view
-
-### Auto Backup
-
-Back up the device Camera album and any number of extra albums or folders to Telegram storage. Every source is a first-class row in one uniform list: it can be enabled, configured (photos/videos, daily window, Wi-Fi, charging, retention), or removed independently — Camera included. The default Camera source is seeded once; if you delete it, it stays deleted.
-
-#### Enable & Configure
-1. Go to **Settings → Auto Backup**
-2. Toggle a source ON (Camera is seeded by default)
-3. Add more sources with **Add device album** or **Add device folder**
-4. Tap any source to expand its settings: **Photos** / **Videos**, **Daily window** (default 02:00–05:00), **Wi-Fi only** (default ON), **Charging only**, and **Retention** (keep last N files, 0 = keep all)
-
-#### How It Works
-- **Scheduled runs**: Every 15 min, Android checks if a source's daily window is active and (if Wi-Fi only) on an unmetered network. Eligible runs launch a foreground background worker with a persistent notification and upload new/changed assets even when the app UI is closed. On iOS, both the due check and the upload run are submitted as a `BGProcessingTask` (declared in `Info.plist` via `BGTaskSchedulerPermittedIdentifiers` + `UIBackgroundModes`), which iOS schedules opportunistically while the device is idle; the app re-arms the request on every launch and resume, and uploads continue while the app is backgrounded.
-- **Manual backup**: The single action is labelled **Back up existing media** until the initial backfill finishes, then **Back up now**. It requests media access when tapped and bypasses window/Wi-Fi/charging gates.
-- **Deduplication**: Uses MediaStore ID + file fingerprint (size + modified time) to avoid re-uploads.
-- **Backfill**: The same action uploads pre-existing photos and videos in bounded batches. It remains available until every batch completes.
-- **Destination**: Files go to `root/Backup/<source>/` — each album or folder mirrors its own name (and its subfolders) under the shared `Backup` folder. An existing root `Backup` folder is adopted, not duplicated.
-- **Retention**: Keeps only the latest N backed-up files per source folder (configurable per source).
-- **Status**: The Settings card aggregates every source ("2 of 3 source(s) on") and its master switch enables or disables all sources at once.
-
-#### Eligibility Gates (Automatic Runs Only)
-| Gate | Description |
-|------|-------------|
-| Enabled | Master toggle ON |
-| Permission | MediaStore access granted (requested from the manual backup action; scheduled runs never prompt) |
-| Daily window | Current time within configured window |
-| Wi-Fi only | Unmetered network (if enabled) |
-| Charging only | Device charging (advisory, not yet enforced) |
-
-> **Note:** The manual backup action only requires **Enabled + Permission** — it ignores window, Wi-Fi, and charging. Scheduled runs check existing permission and stay pending until access is granted.
-
-#### Troubleshooting
-- **"Backup not eligible now"** → Outside window, on mobile data (Wi-Fi only), or not charging. Use "Back up now" to override.
-- **Permission denied** → Tap the manual backup action to request access, or grant "Photos and videos" in system settings if access was previously denied.
-- **Nothing uploading** → Check daily window, Wi-Fi, and that new photos exist since last run.
-
-## Project Structure
-
-```
-lib/
-├── main.dart                    # App entry, Hive init
-├── app.dart                     # Root widget
-├── core/
-│   ├── constants/
-│   │   └── app_constants.dart   # Configuration
-│   ├── models/
-│   │   ├── app_metadata.dart    # .metadata.json model
-│   │   ├── file_record.dart     # Hive file model
-│   │   ├── folder_record.dart   # Hive folder model
-│   │   ├── chunk_info.dart      # Chunk data model
-│   │   ├── backup_rule.dart     # Auto-backup rule (Hive)
-│   │   └── backup_ledger_entry.dart # Backup fingerprint ledger
-│   ├── services/
-│   │   ├── auth_service.dart    # Login/register
-│   │   ├── telegram_service.dart # Telegram API
-│   │   ├── metadata_service.dart # Metadata management
-│   │   ├── hive_service.dart    # Local cache
-│   │   ├── file_manager.dart    # File operations
-│   │   ├── upload_service.dart  # Upload pipeline
-│   │   ├── download_service.dart # Download pipeline
-│   │   ├── auto_backup_engine.dart   # Pure eligibility/planning logic
-│   │   ├── auto_backup_service.dart  # Foreground scan/upload/retention
-│   │   ├── auto_backup_scheduler.dart # Workmanager bridge + "Back up now"
-│   │   ├── auto_backup_ledger.dart   # Ledger persistence
-│   │   └── auto_backup_types.dart    # Shared hooks/DTOs
-│   ├── routing/
-│   │   └── app_router.dart      # Navigation
-│   └── theme/
-│       └── app_theme.dart       # UI theme
-├── features/
-│   ├── auth/
-│   │   └── screens/
-│   │       ├── splash_screen.dart
-│   │       ├── login_screen.dart
-│   │       └── register_screen.dart
-│   ├── home/
-│   │   └── screens/
-│   │       └── home_screen.dart  # Dashboard
-│   ├── browser/
-│   │   ├── screens/
-│   │   │   └── browser_screen.dart # File browser
-│   │   └── widgets/
-│   │       ├── file_tile.dart
-│   │       └── folder_tile.dart
-│   └── settings/
-│       └── screens/
-│           └── settings/
-│               └── backup/
-│                   └── backup_screen.dart  # Auto-backup settings UI
-└── shared/
-    └── widgets/
-        └── storage_ring.dart    # Storage indicator
-```
-
-## How It Works
-
-### Upload Pipeline
-
-1. User picks a file
-2. File is hashed (SHA-256) for integrity verification
-3. File is split into 45MB chunks
-4. Each chunk is uploaded to Telegram as a document
-5. A metadata JSON file is created with chunk references
-6. Global `.metadata.json` is updated with storage stats
-7. Local Hive cache is updated for offline access
-
-### Download Pipeline
-
-1. User selects a file
-2. File metadata JSON is fetched from Telegram
-3. All chunks are downloaded in order
-4. Chunks are reassembled
-5. SHA-256 hash is verified
-6. File is ready for viewing/saving
-
-### Storage Structure on Telegram
-
-```
-📌 Pinned: .metadata.json          # Storage stats + folder tree
-msg 5000: uuid-1234.json           # File metadata
-msg 5001: uuid-1234_chunk_1        # File chunk 1
-msg 5002: uuid-1234_chunk_2        # File chunk 2
-...
-```
-
-## Technical Details
-
-### Technologies Used
-
-- **Flutter** - Cross-platform mobile framework
-- **Hive** - Local NoSQL database for caching
-- **Dio** - HTTP client for API calls
-- **Telegram Bot API** - Cloud storage backend
-- **Google Apps Script** - Authentication backend
-
-### Storage Limits
-
-- **Default quota:** 10 GB per user (configurable)
-- **Max chunk size:** 45 MB (Telegram limit: 50 MB)
-- **File size:** Unlimited (automatically chunked)
-- **Rate limiting:** 500ms delay between uploads
-
-### Security
-
-- Passwords stored in Google Sheets (use strong passwords)
-- Bot tokens stored securely on device (FlutterSecureStorage)
-- Files stored in your private Telegram channel
-- SHA-256 integrity verification on downloads
-- No third-party servers involved
-
-## Troubleshooting
-
-### "Network error" on registration
-- Check Google Apps Script URL in `app_constants.dart`
-- Verify Apps Script is deployed with "Anyone" access
-
-### "Failed to pin message"
-- Ensure bot has admin permissions in the channel
-- Check all permissions are granted to the bot
-
-### "Chat not found"
-- Verify channel ID starts with `-100`
-- Ensure bot is added to the channel
-
-### Build errors
-```bash
-flutter clean
-flutter pub get
-dart run build_runner build --delete-conflicting-outputs
-```
-
-## Diagnostics & Bug Reports
-
-Settings → **Error & Diagnostic Logs** is the in-app bug-report screen. It captures automatically — no call site has to opt in:
-
-- **Every `AppLogger` level is persisted.** `d`/`i`/`w`/`e` all land in the log box (capped at 1000 entries, FIFO), including debug chatter, so the report reflects what actually happened.
-- **Stack traces are automatic.** `AppLogger.w`/`e` attach a stack trace even when the caller does not pass one.
-- **Uncaught errors are captured in both isolates.** `ErrorCapture` installs `FlutterError.onError`, `PlatformDispatcher.onError`, and runs the WorkManager dispatcher under the same capture, so a crash in the background backup pass appears in the report, tagged `BackgroundTask`.
-- **The report carries context**: app version/build, OS + version, and the writing isolate (`main` or `workmanager`), so a pasted report is reproducible.
-- **iOS background credential reads** use the shared `SecureStorage` instance with `first_unlock` keychain accessibility; legacy values are migrated on startup.
-
-Share or copy any filtered subset from the screen; each record shows its message, details, metadata, and stack trace.
-
-## Pre-push Checklist
-
-Before pushing code or opening a pull request, run the following checks to ensure clean formatting, zero linter warnings, and a successful build:
-
-1. **Format all Dart files**:
-   ```bash
-   dart format .
-   ```
-2. **Run Static Analysis (Linter checks)**:
-   ```bash
-   flutter analyze
-   ```
-3. **Run Unit & Widget Tests**:
-   ```bash
-   flutter test
-   ```
-   Auto-backup specific tests:
-   ```bash
-   flutter test test/core/services/auto_backup_engine_test.dart
-   flutter test test/core/services/auto_backup_service_test.dart
-   flutter test test/core/services/auto_backup_scheduler_test.dart
-   ```
-4. **Verify Android APK Build**:
-   ```bash
-   flutter build apk --release
-   ```
-
-## Contributing
-
-Pull requests are welcome! For major changes, please open an issue first to discuss what you would like to change.
-
-## License
-
-MIT License - See LICENSE file for details
-
-## Acknowledgments
-
-- Built with Flutter and Telegram Bot API
-- Inspired by the need for unlimited cloud storage
-- Thanks to the open-source community
+<div align="center">
+  <img src="assets/images/logo.png" width="128" alt="TelStorage logo" />
+
+  <h1>TelStorage</h1>
+
+  <p><strong>Turn a private Telegram channel into your personal cloud drive.</strong></p>
+
+  <p>Upload, organize, stream, back up, and restore files with a cross-platform Flutter client — no dedicated file server required.</p>
+
+  <p>
+    <a href="https://github.com/umairahmadx/telstorage/releases/tag/v1.2.1">
+      <img src="https://img.shields.io/badge/release-v1.2.1-4A6CF7?style=flat-square" alt="Latest release v1.2.1" />
+    </a>
+    <a href="https://github.com/umairahmadx/telstorage/actions/workflows/flutter_ci.yml">
+      <img src="https://github.com/umairahmadx/telstorage/actions/workflows/flutter_ci.yml/badge.svg" alt="Flutter CI" />
+    </a>
+    <a href="LICENSE">
+      <img src="https://img.shields.io/github/license/umairahmadx/telstorage?style=flat-square" alt="MIT license" />
+    </a>
+    <a href="https://flutter.dev">
+      <img src="https://img.shields.io/badge/Flutter-3.38.7-02569B?logo=flutter&style=flat-square" alt="Built with Flutter 3.38.7" />
+    </a>
+    <a href="#platform-support">
+      <img src="https://img.shields.io/badge/platform-Android%20%C2%B7%20iOS%20%C2%B7%20Web%20%C2%B7%20Desktop-2EA44F?style=flat-square" alt="Supported platforms" />
+    </a>
+  </p>
+
+  <p>
+    <a href="#features">Features</a> ·
+    <a href="#architecture">Architecture</a> ·
+    <a href="#getting-started">Getting started</a> ·
+    <a href="#development">Development</a> ·
+    <a href="#contributing">Contributing</a> ·
+    <a href="#license">License</a>
+  </p>
+</div>
 
 ---
 
-**Note:** This app is for personal use. Respect Telegram's Terms of Service and don't abuse the API.
+TelStorage is an offline-first Flutter application that uses the [Telegram Bot API](https://core.telegram.org/bots/api) as a file backend. File bytes are streamed into chunked Telegram documents inside a private channel you control, while a pinned global metadata index, per-folder partitions, and per-file manifests keep the library browsable from any device.
+
+Authentication uses a self-hosted [Google Apps Script](https://developers.google.com/apps-script) endpoint backed by a Google Sheet. There is no TelStorage-operated server in the storage or authentication path.
+
+> **Project status:** active development · **Primary target:** Android · **License:** [MIT](LICENSE) · **Current version:** `1.2.1+2`
+
+## Features
+
+### Library management
+- Hierarchical folders with create, rename, move, copy, delete, and multi-item batch actions.
+- Search, category filters, and sorting across large libraries.
+- Home dashboard with recent files, storage analytics, and per-category usage breakdowns.
+- Optimistic local-first operations backed by Hive and a persistent offline action queue with anti-reversion reconciliation.
+
+### Transfer engine
+- File-size-agnostic uploads streamed from disk in **19 MB** chunks, safely below Telegram's `getFile` download limit.
+- Per-chunk resume state persisted in Hive, surviving app restarts and interrupted transfers.
+- Streaming SHA-256 hashing with a bounded memory ceiling of roughly one chunk.
+- SHA-256-based instant deduplication: an identical file links to existing Telegram chunks instead of re-uploading bytes.
+- MP4 FastStart virtual projection for videos whose `moov` atom is at the end of the file.
+- Priority-aware token-bucket rate limiter with HTTP 429 `retry_after` backoff and bounded transfer concurrency (default 3 active transfers).
+- Persistent upload and download queues with retry/backoff, cancellation, and progress notifications.
+
+### Media experience
+- **Images:** zoomable gallery with paging, progressive loading, prefetching, and disk-backed thumbnail cache.
+- **Video:** streaming player backed by a loopback HTTP range server, with seeking, speed control, audio-track selection, aspect-ratio modes, gesture controls, and local/URL/OpenSubtitles subtitle support.
+- **Audio:** playlist playback, speed control, synchronized lyrics from LRCLIB or local files, and offline lyrics caching.
+- **Documents:** PDF viewer with outline, search, page scrubber, and text selection; text/code viewer with editing and re-upload; Office documents open through the device's installed app.
+
+### Backup & restore
+- Multiple independent backup sources: the Camera album, other device albums, and arbitrary device folders.
+- Per-source photo/video filters, daily scheduling windows, Wi-Fi-only and charging-only gates, and retention limits.
+- One-time backfill for existing media, keyed by a MediaStore/fingerprint ledger so assets are not uploaded twice.
+- Restore a backed-up source to the device with **Keep both**, **Overwrite**, or **Skip** conflict policies.
+- Backup health dashboard showing last run outcome, backed-up count, cloud size, and skip breakdowns.
+- Background execution via Android WorkManager and iOS `BGProcessingTask`, with a cross-isolate run lease preventing duplicate backup passes.
+
+### Sharing
+- Android `SEND` / `SEND_MULTIPLE` share-sheet intake (cold and warm starts) with a destination-folder picker.
+- Public share links powered by [storage.to](https://storage.to): optional password, expiry, download limit, and vanity slug, plus QR codes and clipboard actions.
+- Folder sharing by packaging the folder tree into a ZIP archive and streaming it to storage.to.
+- Revoke and delete active share links from the app.
+
+### Reliability & diagnostics
+- Hive-backed local cache for offline browsing and queued mutations.
+- Defensive Hive box recovery with quarantine preservation for damaged or truncated caches.
+- Automatic persistence of all `AppLogger` levels (debug/info/warning/error), capped at 1,000 records.
+- Uncaught-error capture in both the UI isolate and WorkManager background isolate.
+- In-app diagnostic reports with app version, OS, isolate label, metadata, stack traces, filtering, and share/copy actions.
+
+## Architecture
+
+```mermaid
+flowchart TB
+  subgraph Client["Flutter client"]
+    UI["Screens and widgets"]
+    State["BLoC / Cubit / ChangeNotifier"]
+    Cache[("Hive cache<br/>files, folders, queues,<br/>backups, diagnostics")]
+    UI --> State
+    State <--> Cache
+  end
+
+  subgraph Auth["Self-hosted auth"]
+    Sheet[("Google Sheet<br/>users")]
+    Script["Google Apps Script<br/>web app endpoint"]
+    Sheet <--> Script
+  end
+
+  Telegram["Telegram Bot API"]
+  Channel[("Private Telegram channel<br/>chunks, manifests, metadata")]
+
+  State <-->|login| Script
+  State <-->|upload / download / pin| Telegram
+  Telegram <--> Channel
+
+  Worker["Cloudflare Worker<br/>CORS proxy for web"]
+  UI -.->|web downloads| Worker
+  Worker --> Telegram
+
+  Share["storage.to API<br/>public share links"]
+  State -.->|optional sharing| Share
+```
+
+### Main layers
+
+| Layer | Responsibility |
+|---|---|
+| `lib/features/*/presentation/` | Screens, widgets, and BLoC/Cubit/`ChangeNotifier` state holders |
+| `lib/features/storage/` | Repository contract, repository implementation, and use cases |
+| `lib/core/services/` | Telegram, metadata, transfer, backup, sync, cache, sharing, and diagnostics services |
+| `lib/core/models/` | Hive models, metadata DTOs, and transfer models |
+| `lib/core/utils/` | Chunking, hashing, thumbnails, secure storage, logging, and platform helpers |
+| `lib/shared/widgets/` | Cross-feature shell and reusable UI components |
+| `google_apps_script/` | Reference authentication endpoint for a Google Sheet |
+| `backend/` | Optional Cloudflare Worker for browser CORS downloads |
+
+The app uses a mixed BLoC/Cubit and `ChangeNotifier` architecture. `ServiceLocator` owns account-scoped services after login. Import boundaries, state-holder naming, direct locator use in presentation, and merge markers are enforced by `scripts/architecture_guardrails.py`; existing legacy exceptions are explicit and allowlisted.
+
+See [`architecture/ARCHITECTURE.md`](architecture/ARCHITECTURE.md) for full architecture notes and [`architecture/share_to_upload_flow.md`](architecture/share_to_upload_flow.md) for the incoming-share flow.
+
+## How it works
+
+### Upload pipeline
+
+1. The user picks files in-app or shares them into TelStorage.
+2. The file is streamed from disk (or memory on web) while SHA-256 is computed incrementally.
+3. Payload data is split into 19 MB raw slices named `<filename>` for single-chunk files or `<filename>.001`, `<filename>.002`, … for multi-chunk files.
+4. Each chunk is uploaded as a Telegram document, and its message ID/file ID is persisted immediately for crash-safe resume.
+5. A per-file JSON manifest (`<file-id>.json`) records chunk IDs, sizes, MIME type, hash, and optional thumbnail metadata.
+6. The pinned global metadata index and the relevant folder partition are updated.
+7. The local Hive cache is updated immediately and an upload event is emitted for reactive UI updates.
+
+### Download pipeline
+
+1. The file manifest is fetched from the private channel.
+2. Chunks are downloaded in order through the queue, rate limiter, and concurrency coordinator.
+3. Bytes are streamed to disk with progressive SHA-256 verification and atomic finalization, keeping memory bounded to roughly one chunk.
+4. The reconstructed file is handed to the viewer, download tray, sharing flow, or platform save action.
+
+### Telegram storage layout
+
+```text
+Pinned  .metadata.json                  # Global index, folder tree, storage stats
+        folder_<folderId>.json          # Per-folder file partition
+        <file-id>.json                  # Per-file manifest and chunk list
+        <filename>                      # Single-chunk payload
+        <filename>.001                  # Multi-chunk payload part 1
+        <filename>.002                  # Multi-chunk payload part 2
+        ...
+```
+
+The pinned `.metadata.json` message is the discovery entry point. Folder partitions and manifests are referenced by Telegram message IDs stored in the index.
+
+### Backup & restore pipeline
+
+1. A backup rule defines the source (album or directory), media filters, schedule window, network/power gates, and retention count.
+2. The scheduler checks due rules and arms background work. On Android, a periodic WorkManager due-check launches a foreground upload worker; on iOS, `BGProcessingTask` requests are re-armed on launch and resume.
+3. The source scanner compares each asset's MediaStore ID or file-path key and fingerprint against the backup ledger.
+4. New or edited assets are uploaded through the normal upload pipeline under `Backup/<source>/`, mirroring subfolders when enabled.
+5. Completed uploads are written to the ledger; retention trims only ledger-backed cloud copies.
+6. Restore resolves the source folder under `Backup/`, plans the descendant tree, and enqueues downloads into `TelStorage/Backup/<source>/` using the chosen conflict policy (default is to keep both).
+
+## Tech stack
+
+| Area | Technology |
+|---|---|
+| Client | Flutter, Dart |
+| State management | `flutter_bloc`, Cubit, `ChangeNotifier` |
+| Local persistence | Hive / `hive_flutter` |
+| Networking | Dio, Telegram Bot API |
+| Auth reference | Google Apps Script + Google Sheets |
+| Web downloads | Cloudflare Workers CORS proxy |
+| Public sharing | storage.to API |
+| Background work | WorkManager (Android), BGProcessingTask (iOS), battery_plus |
+| Media | `media_kit`, `pdfx`/`pdfrx`, `photo_manager`, `image`, `re_editor` |
+| Security | `flutter_secure_storage`, SHA-256, `permission_handler` |
+| Diagnostics | In-app `AppLogger` + `ErrorCapture` + Hive log store |
+| Media metadata | OpenSubtitles API (optional key), LRCLIB API |
+
+## Getting started
+
+### Requirements
+
+- Flutter **3.38.7** (CI-validated) and Dart SDK `^3.5.0`.
+- Android SDK with JDK 17 for Android builds.
+- A Telegram bot and a private Telegram channel where the bot is an administrator.
+- A Google account for the reference authentication backend.
+- Optional: a Cloudflare account for web-download CORS support.
+- Optional: an OpenSubtitles API key for online subtitle search.
+
+### 1. Clone and configure the environment
+
+```bash
+git clone https://github.com/umairahmadx/telstorage.git
+cd telstorage
+cp .env.example .env
+```
+
+Edit `.env`:
+
+```dotenv
+SCRIPT_URL=https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec
+WORKER_URL=https://YOUR_WORKER_SUBDOMAIN.workers.dev
+# Optional: OpenSubtitles API key for video subtitle search
+# OPENSUBTITLES_API_KEY=your_api_key
+```
+
+`.env` is gitignored and must never be committed.
+
+### 2. Create the Telegram storage backend
+
+1. Open Telegram and message **@BotFather**.
+2. Run `/newbot`, follow the prompts, and copy the bot token.
+3. Create a **private channel** for file storage.
+4. Add the bot to the channel as an administrator with permission to post, edit, delete, and pin messages.
+5. Send any message in the channel, then inspect updates:
+
+   ```text
+   https://api.telegram.org/bot<BOT_TOKEN>/getUpdates
+   ```
+
+6. Copy the channel ID from `"chat":{"id":-100...}`. It must start with `-100`.
+
+### 3. Deploy the reference auth endpoint
+
+1. Create a Google Sheet and rename the first tab to `users`.
+2. Add this header row:
+
+   ```text
+   email | password | bot_token | channel_id
+   ```
+
+3. Add one row per user with that user's email, password, bot token, and channel ID.
+4. Open **Extensions → Apps Script** and paste [`google_apps_script/Code.gs`](google_apps_script/Code.gs).
+5. Deploy as a **Web app** with **Execute as: Me** and **Who has access: Anyone**.
+6. Copy the web-app URL into `SCRIPT_URL` in `.env`.
+
+> **Security note:** the reference Apps Script stores credentials in your Google Sheet and compares passwords directly. Use it for a private personal deployment only, add rows manually to the Sheet, and harden it with password hashing and least-privilege access before exposing it to multiple users. The script includes a `register` helper, but the deployed `doGet` route currently exposes `login` only; wire and secure registration deliberately if you need self-service signup.
+
+### 4. Optional: deploy the web CORS worker
+
+Web browsers cannot download directly from Telegram's file API because of CORS. Deploy the worker in [`backend/`](backend/README.md) and set its URL in `WORKER_URL`.
+
+```bash
+cd backend
+wrangler login
+wrangler deploy
+```
+
+### 5. Install dependencies and run
+
+```bash
+flutter pub get
+dart run build_runner build --delete-conflicting-outputs
+flutter run
+```
+
+### 6. Build an Android APK
+
+```bash
+flutter build apk --release
+```
+
+Split APKs per ABI:
+
+```bash
+flutter build apk --release --split-per-abi
+```
+
+## Platform support
+
+| Platform | Status | Notes |
+|---|---|---|
+| Android | Primary | Full file management, media viewers, background backup, Android share-sheet intake |
+| iOS | Supported with gaps | BGProcessingTask scheduling and secure credential access; the iOS Share Extension target is not wired yet |
+| Web | Supported with limitations | Requires a CORS worker for Telegram downloads; native share intake, photo-library backup, and background work are unavailable |
+| Desktop | Best effort | Host projects exist; mobile photo-library access, background backup, and native share intents are mobile-only |
+
+CI validates static analysis, the full test suite, and the Android release build. iOS and desktop releases require platform-specific build and signing environments and are not built in CI.
+
+## Configuration
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `SCRIPT_URL` | Yes | Google Apps Script web-app URL used for login |
+| `WORKER_URL` | Web only | Cloudflare Worker URL used for browser CORS downloads |
+| `OPENSUBTITLES_API_KEY` | Optional | Enables OpenSubtitles search for video subtitles |
+
+Bot token and channel ID are returned by the auth endpoint after login and stored with `flutter_secure_storage`. Public share links use the external `https://storage.to/api` service; subtitles use OpenSubtitles and lyrics use LRCLIB when those optional features are invoked.
+
+### Storage and API limits
+
+- Chunk size: **19 MB** (`19,922,944` bytes), chosen to stay below Telegram's 20 MB `getFile` limit.
+- Telegram Bot API single upload request limit: **50 MB**; uploads are chunked, so the app does not impose a fixed per-file size limit.
+- Storage capacity is ultimately bounded by your Telegram channel/account and Bot API limits.
+- Chunk uploads are spaced by a 3-second send gate and a priority-aware rate limiter; HTTP 429 responses trigger `retry_after` backoff.
+- Thumbnails are generated JPEGs capped at 400 px and 50 KB.
+- Public share links and folder ZIP sharing are subject to storage.to availability and limits.
+
+## Project structure
+
+```text
+telstorage/
+├── .github/                    # CI/release workflows, Dependabot, issue & PR templates
+├── android/                    # Android host project
+├── ios/                        # iOS host project
+├── web/                        # Web host project
+├── linux/ macos/ windows/      # Desktop host projects
+├── backend/                    # Optional Cloudflare Worker CORS proxy
+├── google_apps_script/         # Reference auth backend
+├── architecture/               # Architecture and share-flow notes
+├── lib/
+│   ├── core/                   # Constants, models, services, errors, theme, routing
+│   ├── features/               # Auth, browser, downloads, home, settings, storage,
+│   │                           # sync, upload, viewer
+│   ├── shared/                 # Cross-feature widgets and shell components
+│   ├── app.dart                # App composition and global state providers
+│   └── main.dart               # Platform/bootstrap initialization
+├── scripts/                    # Architecture guardrails, allowlists, and tests
+├── test/                       # Unit, widget, architecture, and regression tests
+├── analysis_options.yaml
+├── pubspec.yaml                # Version and dependency manifest
+└── README.md
+```
+
+## Development
+
+### Verification commands
+
+Run these before opening a pull request:
+
+```bash
+dart format lib test
+flutter analyze --fatal-infos
+flutter test
+python3 scripts/architecture_guardrails.py
+python3 -m unittest discover -s scripts -p 'test_*.py' -v
+```
+
+CI also runs `flutter pub get --enforce-lockfile`; if you change dependencies, commit the updated `pubspec.lock`.
+
+### Code generation
+
+Hive adapters are generated from model annotations:
+
+```bash
+dart run build_runner build --delete-conflicting-outputs
+```
+
+Do not hand-edit generated `.g.dart` files. Regenerate them after changing a Hive model.
+
+### Architecture guardrails
+
+The guardrail script enforces import boundaries, state-holder naming for `*_view_model.dart` files, restrictions on new direct `ServiceLocator.instance` usage in feature presentation, and rejection of unresolved merge markers. The Flutter architecture tests also enforce the 500-line limit per Dart file and other repository rules. Existing legacy exceptions are explicitly allowlisted and must be removed as code migrates.
+
+```bash
+python3 scripts/architecture_guardrails.py
+python3 -m unittest discover -s scripts -p 'test_*.py' -v
+```
+
+Detailed workflow and engineering rules live in [`.agents/AGENTS.md`](.agents/AGENTS.md).
+
+## CI and releases
+
+### Continuous integration
+
+[`flutter_ci.yml`](.github/workflows/flutter_ci.yml) runs on pushes and pull requests:
+
+1. **Quality gates** — lockfile-enforced dependency resolution, architecture guardrails and their tests, `flutter analyze --fatal-infos`, and an advisory formatting check.
+2. **Tests & coverage** — full `flutter test` suite with LCOV coverage artifact and job-summary percentage.
+3. **Build APKs** — Android release build with split-per-ABI and universal APKs, checksums, and signed-artifact upload when secrets are present. Fork and Dependabot PRs build with `.env.example` for configuration validation.
+
+### Releases
+
+[`release.yml`](.github/workflows/release.yml) publishes a GitHub Release when a `v*` tag is pushed (or by manual dispatch). The workflow:
+
+- Verifies that the tag matches `pubspec.yaml` (`v1.2.1` → `version: 1.2.1+2`).
+- Builds split-per-ABI and universal APKs.
+- Writes `SHA256SUMS.txt` with SHA-256 checksums.
+- Publishes APK artifacts, checksums, release notes, and generated release notes.
+
+Release signing uses repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Without a keystore secret the workflow produces a debug-signed build marked as a pre-release.
+
+**Current version:** `1.2.1+2` · **Latest tag:** [`v1.2.1`](https://github.com/umairahmadx/telstorage/releases/tag/v1.2.1)
+
+### Versioning
+
+TelStorage follows [semantic versioning](https://semver.org/):
+
+1. Update `version:` in [`pubspec.yaml`](pubspec.yaml).
+2. Update user-facing version text in the About screen and Settings card.
+3. Update [`CHANGELOG.md`](CHANGELOG.md).
+4. Open and merge a pull request.
+5. Tag the merged commit as `vX.Y.Z` and push the tag.
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| `Network error` during login | `SCRIPT_URL` in `.env`; Apps Script deployed with `Anyone` access; user row exists in the `users` sheet |
+| `Chat not found` | Channel ID starts with `-100`; bot is a channel member |
+| `Failed to pin message` | Bot has administrator permission to pin and delete messages |
+| Uploads stall or fail repeatedly | Telegram 429 backoff; network stability; available device storage; check diagnostics logs |
+| Backup reports "not eligible" | Daily window, Wi-Fi-only, charging-only gate, or media permission; use **Back up now** to bypass schedule gates |
+| Web downloads fail | `WORKER_URL` is set and the Cloudflare Worker is deployed |
+| `No file or variants found for asset: .env` | Copy `.env.example` to `.env` before running or building |
+| Offline changes do not appear remotely | Open **Settings → Sync Center & Logs** and review queued actions |
+| Subtitle search is blocked | OpenSubtitles may be blocked by your ISP; configure `OPENSUBTITLES_API_KEY` or use a local subtitle file |
+
+## Security and privacy
+
+- **Self-hosted storage and auth path:** files live in the private Telegram channel you configure; login runs through your own Google Apps Script deployment.
+- **Secrets:** `.env`, Android keystores, and `key.properties` are gitignored. Bot credentials are stored with `flutter_secure_storage` (with `first_unlock` keychain accessibility on iOS).
+- **Integrity:** uploads are hashed during streaming and downloads are verified against SHA-256 before use.
+- **Web proxy:** the Cloudflare Worker only forwards `https://api.telegram.org/file/` URLs.
+- **Third-party features:** public share links upload content to storage.to when you create a link; subtitles and lyrics query OpenSubtitles and LRCLIB when you use those features.
+- **Reference auth backend:** the bundled Apps Script compares credentials stored in a Google Sheet and is intended for private personal deployments, not as a hardened multi-tenant auth service.
+- **Operational hygiene:** rotate bot tokens and channel credentials if exposed; keep bot channel permissions minimal; never commit personal tokens, channel IDs, or `.env`.
+
+Please report vulnerabilities privately as described in [`SECURITY.md`](SECURITY.md).
+
+## Known limitations
+
+- The iOS Share Extension target is not implemented; Android share-sheet intake is.
+- iOS background execution is opportunistic and controlled by BGTaskScheduler.
+- Web and desktop builds cannot use mobile photo-library access, background backup, or native share intents.
+- The reference Google Apps Script auth backend is intentionally minimal and must be hardened for public or multi-user deployments.
+- Public share links and folder ZIP sharing depend on the external storage.to service.
+- Telegram Bot API rate limits and file constraints still apply; the app reduces but cannot remove them.
+
+## Contributing
+
+Contributions are welcome — bug reports, documentation fixes, tests, and features.
+
+- Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request.
+- Follow the [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+- Open an issue for bugs or larger design changes; use the provided issue templates.
+- Work on a feature/fix branch; never commit directly to `main`.
+- Use conventional commit messages and keep `main` history linear through squash merges.
+- Run the verification commands above before opening a pull request.
+- Follow the architecture, theming, widget-reuse, and error-handling rules in [`.agents/AGENTS.md`](.agents/AGENTS.md).
+- Never commit `.env`, keystores, personal tokens, or channel data.
+
+Pull requests are squash-merged to keep `main` linear.
+
+## License
+
+TelStorage is released under the [MIT License](LICENSE).
+
+## Acknowledgments
+
+- [Flutter](https://flutter.dev) and the Dart ecosystem.
+- [Telegram Bot API](https://core.telegram.org/bots/api) for the storage transport.
+- Maintainers of Hive, BLoC, Dio, media_kit, photo_manager, pdfx/pdfrx, re_editor, and the other open-source packages used by the app.
+- Google Apps Script and Cloudflare Workers for the reference auth and web-download seams.
+- [storage.to](https://storage.to), [OpenSubtitles](https://www.opensubtitles.com), and [LRCLIB](https://lrclib.net) for optional sharing and media metadata services.
+
+---
+
+<div align="center">
+  <sub>Built for people who would rather own their cloud than rent one.</sub>
+</div>

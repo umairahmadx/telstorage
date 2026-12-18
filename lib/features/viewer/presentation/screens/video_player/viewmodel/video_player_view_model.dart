@@ -15,6 +15,8 @@ import '../../../../../../core/utils/app_logger.dart';
 import 'video_buffer_sync_controller.dart';
 import 'video_drag_scrubber.dart';
 
+part 'video_player_view_model_test_helpers.dart';
+
 /// Manages media_kit playback lifecycle, streaming resolution, audio/subtitle tracks, speed, and viewport scrub state.
 class VideoPlayerViewModel extends ChangeNotifier {
   FileRecord? _currentFile;
@@ -108,7 +110,9 @@ class VideoPlayerViewModel extends ChangeNotifier {
         notifyListeners();
       },
     );
-    unawaited(_bufferSync.refresh(file.fileId, _duration, _buffered).then((_) => notifyListeners()));
+    unawaited(_bufferSync
+        .refresh(file.fileId, _duration, _buffered)
+        .then((_) => notifyListeners()));
     notifyListeners();
 
     try {
@@ -122,8 +126,11 @@ class VideoPlayerViewModel extends ChangeNotifier {
       }
       _registration = reg;
 
-      final streamUrl = VideoStreamServer.instance.getStreamUrl(file.fileId, file.name);
-      AppLogger.i('Initializing video stream: $streamUrl (softwareFallback: $_forceSoftwareDecoding)', tag: 'VideoPlayerViewModel');
+      final streamUrl =
+          VideoStreamServer.instance.getStreamUrl(file.fileId, file.name);
+      AppLogger.i(
+          'Initializing video stream: $streamUrl (softwareFallback: $_forceSoftwareDecoding)',
+          tag: 'VideoPlayerViewModel');
 
       _cleanupPlayer();
 
@@ -165,13 +172,19 @@ class VideoPlayerViewModel extends ChangeNotifier {
       notifyListeners();
     } catch (e, st) {
       if (gen != _initGeneration) return;
-      if (!_forceSoftwareDecoding && isHardwareDecodeError(e.toString()) && _currentFile != null) {
-        AppLogger.w('Hardware initialization error ($e). Retrying with software decoding...', tag: 'VideoPlayerViewModel');
+      if (!_forceSoftwareDecoding &&
+          isHardwareDecodeError(e.toString()) &&
+          _currentFile != null) {
+        AppLogger.w(
+            'Hardware initialization error ($e). Retrying with software decoding...',
+            tag: 'VideoPlayerViewModel');
         _forceSoftwareDecoding = true;
-        unawaited(initialize(_currentFile!, preserveSoftwareDecoding: true, resumePosition: resumePosition));
+        unawaited(initialize(_currentFile!,
+            preserveSoftwareDecoding: true, resumePosition: resumePosition));
         return;
       }
-      AppLogger.e('Failed to initialize video player: $e', tag: 'VideoPlayerViewModel', error: e, stackTrace: st);
+      AppLogger.e('Failed to initialize video player: $e',
+          tag: 'VideoPlayerViewModel', error: e, stackTrace: st);
       _registration?.dispose();
       _registration = null;
       _currentFile = null;
@@ -255,20 +268,27 @@ class VideoPlayerViewModel extends ChangeNotifier {
             event.text.contains('plaintext playlist') ||
             event.text.contains('file cache');
         if (isBenign) {
-          AppLogger.d('[mpv ${event.level}] [${event.prefix}] ${event.text}', tag: 'MediaKit');
+          AppLogger.d('[mpv ${event.level}] [${event.prefix}] ${event.text}',
+              tag: 'MediaKit');
         } else {
-          AppLogger.w('[mpv ${event.level}] [${event.prefix}] ${event.text}', tag: 'MediaKit');
+          AppLogger.w('[mpv ${event.level}] [${event.prefix}] ${event.text}',
+              tag: 'MediaKit');
         }
       }
     }));
 
     _subscriptions.add(p.stream.error.listen((err) {
       if (err.isNotEmpty) {
-        if (!_forceSoftwareDecoding && isHardwareDecodeError(err) && _currentFile != null) {
-          AppLogger.w('Hardware decoding error encountered: "$err". Falling back to software decoding (hwdec: no)...', tag: 'VideoPlayerViewModel');
+        if (!_forceSoftwareDecoding &&
+            isHardwareDecodeError(err) &&
+            _currentFile != null) {
+          AppLogger.w(
+              'Hardware decoding error encountered: "$err". Falling back to software decoding (hwdec: no)...',
+              tag: 'VideoPlayerViewModel');
           _forceSoftwareDecoding = true;
           final savedPos = _position;
-          unawaited(initialize(_currentFile!, preserveSoftwareDecoding: true, resumePosition: savedPos));
+          unawaited(initialize(_currentFile!,
+              preserveSoftwareDecoding: true, resumePosition: savedPos));
           return;
         }
         _errorMessage = err;
@@ -303,7 +323,9 @@ class VideoPlayerViewModel extends ChangeNotifier {
   void seekTo(Duration target) {
     final clamped = target < Duration.zero
         ? Duration.zero
-        : (_duration > Duration.zero && target > _duration ? _duration : target);
+        : (_duration > Duration.zero && target > _duration
+            ? _duration
+            : target);
     _position = clamped;
     _player?.seek(clamped);
     showControlsTemporarily();
@@ -311,10 +333,12 @@ class VideoPlayerViewModel extends ChangeNotifier {
   }
 
   /// Fast-forwards playback position by [delta] (defaults to 10 seconds).
-  void skipForward([Duration delta = const Duration(seconds: 10)]) => seekTo(_position + delta);
+  void skipForward([Duration delta = const Duration(seconds: 10)]) =>
+      seekTo(_position + delta);
 
   /// Rewinds playback position by [delta] (defaults to 10 seconds).
-  void skipBackward([Duration delta = const Duration(seconds: 10)]) => seekTo(_position - delta);
+  void skipBackward([Duration delta = const Duration(seconds: 10)]) =>
+      seekTo(_position - delta);
 
   /// Updates audio volume (clamped between 0.0 and 1.0).
   void setVolume(double vol) {
@@ -359,7 +383,8 @@ class VideoPlayerViewModel extends ChangeNotifier {
     if (_player != null) {
       try {
         final seconds = _subtitleDelay.inMilliseconds / 1000.0;
-        await (_player!.platform as dynamic)?.setProperty('sub-delay', seconds.toString());
+        await (_player!.platform as dynamic)
+            ?.setProperty('sub-delay', seconds.toString());
       } catch (_) {}
     }
     notifyListeners();
@@ -392,7 +417,8 @@ class VideoPlayerViewModel extends ChangeNotifier {
     if (_currentFile == null) return;
     _forceSoftwareDecoding = true;
     final savedPos = _position;
-    await initialize(_currentFile!, preserveSoftwareDecoding: true, resumePosition: savedPos);
+    await initialize(_currentFile!,
+        preserveSoftwareDecoding: true, resumePosition: savedPos);
   }
 
   /// Checks if [errorText] represents a hardware acceleration or codec binding error.
@@ -408,7 +434,8 @@ class VideoPlayerViewModel extends ChangeNotifier {
   }
 
   /// Toggles interactive control visibility.
-  void toggleControls() => _areControlsVisible ? hideControls() : showControlsTemporarily();
+  void toggleControls() =>
+      _areControlsVisible ? hideControls() : showControlsTemporarily();
 
   /// Immediately hides playback controls.
   void hideControls() {
@@ -435,51 +462,18 @@ class VideoPlayerViewModel extends ChangeNotifier {
     });
   }
 
-  /// Sets mock in-flight prefetch progress for unit testing.
-  void setMockInFlightProgressForTesting({required Map<int, double> fractions, required int bytes}) {
-    _bufferSync.setMockInFlightProgress(fractions: fractions, bytes: bytes);
-    _bufferSync.compute(_duration, _buffered);
-    notifyListeners();
-  }
-
-  /// Sets mock cached chunks for unit tests.
-  void setMockCachedChunksForTesting(Set<int> chunks) {
-    _bufferSync.setMockCachedChunks(chunks);
-    _bufferSync.compute(_duration, _buffered);
-    notifyListeners();
-  }
-
-  /// Sets mock duration for unit tests.
-  void setMockDurationForTesting(Duration d) {
-    _duration = d;
-    _bufferSync.compute(_duration, _buffered);
-    notifyListeners();
-  }
-
-  /// Sets mock position for unit tests.
-  void setMockPositionForTesting(Duration p) => _position = p;
-
-  /// Sets mock video dimensions for unit tests.
-  void setMockDimensionsForTesting(int w, int h) {
-    _videoWidth = w;
-    _videoHeight = h;
-  }
-
-  /// Sets mock player and controller for unit tests.
-  void setPlayerForTesting(Player p, VideoController vc) {
-    _player = p;
-    _videoController = vc;
-    _isInitialized = true;
-    _attachPlayerListeners();
-  }
-
   void _cleanupPlayer() {
-    for (final s in _subscriptions) { s.cancel(); }
+    for (final s in _subscriptions) {
+      s.cancel();
+    }
     _subscriptions.clear();
     _player?.dispose();
     _player = null;
     _videoController = null;
   }
+
+  /// Notifies listeners during test-only state setup.
+  void notifyTestListeners() => notifyListeners();
 
   @override
   void dispose() {

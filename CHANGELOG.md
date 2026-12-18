@@ -5,6 +5,17 @@ All notable changes to TelStorage are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Made the Dart formatting check a blocking quality gate now that the tree is format-clean.
+
+### Fixed
+
+- Formatted all Dart sources under `lib/` and `test/` with the CI Dart formatter and split large files into helpers/extensions to keep every file under the 500-line limit.
+- Removed the broken Android CMake cache restore step from Flutter CI that produced false `/usr/bin/tar` cache restore failure annotations.
+
 ## [1.2.2] - 2026-12-18
 
 ### Added

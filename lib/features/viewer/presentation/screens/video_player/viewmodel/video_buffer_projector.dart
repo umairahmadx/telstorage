@@ -27,7 +27,8 @@ class VideoBufferProjector {
 
     for (final idx in cachedChunks) {
       final startMs = (totalMs * idx / chunksCount).round();
-      final endMs = (totalMs * (idx + 1) / chunksCount).round().clamp(0, totalMs);
+      final endMs =
+          (totalMs * (idx + 1) / chunksCount).round().clamp(0, totalMs);
       rawRanges.add(DurationRange(
         Duration(milliseconds: startMs),
         Duration(milliseconds: endMs),
@@ -37,7 +38,9 @@ class VideoBufferProjector {
     inFlightFractions.forEach((chunkIdx, fraction) {
       if (!cachedChunks.contains(chunkIdx) && fraction > 0) {
         final startMs = (totalMs * chunkIdx / chunksCount).round();
-        final endMs = (totalMs * (chunkIdx + fraction) / chunksCount).round().clamp(0, totalMs);
+        final endMs = (totalMs * (chunkIdx + fraction) / chunksCount)
+            .round()
+            .clamp(0, totalMs);
         if (endMs > startMs) {
           rawRanges.add(DurationRange(
             Duration(milliseconds: startMs),

@@ -50,7 +50,8 @@ class _VideoSpeedDialogState extends State<VideoSpeedDialog> {
   }
 
   void _updateSpeed(double newSpeed) {
-    final clamped = double.parse(newSpeed.clamp(_minSpeed, _maxSpeed).toStringAsFixed(2));
+    final clamped =
+        double.parse(newSpeed.clamp(_minSpeed, _maxSpeed).toStringAsFixed(2));
     setState(() => _speed = clamped);
     widget.onSpeedSelected(clamped);
   }
@@ -91,7 +92,8 @@ class _VideoSpeedDialogState extends State<VideoSpeedDialog> {
                     ),
                   ),
                   IconButton(
-                    icon: Icon(Icons.close_rounded, color: colors.textSecondary, size: 20),
+                    icon: Icon(Icons.close_rounded,
+                        color: colors.textSecondary, size: 20),
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
                     onPressed: () => Navigator.of(context).pop(),
@@ -109,8 +111,10 @@ class _VideoSpeedDialogState extends State<VideoSpeedDialog> {
                     shape: const CircleBorder(),
                     clipBehavior: Clip.antiAlias,
                     child: IconButton(
-                      icon: Icon(Icons.chevron_left_rounded, color: colors.textPrimary, size: 26),
-                      onPressed: _speed > _minSpeed ? () => _stepSpeed(-0.05) : null,
+                      icon: Icon(Icons.chevron_left_rounded,
+                          color: colors.textPrimary, size: 26),
+                      onPressed:
+                          _speed > _minSpeed ? () => _stepSpeed(-0.05) : null,
                       tooltip: 'Decrease speed',
                     ),
                   ),
@@ -146,8 +150,10 @@ class _VideoSpeedDialogState extends State<VideoSpeedDialog> {
                     shape: const CircleBorder(),
                     clipBehavior: Clip.antiAlias,
                     child: IconButton(
-                      icon: Icon(Icons.chevron_right_rounded, color: colors.textPrimary, size: 26),
-                      onPressed: _speed < _maxSpeed ? () => _stepSpeed(0.05) : null,
+                      icon: Icon(Icons.chevron_right_rounded,
+                          color: colors.textPrimary, size: 26),
+                      onPressed:
+                          _speed < _maxSpeed ? () => _stepSpeed(0.05) : null,
                       tooltip: 'Increase speed',
                     ),
                   ),
@@ -159,11 +165,13 @@ class _VideoSpeedDialogState extends State<VideoSpeedDialog> {
               SliderTheme(
                 data: SliderTheme.of(context).copyWith(
                   activeTrackColor: colors.accentPrimary,
-                  inactiveTrackColor: colors.borderSubtle.withValues(alpha: 0.50),
+                  inactiveTrackColor:
+                      colors.borderSubtle.withValues(alpha: 0.50),
                   thumbColor: colors.accentPrimary,
                   overlayColor: colors.accentPrimary.withValues(alpha: 0.15),
                   trackHeight: 4,
-                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                  thumbShape:
+                      const RoundSliderThumbShape(enabledThumbRadius: 7),
                 ),
                 child: Slider(
                   value: _speed,
@@ -179,11 +187,13 @@ class _VideoSpeedDialogState extends State<VideoSpeedDialog> {
                   children: [
                     Text(
                       '${_minSpeed.toStringAsFixed(2)}x',
-                      style: TextStyle(color: colors.textTertiary, fontSize: 12),
+                      style:
+                          TextStyle(color: colors.textTertiary, fontSize: 12),
                     ),
                     Text(
                       '${_maxSpeed.toStringAsFixed(2)}x',
-                      style: TextStyle(color: colors.textTertiary, fontSize: 12),
+                      style:
+                          TextStyle(color: colors.textTertiary, fontSize: 12),
                     ),
                   ],
                 ),
@@ -219,12 +229,15 @@ class _VideoSpeedDialogState extends State<VideoSpeedDialog> {
                           borderRadius: borderRadius,
                           onTap: () => _updateSpeed(preset),
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 7),
                             child: Text(
                               '${preset}x',
                               style: TextStyle(
                                 fontSize: 13,
-                                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                                fontWeight: isSelected
+                                    ? FontWeight.bold
+                                    : FontWeight.w500,
                                 color: isSelected
                                     ? AppColors.white
                                     : colors.textPrimary,

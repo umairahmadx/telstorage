@@ -29,15 +29,54 @@ class DocumentViewerCacheService {
 
   /// Supported text and code extensions (without leading dot).
   static const Set<String> textExtensions = {
-    'txt', 'md', 'json', 'csv', 'log', 'dart', 'py', 'js', 'ts', 'html',
-    'css', 'xml', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'sh', 'bat', 'sql',
-    'env', 'gitignore', 'properties', 'gradle', 'swift', 'kt', 'java', 'c',
-    'cpp', 'h', 'rs', 'go', 'rb', 'php', 'lua',
+    'txt',
+    'md',
+    'json',
+    'csv',
+    'log',
+    'dart',
+    'py',
+    'js',
+    'ts',
+    'html',
+    'css',
+    'xml',
+    'yaml',
+    'yml',
+    'toml',
+    'ini',
+    'cfg',
+    'sh',
+    'bat',
+    'sql',
+    'env',
+    'gitignore',
+    'properties',
+    'gradle',
+    'swift',
+    'kt',
+    'java',
+    'c',
+    'cpp',
+    'h',
+    'rs',
+    'go',
+    'rb',
+    'php',
+    'lua',
   };
 
   /// Supported Office extensions (without leading dot).
   static const Set<String> officeExtensions = {
-    'docx', 'xlsx', 'pptx', 'doc', 'xls', 'ppt', 'odt', 'ods', 'odp',
+    'docx',
+    'xlsx',
+    'pptx',
+    'doc',
+    'xls',
+    'ppt',
+    'odt',
+    'ods',
+    'odp',
   };
 
   /// Checks if file is a PDF.
@@ -127,7 +166,8 @@ class DocumentViewerCacheService {
     final downloadFuture = () async {
       try {
         onProgress?.call(0.05, 'Starting…');
-        final bytes = await ServiceLocator.instance.downloadService.downloadFile(
+        final bytes =
+            await ServiceLocator.instance.downloadService.downloadFile(
           file,
           (pct, status) => onProgress?.call(pct, status),
           priority: RequestPriority.immediate,
@@ -195,7 +235,8 @@ class DocumentViewerCacheService {
   }) async {
     try {
       final encodedBytes = Uint8List.fromList(utf8.encode(newContent));
-      final uploadResult = await ServiceLocator.instance.uploadService.uploadFile(
+      final uploadResult =
+          await ServiceLocator.instance.uploadService.uploadFile(
         encodedBytes,
         oldRecord.name,
         oldRecord.folderId,

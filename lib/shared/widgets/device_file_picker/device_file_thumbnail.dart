@@ -67,7 +67,8 @@ class _DeviceFileThumbnailState extends State<DeviceFileThumbnail> {
 
   bool get _isImage {
     final ext = p.extension(widget.fileName).toLowerCase();
-    return const {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'}.contains(ext);
+    return const {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'}
+        .contains(ext);
   }
 
   bool get _isVideo {
@@ -85,7 +86,8 @@ class _DeviceFileThumbnailState extends State<DeviceFileThumbnail> {
 
     if (_isVideo) {
       try {
-        final data = await ThumbnailHelper.extractVideoThumbnailData(widget.filePath);
+        final data =
+            await ThumbnailHelper.extractVideoThumbnailData(widget.filePath);
         if (data != null && mounted) {
           _thumbCache[widget.filePath] = data;
           setState(() {});
@@ -128,7 +130,8 @@ class _DeviceFileThumbnailState extends State<DeviceFileThumbnail> {
         cacheHeight: (widget.size * 2).toInt(),
         errorBuilder: (_, __, ___) => _buildFallback(colors),
       );
-    } else if ((_isVideo || _isPdf) && _thumbCache.containsKey(widget.filePath)) {
+    } else if ((_isVideo || _isPdf) &&
+        _thumbCache.containsKey(widget.filePath)) {
       content = Stack(
         fit: StackFit.expand,
         children: [

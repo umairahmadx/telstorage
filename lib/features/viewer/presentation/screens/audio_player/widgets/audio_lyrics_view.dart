@@ -88,7 +88,9 @@ class _AudioLyricsViewState extends State<AudioLyricsView> {
 
   Widget _buildTopSyncBar(AppColorsExtension colors) {
     final offsetMs = widget.viewModel.lyricsOffset.inMilliseconds;
-    final offsetStr = offsetMs > 0 ? '+$offsetMs ms' : (offsetMs < 0 ? '$offsetMs ms' : 'In Sync');
+    final offsetStr = offsetMs > 0
+        ? '+$offsetMs ms'
+        : (offsetMs < 0 ? '$offsetMs ms' : 'In Sync');
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -110,9 +112,11 @@ class _AudioLyricsViewState extends State<AudioLyricsView> {
                   icon: const Icon(AppIcons.skipPrevious, size: 14),
                   tooltip: '-250 ms',
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                  constraints:
+                      const BoxConstraints(minWidth: 26, minHeight: 26),
                   color: colors.textSecondary,
-                  onPressed: () => widget.viewModel.adjustLyricsOffset(const Duration(milliseconds: -250)),
+                  onPressed: () => widget.viewModel
+                      .adjustLyricsOffset(const Duration(milliseconds: -250)),
                 ),
                 GestureDetector(
                   onTap: widget.viewModel.resetLyricsOffset,
@@ -123,7 +127,9 @@ class _AudioLyricsViewState extends State<AudioLyricsView> {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: offsetMs != 0 ? colors.accentPrimary : colors.textTertiary,
+                        color: offsetMs != 0
+                            ? colors.accentPrimary
+                            : colors.textTertiary,
                       ),
                     ),
                   ),
@@ -132,9 +138,11 @@ class _AudioLyricsViewState extends State<AudioLyricsView> {
                   icon: const Icon(AppIcons.skipNext, size: 14),
                   tooltip: '+250 ms',
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                  constraints:
+                      const BoxConstraints(minWidth: 26, minHeight: 26),
                   color: colors.textSecondary,
-                  onPressed: () => widget.viewModel.adjustLyricsOffset(const Duration(milliseconds: 250)),
+                  onPressed: () => widget.viewModel
+                      .adjustLyricsOffset(const Duration(milliseconds: 250)),
                 ),
               ],
             ),
@@ -144,7 +152,8 @@ class _AudioLyricsViewState extends State<AudioLyricsView> {
           Row(
             children: [
               IconButton(
-                icon: Icon(AppIcons.folderOpen, color: colors.textSecondary, size: 18),
+                icon: Icon(AppIcons.folderOpen,
+                    color: colors.textSecondary, size: 18),
                 tooltip: 'Load .lrc file from storage',
                 constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                 padding: EdgeInsets.zero,
@@ -152,7 +161,8 @@ class _AudioLyricsViewState extends State<AudioLyricsView> {
               ),
               const SizedBox(width: 4),
               IconButton(
-                icon: Icon(AppIcons.refresh, color: colors.textSecondary, size: 18),
+                icon: Icon(AppIcons.refresh,
+                    color: colors.textSecondary, size: 18),
                 tooltip: 'Reload lyrics online',
                 constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                 padding: EdgeInsets.zero,
@@ -205,7 +215,8 @@ class _AudioLyricsViewState extends State<AudioLyricsView> {
                 borderRadius: BorderRadius.circular(12),
                 onTap: () => widget.viewModel.seekToLyric(index),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
                   child: AnimatedDefaultTextStyle(
                     duration: const Duration(milliseconds: 260),
                     curve: Curves.easeOutCubic,
@@ -332,7 +343,8 @@ class _AudioLyricsViewState extends State<AudioLyricsView> {
                 borderRadius: BorderRadius.circular(20),
                 onTap: _reSyncToCurrent,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [

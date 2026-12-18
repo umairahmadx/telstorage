@@ -134,8 +134,8 @@ class _SettingsBackupCardState extends State<SettingsBackupCard>
     if (!_boxOpen) return const SizedBox.shrink();
     final colors = Theme.of(context).extension<AppColorsExtension>()!;
     return ValueListenableBuilder<Box<BackupRule>>(
-      valueListenable: Hive.box<BackupRule>(AppConstants.backupRulesBox)
-          .listenable(),
+      valueListenable:
+          Hive.box<BackupRule>(AppConstants.backupRulesBox).listenable(),
       builder: (context, box, _) {
         final sources = _vm.sources;
         final enabled = sources.where((rule) => rule.enabled).length;

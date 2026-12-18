@@ -32,7 +32,8 @@ void main() {
   }
 
   group('AudioLyricsView Widget Tests', () {
-    testWidgets('renders empty state when no lyrics are available', (tester) async {
+    testWidgets('renders empty state when no lyrics are available',
+        (tester) async {
       final vm = AudioPlayerViewModel();
       vm.setMockPlaylistForTesting([testTrack], 0);
 
@@ -48,7 +49,8 @@ void main() {
       vm.dispose();
     });
 
-    testWidgets('renders lyrics list and highlights active line', (tester) async {
+    testWidgets('renders lyrics list and highlights active line',
+        (tester) async {
       final vm = AudioPlayerViewModel();
       vm.setMockPlaylistForTesting([testTrack], 0);
       vm.setMockDurationForTesting(const Duration(minutes: 3));
@@ -111,14 +113,16 @@ void main() {
       vm.dispose();
     });
 
-    testWidgets('tapping a lyric seeks playback to that timestamp', (tester) async {
+    testWidgets('tapping a lyric seeks playback to that timestamp',
+        (tester) async {
       final vm = AudioPlayerViewModel();
       vm.setMockPlaylistForTesting([testTrack], 0);
       vm.setMockDurationForTesting(const Duration(minutes: 3));
 
       final lines = [
         const LyricLine(timestamp: Duration(seconds: 5), text: 'Intro verse'),
-        const LyricLine(timestamp: Duration(seconds: 35), text: 'Chorus melody'),
+        const LyricLine(
+            timestamp: Duration(seconds: 35), text: 'Chorus melody'),
       ];
       vm.setLyrics(lines);
 
@@ -138,7 +142,8 @@ void main() {
   });
 
   group('AudioPlayerScreen Lyrics Integration Tests', () {
-    testWidgets('toggles lyrics view when lyrics icon button is pressed', (tester) async {
+    testWidgets('toggles lyrics view when lyrics icon button is pressed',
+        (tester) async {
       final vm = AudioPlayerViewModel();
       vm.setMockPlaylistForTesting([testTrack], 0);
 

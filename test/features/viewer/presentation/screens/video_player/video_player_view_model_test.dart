@@ -31,7 +31,9 @@ void main() {
       expect(viewModel.errorMessage, isNull);
     });
 
-    test('TC-VVM-02: toggleControls and showControlsTemporarily manage visibility', () {
+    test(
+        'TC-VVM-02: toggleControls and showControlsTemporarily manage visibility',
+        () {
       expect(viewModel.areControlsVisible, isTrue);
 
       viewModel.toggleControls();
@@ -58,7 +60,9 @@ void main() {
       expect(viewModel.volume, equals(0.0));
     });
 
-    test('TC-VVM-04: skipForward and skipBackward compute bounded target duration', () {
+    test(
+        'TC-VVM-04: skipForward and skipBackward compute bounded target duration',
+        () {
       viewModel.setMockDurationForTesting(const Duration(seconds: 60));
       viewModel.setMockPositionForTesting(const Duration(seconds: 30));
 
@@ -79,7 +83,9 @@ void main() {
       expect(viewModel.position, equals(Duration.zero));
     });
 
-    test('TC-VVM-05: setMockCachedChunksForTesting merges chunks into duration ranges', () {
+    test(
+        'TC-VVM-05: setMockCachedChunksForTesting merges chunks into duration ranges',
+        () {
       viewModel.setMockDurationForTesting(const Duration(seconds: 60));
 
       // With 1 chunk total (default), chunk 0 covers 0s to 60s
@@ -87,7 +93,8 @@ void main() {
       expect(viewModel.cachedChunks, equals({0}));
       expect(viewModel.mergedBuffered.length, equals(1));
       expect(viewModel.mergedBuffered.first.start, equals(Duration.zero));
-      expect(viewModel.mergedBuffered.first.end, equals(const Duration(seconds: 60)));
+      expect(viewModel.mergedBuffered.first.end,
+          equals(const Duration(seconds: 60)));
     });
 
     test('TC-VVM-06: streaming stats reflect chunk and size calculations', () {
@@ -96,7 +103,9 @@ void main() {
       expect(viewModel.totalMb, equals(0.0));
     });
 
-    test('TC-VVM-07: in-flight chunk fractions advance mergedBuffered continuously and increment cachedMb', () {
+    test(
+        'TC-VVM-07: in-flight chunk fractions advance mergedBuffered continuously and increment cachedMb',
+        () {
       viewModel.setMockDurationForTesting(const Duration(seconds: 100));
 
       // Simulate 50% download of chunk 0 (0s to 50s out of 100s)
@@ -107,7 +116,8 @@ void main() {
 
       expect(viewModel.mergedBuffered.length, equals(1));
       expect(viewModel.mergedBuffered.first.start, equals(Duration.zero));
-      expect(viewModel.mergedBuffered.first.end, equals(const Duration(seconds: 50)));
+      expect(viewModel.mergedBuffered.first.end,
+          equals(const Duration(seconds: 50)));
       expect(viewModel.cachedMb, closeTo(10.0, 0.1));
     });
 
@@ -122,12 +132,16 @@ void main() {
     test('TC-VVM-09: subtitle delay updates offset state', () async {
       expect(viewModel.subtitleDelay, equals(Duration.zero));
       await viewModel.adjustSubtitleDelay(const Duration(milliseconds: 500));
-      expect(viewModel.subtitleDelay, equals(const Duration(milliseconds: 500)));
+      expect(
+          viewModel.subtitleDelay, equals(const Duration(milliseconds: 500)));
       await viewModel.adjustSubtitleDelay(const Duration(milliseconds: -200));
-      expect(viewModel.subtitleDelay, equals(const Duration(milliseconds: 300)));
+      expect(
+          viewModel.subtitleDelay, equals(const Duration(milliseconds: 300)));
     });
 
-    test('TC-VVM-10: onDragStart, onDragUpdate, and onDragEnd compute target scrub duration', () {
+    test(
+        'TC-VVM-10: onDragStart, onDragUpdate, and onDragEnd compute target scrub duration',
+        () {
       viewModel.setMockDurationForTesting(const Duration(seconds: 120));
       viewModel.setMockPositionForTesting(const Duration(seconds: 30));
 
@@ -146,7 +160,9 @@ void main() {
       expect(viewModel.position, equals(const Duration(seconds: 60)));
     });
 
-    test('TC-VVM-11: multi-frame drag updates accumulate rather than resetting on slow frames', () {
+    test(
+        'TC-VVM-11: multi-frame drag updates accumulate rather than resetting on slow frames',
+        () {
       viewModel.setMockDurationForTesting(const Duration(seconds: 120));
       viewModel.setMockPositionForTesting(const Duration(seconds: 10));
 
@@ -171,4 +187,3 @@ void main() {
     });
   });
 }
-

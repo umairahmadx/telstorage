@@ -42,18 +42,29 @@ void main() {
   });
 
   group('MIME Resolution & Math Unit Tests', () {
-    test('resolveMimeType accurately maps video extensions and preserves custom MIME', () {
-      expect(VideoStreamServer.resolveMimeType('movie.mp4', null), equals('video/mp4'));
-      expect(VideoStreamServer.resolveMimeType('movie.mov', ''), equals('video/quicktime'));
-      expect(VideoStreamServer.resolveMimeType('clip.MOV', 'application/octet-stream'), equals('video/quicktime'));
-      expect(VideoStreamServer.resolveMimeType('video.mkv', null), equals('video/x-matroska'));
-      expect(VideoStreamServer.resolveMimeType('stream.webm', null), equals('video/webm'));
-      expect(VideoStreamServer.resolveMimeType('custom.mp4', 'video/custom'), equals('video/custom'));
+    test(
+        'resolveMimeType accurately maps video extensions and preserves custom MIME',
+        () {
+      expect(VideoStreamServer.resolveMimeType('movie.mp4', null),
+          equals('video/mp4'));
+      expect(VideoStreamServer.resolveMimeType('movie.mov', ''),
+          equals('video/quicktime'));
+      expect(
+          VideoStreamServer.resolveMimeType(
+              'clip.MOV', 'application/octet-stream'),
+          equals('video/quicktime'));
+      expect(VideoStreamServer.resolveMimeType('video.mkv', null),
+          equals('video/x-matroska'));
+      expect(VideoStreamServer.resolveMimeType('stream.webm', null),
+          equals('video/webm'));
+      expect(VideoStreamServer.resolveMimeType('custom.mp4', 'video/custom'),
+          equals('video/custom'));
     });
   });
 
   group('Multi-Chunk & HEAD Loopback HTTP Tests', () {
-    test('HEAD request returns 200/206 headers without response body', () async {
+    test('HEAD request returns 200/206 headers without response body',
+        () async {
       final payload = Uint8List.fromList(List.generate(100, (i) => i % 256));
       final testRecord = FileRecord(
         fileId: 'stream_vid_head_test',
@@ -72,13 +83,15 @@ void main() {
       await server.start();
       final client = HttpClient();
       try {
-        final streamUrl = server.getStreamUrl(testRecord.fileId, testRecord.name);
+        final streamUrl =
+            server.getStreamUrl(testRecord.fileId, testRecord.name);
 
         final req = await client.headUrl(Uri.parse(streamUrl));
         final res = await req.close();
         expect(res.statusCode, equals(HttpStatus.ok));
         expect(res.contentLength, equals(payload.length));
-        expect(res.headers.value(HttpHeaders.acceptRangesHeader), equals('bytes'));
+        expect(
+            res.headers.value(HttpHeaders.acceptRangesHeader), equals('bytes'));
         final body = await res.fold<List<int>>([], (p, e) => p..addAll(e));
         expect(body, isEmpty);
 
@@ -87,7 +100,8 @@ void main() {
         final res2 = await req2.close();
         expect(res2.statusCode, equals(HttpStatus.partialContent));
         expect(res2.contentLength, equals(20));
-        expect(res2.headers.value(HttpHeaders.contentRangeHeader), equals('bytes 10-29/${payload.length}'));
+        expect(res2.headers.value(HttpHeaders.contentRangeHeader),
+            equals('bytes 10-29/${payload.length}'));
         final body2 = await res2.fold<List<int>>([], (p, e) => p..addAll(e));
         expect(body2, isEmpty);
       } finally {
@@ -95,8 +109,11 @@ void main() {
       }
     });
 
-    test('Multi-chunk raw stream slices exact video bytes across part boundaries', () async {
-      final rawVideo = Uint8List.fromList(List.generate(5000, (i) => (i * 7) % 256));
+    test(
+        'Multi-chunk raw stream slices exact video bytes across part boundaries',
+        () async {
+      final rawVideo =
+          Uint8List.fromList(List.generate(5000, (i) => (i * 7) % 256));
       const filename = 'camera_vid.mp4';
       const partSize = 3000;
 
@@ -121,13 +138,26 @@ void main() {
         'size_mb': testRecord.sizeMb,
         'chunk_count': 2,
         'chunks': [
-          {'index': 1, 'message_id': 86, 'file_id': 'tg_raw_chunk_1', 'size_mb': 1.0, 'part_name': 'camera_vid.mp4.001'},
-          {'index': 2, 'message_id': 87, 'file_id': 'tg_raw_chunk_2', 'size_mb': 1.0, 'part_name': 'camera_vid.mp4.002'},
+          {
+            'index': 1,
+            'message_id': 86,
+            'file_id': 'tg_raw_chunk_1',
+            'size_mb': 1.0,
+            'part_name': 'camera_vid.mp4.001'
+          },
+          {
+            'index': 2,
+            'message_id': 87,
+            'file_id': 'tg_raw_chunk_2',
+            'size_mb': 1.0,
+            'part_name': 'camera_vid.mp4.002'
+          },
         ],
       });
 
       final fakeTelegram = FakeMultiStreamTelegram();
-      fakeTelegram.files['raw_meta_id'] = Uint8List.fromList(utf8.encode(metadataJson));
+      fakeTelegram.files['raw_meta_id'] =
+          Uint8List.fromList(utf8.encode(metadataJson));
       fakeTelegram.files['tg_raw_chunk_1'] = chunk0;
       fakeTelegram.files['tg_raw_chunk_2'] = chunk1;
 
@@ -141,7 +171,8 @@ void main() {
       await server.start();
       final client = HttpClient();
       try {
-        final streamUrl = server.getStreamUrl(testRecord.fileId, testRecord.name);
+        final streamUrl =
+            server.getStreamUrl(testRecord.fileId, testRecord.name);
 
         // Cross-chunk boundary range (chunk 0 -> chunk 1)
         final req = await client.getUrl(Uri.parse(streamUrl));
@@ -158,7 +189,8 @@ void main() {
         final resEnd = await reqEnd.close();
         expect(resEnd.statusCode, equals(HttpStatus.partialContent));
         expect(resEnd.contentLength, equals(100));
-        final receivedEnd = await resEnd.fold<List<int>>([], (p, e) => p..addAll(e));
+        final receivedEnd =
+            await resEnd.fold<List<int>>([], (p, e) => p..addAll(e));
         expect(receivedEnd, equals(rawVideo.sublist(4900, 5000)));
       } finally {
         client.close();
@@ -166,8 +198,10 @@ void main() {
       }
     });
 
-    test('Multi-chunk raw full un-ranged GET returns exact video payload', () async {
-      final rawVideo = Uint8List.fromList(List.generate(4000, (i) => (i * 3) % 256));
+    test('Multi-chunk raw full un-ranged GET returns exact video payload',
+        () async {
+      final rawVideo =
+          Uint8List.fromList(List.generate(4000, (i) => (i * 3) % 256));
       const filename = 'full_get_vid.mp4';
       const partSize = 2500;
 
@@ -198,7 +232,8 @@ void main() {
       });
 
       final fakeTelegram = FakeMultiStreamTelegram();
-      fakeTelegram.files['full_get_meta_id'] = Uint8List.fromList(utf8.encode(metaJson));
+      fakeTelegram.files['full_get_meta_id'] =
+          Uint8List.fromList(utf8.encode(metaJson));
       fakeTelegram.files['fg_c1'] = chunk0;
       fakeTelegram.files['fg_c2'] = chunk1;
 
@@ -211,7 +246,8 @@ void main() {
       await server.start();
       final client = HttpClient();
       try {
-        final streamUrl = server.getStreamUrl(testRecord.fileId, testRecord.name);
+        final streamUrl =
+            server.getStreamUrl(testRecord.fileId, testRecord.name);
         final req = await client.getUrl(Uri.parse(streamUrl));
         final res = await req.close();
         expect(res.statusCode, equals(HttpStatus.ok));
@@ -224,10 +260,13 @@ void main() {
       }
     });
 
-    test('Arbitrary seek to intermediate chunk only requests that chunk', () async {
-      final rawVideo = Uint8List.fromList(List.generate(9000, (i) => (i * 5) % 256));
+    test('Arbitrary seek to intermediate chunk only requests that chunk',
+        () async {
+      final rawVideo =
+          Uint8List.fromList(List.generate(9000, (i) => (i * 5) % 256));
       const filename = 'seek_vid.mp4';
-      const partSize = 3000; // 3 chunks of 3000 bytes: [0..2999], [3000..5999], [6000..8999]
+      const partSize =
+          3000; // 3 chunks of 3000 bytes: [0..2999], [3000..5999], [6000..8999]
 
       final requestedChunks = <int>[];
 
@@ -256,7 +295,8 @@ void main() {
       });
 
       final fakeTelegram = FakeMultiStreamTelegram();
-      fakeTelegram.files['seek_meta_id'] = Uint8List.fromList(utf8.encode(metaJson));
+      fakeTelegram.files['seek_meta_id'] =
+          Uint8List.fromList(utf8.encode(metaJson));
       fakeTelegram.files['s_c1'] = Uint8List.sublistView(rawVideo, 0, 3000);
       fakeTelegram.files['s_c2'] = Uint8List.sublistView(rawVideo, 3000, 6000);
       fakeTelegram.files['s_c3'] = Uint8List.sublistView(rawVideo, 6000, 9000);
@@ -276,7 +316,8 @@ void main() {
       await server.start();
       final client = HttpClient();
       try {
-        final streamUrl = server.getStreamUrl(testRecord.fileId, testRecord.name);
+        final streamUrl =
+            server.getStreamUrl(testRecord.fileId, testRecord.name);
 
         // Seek directly to chunk 2 (bytes 6500-7000)
         final req = await client.getUrl(Uri.parse(streamUrl));
@@ -307,7 +348,9 @@ class FakeMultiStreamTelegram extends TelegramService {
     String fileId, [
     RequestPriority priority = RequestPriority.normal,
     CancelToken? cancelToken,
-  ]) => downloadByFileIdWithProgress(fileId, priority: priority, cancelToken: cancelToken);
+  ]) =>
+      downloadByFileIdWithProgress(fileId,
+          priority: priority, cancelToken: cancelToken);
 
   @override
   Future<Uint8List> downloadByFileIdWithProgress(
@@ -335,7 +378,9 @@ class FakeMultiStreamTelegram extends TelegramService {
   }) async {
     final data = await downloadByFileId(fileId, priority, cancelToken);
     final start = startByte ?? 0;
-    final end = (endByte != null && endByte + 1 < data.length) ? endByte + 1 : data.length;
+    final end = (endByte != null && endByte + 1 < data.length)
+        ? endByte + 1
+        : data.length;
     return Stream.value(data.sublist(start, end));
   }
 }

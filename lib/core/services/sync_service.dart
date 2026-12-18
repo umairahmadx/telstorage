@@ -203,7 +203,8 @@ class SyncService {
       }
       if (recentRecords.isNotEmpty) {
         await _hive.saveFilesBatch(recentRecords);
-        AppLogger.d('Seeded ${recentRecords.length} recent files into local cache',
+        AppLogger.d(
+            'Seeded ${recentRecords.length} recent files into local cache',
             tag: 'SyncService');
       }
 
@@ -235,7 +236,8 @@ class SyncService {
           errStr.contains('network is unreachable');
 
       if (isConnErr) {
-        AppLogger.w('Sync aborted due to connectivity/DNS failure: $e', tag: 'SyncService');
+        AppLogger.w('Sync aborted due to connectivity/DNS failure: $e',
+            tag: 'SyncService');
       } else {
         AppLogger.e('Sync failed: $e', tag: 'SyncService', error: e);
       }
@@ -260,8 +262,7 @@ class SyncService {
 
     // ETag Match: 0ms cache hit with zero network calls
     if (cloudMessageId != null && localMessageId == cloudMessageId) {
-      AppLogger.d(
-          'Partition $folderId up to date (ETag: $cloudMessageId)',
+      AppLogger.d('Partition $folderId up to date (ETag: $cloudMessageId)',
           tag: 'SyncService');
       return false;
     }
@@ -309,9 +310,8 @@ class SyncService {
       final isLocalNewer = existing != null &&
           existing.metadataMessageId > (ref.metadataMessageId ?? 0);
 
-      final name = (hasPendingChange || isLocalNewer)
-          ? existing.name
-          : ref.name;
+      final name =
+          (hasPendingChange || isLocalNewer) ? existing.name : ref.name;
       final fId = (hasPendingChange || isLocalNewer)
           ? existing.folderId
           : (ref.folderId ?? targetFolderId);

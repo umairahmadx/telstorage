@@ -44,13 +44,17 @@ class VideoStreamServer {
   int? _activePort;
   int _cacheGeneration = 0;
 
-  final Map<String, RegisteredStreamFile> _activeFiles = {}; // Registered stream files
-  final Map<String, Future<Map<int, ChunkInfo>>> _inFlightMetadata = {}; // In-flight metadata
-  final Map<String, Map<int, ChunkInfo>> _metadataCache = {}; // Validated metadata cache
+  final Map<String, RegisteredStreamFile> _activeFiles =
+      {}; // Registered stream files
+  final Map<String, Future<Map<int, ChunkInfo>>> _inFlightMetadata =
+      {}; // In-flight metadata
+  final Map<String, Map<int, ChunkInfo>> _metadataCache =
+      {}; // Validated metadata cache
   final Map<String, int> _streamGenerations = {};
 
   FileRecordProvider? _fileRecordProviderForTesting;
-  final VideoPrefetchCoordinator _prefetchCoordinator = VideoPrefetchCoordinator();
+  final VideoPrefetchCoordinator _prefetchCoordinator =
+      VideoPrefetchCoordinator();
   final VideoStreamPipeliner _pipeliner = VideoStreamPipeliner();
 
   /// Sliding-window prefetch coordinator.
@@ -98,7 +102,8 @@ class VideoStreamServer {
   void setChunkFetcherForTesting(ChunkFetcher? fetcher) {
     if (fetcher != null) {
       _prefetchCoordinator.setDownloaderForTesting(
-        (record, chunkIdx, priority) => fetcher(record.fileId, chunkIdx, record.chunkCount),
+        (record, chunkIdx, priority) =>
+            fetcher(record.fileId, chunkIdx, record.chunkCount),
       );
       _pipeliner.setStreamFetcherForTesting((fileId, chunkIndex) async* {
         final record = _activeFiles[fileId]?.file;
@@ -121,6 +126,7 @@ class VideoStreamServer {
   }
 
   int _partSize = defaultPartSize;
+
   /// Sets custom part size for unit testing boundary conditions.
   void setPartSizeForTesting(int? size) => _partSize = size ?? defaultPartSize;
 
@@ -142,13 +148,19 @@ class VideoStreamServer {
 
   /// Resolves the appropriate media (video or audio) MIME type based on record and file extension.
   static String resolveMimeType(String filename, String? recordMime) {
-    if (recordMime != null && recordMime.isNotEmpty && recordMime != 'application/octet-stream') {
+    if (recordMime != null &&
+        recordMime.isNotEmpty &&
+        recordMime != 'application/octet-stream') {
       return recordMime;
     }
     final lower = filename.toLowerCase();
     if (lower.endsWith('.mp3')) return 'audio/mpeg';
     if (lower.endsWith('.m4a') || lower.endsWith('.aac')) return 'audio/mp4';
-    if (lower.endsWith('.ogg') || lower.endsWith('.oga') || lower.endsWith('.opus')) return 'audio/ogg';
+    if (lower.endsWith('.ogg') ||
+        lower.endsWith('.oga') ||
+        lower.endsWith('.opus')) {
+      return 'audio/ogg';
+    }
     if (lower.endsWith('.flac')) return 'audio/flac';
     if (lower.endsWith('.wav')) return 'audio/wav';
     if (lower.endsWith('.mov')) return 'video/quicktime';
@@ -171,7 +183,8 @@ class VideoStreamServer {
 
     server.listen(
       _handleRequest,
-      onError: (e) => AppLogger.w('HttpServer error: $e', tag: 'VideoStreamServer'),
+      onError: (e) =>
+          AppLogger.w('HttpServer error: $e', tag: 'VideoStreamServer'),
       cancelOnError: false,
     );
 
@@ -202,9 +215,15 @@ class VideoStreamServer {
   /// Resolves the loopback streaming URL for a given file ID and optional filename.
   String getStreamUrl(String fileId, [String? filename]) {
     final port = _activePort;
-    if (port == null) throw StateError('VideoStreamServer must be started before getStreamUrl');
-    final segs = (filename != null && filename.isNotEmpty) ? ['stream', fileId, filename] : ['stream', fileId];
-    return Uri(scheme: 'http', host: '127.0.0.1', port: port, pathSegments: segs).toString();
+    if (port == null) {
+      throw StateError('VideoStreamServer must be started before getStreamUrl');
+    }
+    final segs = (filename != null && filename.isNotEmpty)
+        ? ['stream', fileId, filename]
+        : ['stream', fileId];
+    return Uri(
+            scheme: 'http', host: '127.0.0.1', port: port, pathSegments: segs)
+        .toString();
   }
 
   /// Handles incoming HTTP GET and HEAD requests for video streaming.
@@ -216,7 +235,10 @@ class VideoStreamServer {
     }
 
     final segments = request.uri.pathSegments;
-    if (segments.isEmpty || segments[0] != 'stream' || segments.length < 2 || segments.length > 3) {
+    if (segments.isEmpty ||
+        segments[0] != 'stream' ||
+        segments.length < 2 ||
+        segments.length > 3) {
       request.response.statusCode = HttpStatus.notFound;
       await request.response.close();
       return;
@@ -231,11 +253,15 @@ class VideoStreamServer {
     }
 
     final metaId = record.metadataFileId?.trim();
-    final hasSeeded = _metadataCache.containsKey(fileId) || _metadataCache.containsKey(_cacheKey(record));
-    if (!hasSeeded && (metaId == null || metaId.isEmpty) && record.chunkCount > 1) {
+    final hasSeeded = _metadataCache.containsKey(fileId) ||
+        _metadataCache.containsKey(_cacheKey(record));
+    if (!hasSeeded &&
+        (metaId == null || metaId.isEmpty) &&
+        record.chunkCount > 1) {
       request.response.statusCode = HttpStatus.internalServerError;
       request.response.headers.contentType = ContentType.text;
-      request.response.write('Multi-chunk file missing metadataFileId for $fileId');
+      request.response
+          .write('Multi-chunk file missing metadataFileId for $fileId');
       await request.response.close();
       return;
     }
@@ -256,7 +282,8 @@ class VideoStreamServer {
     }
 
     final regFile = _activeFiles[fileId];
-    final totalBytes = regFile?.totalBytes ?? max(1, (record.sizeMb * 1024 * 1024).round());
+    final totalBytes =
+        regFile?.totalBytes ?? max(1, (record.sizeMb * 1024 * 1024).round());
 
     final rangeHeader = request.headers.value(HttpHeaders.rangeHeader);
     final hasRangeHeader = rangeHeader != null && rangeHeader.trim().isNotEmpty;
@@ -271,13 +298,15 @@ class VideoStreamServer {
     if (range == null) {
       request.response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
       request.response.contentLength = 0;
-      request.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$totalBytes');
+      request.response.headers
+          .set(HttpHeaders.contentRangeHeader, 'bytes */$totalBytes');
       await request.response.close();
       return;
     }
 
     try {
-      request.response.statusCode = hasRangeHeader ? HttpStatus.partialContent : HttpStatus.ok;
+      request.response.statusCode =
+          hasRangeHeader ? HttpStatus.partialContent : HttpStatus.ok;
       if (hasRangeHeader) {
         request.response.headers.set(
           HttpHeaders.contentRangeHeader,
@@ -297,12 +326,14 @@ class VideoStreamServer {
         return;
       }
 
-      final partSize = record.chunkCount > 1 ? _partSize : max(_partSize, totalBytes);
+      final partSize =
+          record.chunkCount > 1 ? _partSize : max(_partSize, totalBytes);
       final startChunk = range.start ~/ partSize;
       final endChunk = range.end ~/ partSize;
 
       if (record.chunkCount > 1) {
-        _prefetchCoordinator.onChunkRequested(record, startChunk, chunkMap: chunkMap);
+        _prefetchCoordinator.onChunkRequested(record, startChunk,
+            chunkMap: chunkMap);
       }
 
       final generation = (_streamGenerations[fileId] ?? 0) + 1;
@@ -340,22 +371,28 @@ class VideoStreamServer {
       }
 
       if (_streamGenerations[fileId] != generation) {
-        try { await request.response.close(); } catch (_) {}
+        try {
+          await request.response.close();
+        } catch (_) {}
         return;
       }
 
       if (wasActiveAtStart && !_activeFiles.containsKey(fileId)) {
-        try { await request.response.close(); } catch (_) {}
+        try {
+          await request.response.close();
+        } catch (_) {}
         return;
       }
 
       if (totalWritten != range.length) {
-        throw StateError('Stream underflow: expected ${range.length} bytes, wrote $totalWritten');
+        throw StateError(
+            'Stream underflow: expected ${range.length} bytes, wrote $totalWritten');
       }
 
       await request.response.close();
     } on UnsupportedError catch (e) {
-      AppLogger.w('Unsupported media for $fileId: $e', tag: 'VideoStreamServer');
+      AppLogger.w('Unsupported media for $fileId: $e',
+          tag: 'VideoStreamServer');
       try {
         request.response.contentLength = 0;
         request.response.headers.removeAll(HttpHeaders.contentRangeHeader);
@@ -369,12 +406,17 @@ class VideoStreamServer {
       // Normal connection abort
     } on DioException catch (e, st) {
       if (e.type != DioExceptionType.cancel) {
-        final resp = e.response?.data != null ? ' (response: ${e.response?.data})' : '';
-        AppLogger.e('Dio error streaming $fileId: $e$resp', tag: 'VideoStreamServer', error: e, stackTrace: st);
+        final resp =
+            e.response?.data != null ? ' (response: ${e.response?.data})' : '';
+        AppLogger.e('Dio error streaming $fileId: $e$resp',
+            tag: 'VideoStreamServer', error: e, stackTrace: st);
       }
     } catch (e, st) {
-      AppLogger.e('Streaming error for $fileId range=${range.start}-${range.end}: $e',
-          tag: 'VideoStreamServer', error: e, stackTrace: st);
+      AppLogger.e(
+          'Streaming error for $fileId range=${range.start}-${range.end}: $e',
+          tag: 'VideoStreamServer',
+          error: e,
+          stackTrace: st);
       try {
         request.response.contentLength = -1;
         request.response.statusCode = HttpStatus.internalServerError;
@@ -422,20 +464,24 @@ class VideoStreamServer {
     _inFlightMetadata[key] = future;
 
     return future.then((map) {
-      if (gen == _cacheGeneration && identical(_inFlightMetadata[key], future)) {
+      if (gen == _cacheGeneration &&
+          identical(_inFlightMetadata[key], future)) {
         _metadataCache[key] = map;
         _inFlightMetadata.remove(key);
       }
       return map;
     }).whenComplete(() {
-      if (identical(_inFlightMetadata[key], future)) _inFlightMetadata.remove(key);
+      if (identical(_inFlightMetadata[key], future)) {
+        _inFlightMetadata.remove(key);
+      }
     });
   }
 
   Future<Map<int, ChunkInfo>> _executeMetadataFetch(FileRecord record) async {
     final metaId = record.metadataFileId?.trim();
     if (metaId == null || metaId.isEmpty) {
-      throw StateError('Cannot fetch remote metadata for ${record.fileId}: metadataFileId is missing');
+      throw StateError(
+          'Cannot fetch remote metadata for ${record.fileId}: metadataFileId is missing');
     }
     final telegram = ServiceLocator.instance.telegram;
     final metaBytes = await telegram.downloadByFileId(

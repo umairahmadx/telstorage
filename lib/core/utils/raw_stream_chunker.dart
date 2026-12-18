@@ -54,9 +54,7 @@ class RawStreamChunker {
     this.chunkSize = defaultPartSize,
   })  : assert(bytes != null || filePath != null,
             'RawStreamChunker must have either in-memory bytes or a filesystem filePath.'),
-        partCount = fileSize <= 0
-            ? 1
-            : (fileSize + chunkSize - 1) ~/ chunkSize;
+        partCount = fileSize <= 0 ? 1 : (fileSize + chunkSize - 1) ~/ chunkSize;
 
   /// Async factory that creates a chunker and auto-detects FastStart needs for MP4 files.
   ///
@@ -160,7 +158,8 @@ class RawStreamChunker {
 
     // When FastStart projection is active, serve virtual bytes.
     if (_projector != null) {
-      return await _projector!.readSlice(startOffset, startOffset + lengthToRead);
+      return await _projector!
+          .readSlice(startOffset, startOffset + lengthToRead);
     }
 
     if (bytes != null) {

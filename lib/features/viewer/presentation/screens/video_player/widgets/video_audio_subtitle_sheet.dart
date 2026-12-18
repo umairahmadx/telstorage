@@ -116,16 +116,19 @@ class VideoAudioSubtitleSheet extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: Text('Cancel', style: TextStyle(color: colors.textSecondary)),
+            child:
+                Text('Cancel', style: TextStyle(color: colors.textSecondary)),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: colors.accentPrimary),
+            style:
+                FilledButton.styleFrom(backgroundColor: colors.accentPrimary),
             onPressed: () async {
               final url = textController.text.trim();
               if (url.isNotEmpty) {
                 Navigator.of(ctx).pop();
                 try {
-                  final path = await SubtitleService.instance.fetchSubtitleFromUrl(url);
+                  final path =
+                      await SubtitleService.instance.fetchSubtitleFromUrl(url);
                   onExternalSubtitleLoaded(path);
                 } catch (_) {}
               }
@@ -167,9 +170,10 @@ class VideoAudioSubtitleSheet extends StatelessWidget {
             'Disable track',
             style: TextStyle(color: colors.textPrimary, fontSize: 13),
           ),
-          trailing: (selectedAudioTrack == null || selectedAudioTrack?.id == 'no')
-              ? Icon(AppIcons.check, color: colors.accentPrimary, size: 18)
-              : null,
+          trailing:
+              (selectedAudioTrack == null || selectedAudioTrack?.id == 'no')
+                  ? Icon(AppIcons.check, color: colors.accentPrimary, size: 18)
+                  : null,
           onTap: () {
             Navigator.of(context).pop();
             onAudioTrackSelected(AudioTrack.no());
@@ -201,7 +205,8 @@ class VideoAudioSubtitleSheet extends StatelessWidget {
     );
   }
 
-  Widget _buildSubtitleSection(BuildContext context, AppColorsExtension colors) {
+  Widget _buildSubtitleSection(
+      BuildContext context, AppColorsExtension colors) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -231,7 +236,8 @@ class VideoAudioSubtitleSheet extends StatelessWidget {
             'No track',
             style: TextStyle(color: colors.textPrimary, fontSize: 13),
           ),
-          trailing: (selectedSubtitleTrack == null || selectedSubtitleTrack?.id == 'no')
+          trailing: (selectedSubtitleTrack == null ||
+                  selectedSubtitleTrack?.id == 'no')
               ? Icon(AppIcons.check, color: colors.accentPrimary, size: 18)
               : null,
           onTap: () {
@@ -240,7 +246,9 @@ class VideoAudioSubtitleSheet extends StatelessWidget {
           },
         ),
         // Subtitle tracks
-        ...subtitleTracks.where((t) => t.id != 'no' && t.id != 'auto').map((track) {
+        ...subtitleTracks
+            .where((t) => t.id != 'no' && t.id != 'auto')
+            .map((track) {
           final isSelected = selectedSubtitleTrack?.id == track.id;
           return ListTile(
             dense: true,
@@ -273,11 +281,13 @@ class VideoAudioSubtitleSheet extends StatelessWidget {
               ),
               const Spacer(),
               IconButton(
-                icon: Icon(AppIcons.skipPrevious, color: colors.textPrimary, size: 16),
+                icon: Icon(AppIcons.skipPrevious,
+                    color: colors.textPrimary, size: 16),
                 tooltip: '-250 ms',
                 padding: const EdgeInsets.all(4),
                 constraints: const BoxConstraints(),
-                onPressed: () => onDelayAdjusted(const Duration(milliseconds: -250)),
+                onPressed: () =>
+                    onDelayAdjusted(const Duration(milliseconds: -250)),
               ),
               const SizedBox(width: 8),
               Text(
@@ -291,11 +301,13 @@ class VideoAudioSubtitleSheet extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               IconButton(
-                icon: Icon(AppIcons.skipNext, color: colors.textPrimary, size: 16),
+                icon: Icon(AppIcons.skipNext,
+                    color: colors.textPrimary, size: 16),
                 tooltip: '+250 ms',
                 padding: const EdgeInsets.all(4),
                 constraints: const BoxConstraints(),
-                onPressed: () => onDelayAdjusted(const Duration(milliseconds: 250)),
+                onPressed: () =>
+                    onDelayAdjusted(const Duration(milliseconds: 250)),
               ),
             ],
           ),
@@ -320,7 +332,8 @@ class VideoAudioSubtitleSheet extends StatelessWidget {
         ),
         ListTile(
           dense: true,
-          leading: Icon(AppIcons.folderOpen, color: colors.accentPrimary, size: 18),
+          leading:
+              Icon(AppIcons.folderOpen, color: colors.accentPrimary, size: 18),
           title: Text(
             'Load from storage',
             style: TextStyle(color: colors.textPrimary, fontSize: 13),
@@ -397,7 +410,8 @@ class VideoAudioSubtitleSheet extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _buildAudioSection(context, colors),
-                      Divider(color: colors.borderSubtle, thickness: 2, height: 16),
+                      Divider(
+                          color: colors.borderSubtle, thickness: 2, height: 16),
                       _buildSubtitleSection(context, colors),
                       const SizedBox(height: 12),
                     ],

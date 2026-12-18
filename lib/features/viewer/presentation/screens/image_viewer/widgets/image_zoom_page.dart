@@ -210,7 +210,9 @@ class _ImageZoomPageState extends State<ImageZoomPage> {
                   : KeyedSubtree(
                       key: ValueKey('full_${_cachedFullFile!.path}'),
                       child: Center(
-                        child: (widget.file.name.toLowerCase().endsWith('.svg') ||
+                        child: (widget.file.name
+                                    .toLowerCase()
+                                    .endsWith('.svg') ||
                                 widget.file.mimeType.toLowerCase() ==
                                     'image/svg+xml')
                             ? SvgPicture.file(
@@ -234,8 +236,7 @@ class _ImageZoomPageState extends State<ImageZoomPage> {
                                   if (wasSynchronouslyLoaded) return child;
                                   return AnimatedOpacity(
                                     opacity: frame != null ? 1.0 : 0.0,
-                                    duration:
-                                        const Duration(milliseconds: 150),
+                                    duration: const Duration(milliseconds: 150),
                                     curve: Curves.easeOut,
                                     child: child,
                                   );
@@ -281,8 +282,8 @@ class _ImageZoomPageState extends State<ImageZoomPage> {
                 child: GestureDetector(
                   onTap: _loadFullResolutionImage,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     decoration: BoxDecoration(
                       color: colors.bgPrimary.withValues(alpha: 0.8),
                       borderRadius: BorderRadius.circular(20),

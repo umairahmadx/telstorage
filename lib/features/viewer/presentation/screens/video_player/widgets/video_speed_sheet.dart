@@ -92,18 +92,24 @@ class VideoSpeedSheet extends StatelessWidget {
                   return Material(
                     color: Colors.transparent,
                     clipBehavior: Clip.antiAlias,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
                     child: ListTile(
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
                       title: Text(
                         label,
                         style: TextStyle(
-                          color: isSelected ? colors.accentPrimary : colors.textPrimary,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                          color: isSelected
+                              ? colors.accentPrimary
+                              : colors.textPrimary,
+                          fontWeight:
+                              isSelected ? FontWeight.bold : FontWeight.normal,
                         ),
                       ),
                       trailing: isSelected
-                          ? Icon(AppIcons.check, color: colors.accentPrimary, size: 20)
+                          ? Icon(AppIcons.check,
+                              color: colors.accentPrimary, size: 20)
                           : null,
                       onTap: () {
                         Navigator.of(context).pop();

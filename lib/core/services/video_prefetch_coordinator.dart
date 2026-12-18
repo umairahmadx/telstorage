@@ -101,7 +101,8 @@ class VideoPrefetchCoordinator {
       final lastChunk = record.chunkCount - 1;
       // Demuxer container header probe immunity: jumping between chunk 0 and the final chunk
       // (moov atom / index) during container initialization is NOT a user seek.
-      final isHeaderProbe = (session.currentPlaybackChunk == 0 && requestedChunk == lastChunk) ||
+      final isHeaderProbe = (session.currentPlaybackChunk == 0 &&
+              requestedChunk == lastChunk) ||
           (session.currentPlaybackChunk == lastChunk && requestedChunk == 0);
 
       if (isHeaderProbe) {
@@ -116,8 +117,9 @@ class VideoPrefetchCoordinator {
       }
 
       // Detect non-sequential seek / scrub
-      final isSeek = (requestedChunk - session.currentPlaybackChunk).abs() > 1 ||
-          requestedChunk < session.currentPlaybackChunk;
+      final isSeek =
+          (requestedChunk - session.currentPlaybackChunk).abs() > 1 ||
+              requestedChunk < session.currentPlaybackChunk;
 
       if (isSeek) {
         AppLogger.i(
@@ -150,7 +152,8 @@ class VideoPrefetchCoordinator {
   }
 
   void _startWorker(PrefetchSession session) {
-    if (session.workerCompleter != null && !session.workerCompleter!.isCompleted) {
+    if (session.workerCompleter != null &&
+        !session.workerCompleter!.isCompleted) {
       // Worker is already running and will check updated currentPlaybackChunk
       return;
     }
@@ -180,7 +183,8 @@ class VideoPrefetchCoordinator {
       // Sequential prefetch discipline: wait if the current playback chunk is actively
       // downloading to dedicate 100% bandwidth to active playback.
       if (_downloaderForTesting == null) {
-        final curCached = await VideoChunkCacheManager.instance.getCachedChunk(fileId, cur);
+        final curCached =
+            await VideoChunkCacheManager.instance.getCachedChunk(fileId, cur);
         if (curCached == null || !curCached.existsSync()) {
           final inFlight = InFlightChunkRegistry.instance.get(fileId, cur);
           if (inFlight != null && !inFlight.isFinished) {
@@ -211,7 +215,8 @@ class VideoPrefetchCoordinator {
       final chunkIdx = nextChunkToFetch;
 
       // 1. Check if already cached on disk
-      final cached = await VideoChunkCacheManager.instance.getCachedChunk(fileId, chunkIdx);
+      final cached = await VideoChunkCacheManager.instance
+          .getCachedChunk(fileId, chunkIdx);
       if (session.isCancelled) break;
 
       if (cached != null && cached.existsSync()) {
@@ -263,8 +268,11 @@ class VideoPrefetchCoordinator {
 
     if (_downloaderForTesting != null) {
       final bytes = await _downloaderForTesting!(record, chunkIdx, priority);
-      final savedFile = await VideoChunkCacheManager.instance.saveChunk(record.fileId, chunkIdx, bytes);
-      InFlightChunkRegistry.instance.get(record.fileId, chunkIdx)?.complete(savedFile);
+      final savedFile = await VideoChunkCacheManager.instance
+          .saveChunk(record.fileId, chunkIdx, bytes);
+      InFlightChunkRegistry.instance
+          .get(record.fileId, chunkIdx)
+          ?.complete(savedFile);
       return bytes;
     }
 
@@ -285,13 +293,19 @@ class VideoPrefetchCoordinator {
 
     String? targetFileId;
     if (chunkMap != null && chunkMap.isNotEmpty) {
-      final isZeroBased = chunkMap.containsKey(0) && !chunkMap.containsKey(chunkMap.length);
+      final isZeroBased =
+          chunkMap.containsKey(0) && !chunkMap.containsKey(chunkMap.length);
       final key = isZeroBased ? chunkIdx : (chunkIdx + 1);
       final target = chunkMap[key];
-      if (target != null && target.fileId != null && target.fileId!.isNotEmpty) {
+      if (target != null &&
+          target.fileId != null &&
+          target.fileId!.isNotEmpty) {
         targetFileId = target.fileId;
       }
-    } else if (record.chunkCount == 1 && chunkIdx == 0 && record.fileId.isNotEmpty && !record.fileId.contains('-')) {
+    } else if (record.chunkCount == 1 &&
+        chunkIdx == 0 &&
+        record.fileId.isNotEmpty &&
+        !record.fileId.contains('-')) {
       targetFileId = record.fileId;
     }
 
@@ -320,7 +334,8 @@ class VideoPrefetchCoordinator {
           '[DOWNLOAD_CHUNK_OK] Chunk $chunkIdx for ${record.fileId} finished in ${sw.elapsedMilliseconds}ms (${result.length} bytes)',
           tag: 'VideoPrefetchCoordinator',
         );
-        final savedFile = await VideoChunkCacheManager.instance.saveChunk(record.fileId, chunkIdx, result);
+        final savedFile = await VideoChunkCacheManager.instance
+            .saveChunk(record.fileId, chunkIdx, result);
         task.complete(savedFile);
         return result;
       } catch (e, st) {
@@ -331,18 +346,28 @@ class VideoPrefetchCoordinator {
       }
     }
 
-    AppLogger.e('Cannot download chunk $chunkIdx for ${record.fileId}: unresolved targetFileId', tag: 'VideoPrefetchCoordinator');
-    throw StateError('Cannot download chunk $chunkIdx for ${record.fileId} without valid metadata');
+    AppLogger.e(
+        'Cannot download chunk $chunkIdx for ${record.fileId}: unresolved targetFileId',
+        tag: 'VideoPrefetchCoordinator');
+    throw StateError(
+        'Cannot download chunk $chunkIdx for ${record.fileId} without valid metadata');
   }
 
   /// Sets mock in-flight progress for testing.
-  void setMockInFlightProgressForTesting(String fileId, int chunkIdx, int received, int total) {
+  void setMockInFlightProgressForTesting(
+      String fileId, int chunkIdx, int received, int total) {
     var session = _sessions[fileId];
     if (session == null) {
       session = PrefetchSession(
         record: FileRecord(
-          fileId: fileId, name: 'test.mp4', metadataMessageId: 1, sizeMb: 50.0,
-          mimeType: 'video/mp4', uploadedAt: DateTime(2026), chunkCount: 3, sha256Hash: 'hash',
+          fileId: fileId,
+          name: 'test.mp4',
+          metadataMessageId: 1,
+          sizeMb: 50.0,
+          mimeType: 'video/mp4',
+          uploadedAt: DateTime(2026),
+          chunkCount: 3,
+          sha256Hash: 'hash',
         ),
         currentPlaybackChunk: 0,
       );
@@ -360,7 +385,9 @@ class VideoPrefetchCoordinator {
 
   void _cancelSession(PrefetchSession session, String reason) {
     session.isCancelled = true;
-    for (final token in session.inFlightCancelTokens.values) { token.cancel(reason); }
+    for (final token in session.inFlightCancelTokens.values) {
+      token.cancel(reason);
+    }
     session.inFlightCancelTokens.clear();
     session.inFlightBytes.clear();
     session.inFlightTotals.clear();

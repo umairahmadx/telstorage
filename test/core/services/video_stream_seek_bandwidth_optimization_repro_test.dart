@@ -40,7 +40,9 @@ void main() {
     } catch (_) {}
   });
 
-  test('TC-SEEK-GHOST-LOOP-ABORT-REPRO: When user seeks, previous stream loop is aborted and does not download old chunks', () async {
+  test(
+      'TC-SEEK-GHOST-LOOP-ABORT-REPRO: When user seeks, previous stream loop is aborted and does not download old chunks',
+      () async {
     const partSize = 1024 * 1024; // 1 MB per chunk
     server.setPartSizeForTesting(partSize);
 
@@ -81,7 +83,8 @@ void main() {
     final reg = server.registerFile(testRecord);
 
     final client = HttpClient();
-    final req1 = await client.getUrl(Uri.parse(server.getStreamUrl(testRecord.fileId)));
+    final req1 =
+        await client.getUrl(Uri.parse(server.getStreamUrl(testRecord.fileId)));
     req1.headers.set(HttpHeaders.rangeHeader, 'bytes=0-');
     unawaited(req1.close());
 
@@ -90,7 +93,8 @@ void main() {
     expect(streamedChunks, contains(0));
 
     // Now simulate user seek to chunk 3 (byte offset 3 * partSize)
-    final req2 = await client.getUrl(Uri.parse(server.getStreamUrl(testRecord.fileId)));
+    final req2 =
+        await client.getUrl(Uri.parse(server.getStreamUrl(testRecord.fileId)));
     req2.headers.set(HttpHeaders.rangeHeader, 'bytes=${3 * partSize}-');
     unawaited(req2.close());
 
@@ -105,14 +109,18 @@ void main() {
 
     // Request 1 must NOT continue sequentially into chunk 1 and chunk 2 after request 2 arrived!
     expect(streamedChunks.contains(1), isFalse,
-        reason: 'Request 1 should abort and NOT stream chunk 1 after seek to chunk 3');
+        reason:
+            'Request 1 should abort and NOT stream chunk 1 after seek to chunk 3');
     expect(streamedChunks.contains(2), isFalse,
-        reason: 'Request 1 should abort and NOT stream chunk 2 after seek to chunk 3');
+        reason:
+            'Request 1 should abort and NOT stream chunk 2 after seek to chunk 3');
 
     reg.dispose();
   });
 
-  test('TC-PREFETCH-IN-FLIGHT-DEDUP-REPRO: Prefetch loop must not start download if chunk is already in-flight', () async {
+  test(
+      'TC-PREFETCH-IN-FLIGHT-DEDUP-REPRO: Prefetch loop must not start download if chunk is already in-flight',
+      () async {
     const partSize = 1024 * 1024;
     server.setPartSizeForTesting(partSize);
 
@@ -128,16 +136,19 @@ void main() {
     );
 
     // Seed chunk 0 on disk so prefetch worker can evaluate next chunk (chunk 1)
-    await VideoChunkCacheManager.instance.saveChunk(testRecord.fileId, 0, Uint8List(partSize));
+    await VideoChunkCacheManager.instance
+        .saveChunk(testRecord.fileId, 0, Uint8List(partSize));
 
     final prefetchDownloaderCalls = <int>[];
-    server.prefetchCoordinator.setDownloaderForTesting((record, chunkIdx, priority) async {
+    server.prefetchCoordinator
+        .setDownloaderForTesting((record, chunkIdx, priority) async {
       prefetchDownloaderCalls.add(chunkIdx);
       return Uint8List(partSize);
     });
 
     // Simulate chunk 1 already being in-flight in registry (streamed by pipeliner)
-    final inFlight = InFlightChunkRegistry.instance.register(testRecord.fileId, 1);
+    final inFlight =
+        InFlightChunkRegistry.instance.register(testRecord.fileId, 1);
 
     // Trigger prefetch coordinator for chunk 0
     server.prefetchCoordinator.onChunkRequested(testRecord, 0);
@@ -147,7 +158,8 @@ void main() {
 
     // The prefetch downloader must NOT have called download for chunk 1 since it was already in-flight!
     expect(prefetchDownloaderCalls.contains(1), isFalse,
-        reason: 'Prefetch coordinator must not start duplicate download for chunk 1 while it is in-flight');
+        reason:
+            'Prefetch coordinator must not start duplicate download for chunk 1 while it is in-flight');
 
     inFlight.complete(File('${tempDir.path}/dummy_1'));
   });

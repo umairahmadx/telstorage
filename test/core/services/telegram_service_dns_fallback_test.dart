@@ -19,7 +19,9 @@ void main() {
       resolver.resetCache();
     });
 
-    test('TC-TG-DNS-01: Configures IOHttpClientAdapter with custom DNS resolution for telegram.org', () async {
+    test(
+        'TC-TG-DNS-01: Configures IOHttpClientAdapter with custom DNS resolution for telegram.org',
+        () async {
       final resolvedHosts = <String>[];
       resolver.lookupDelegate = (host) async {
         resolvedHosts.add(host);
@@ -40,7 +42,9 @@ void main() {
 
       // Making a simulated request triggers connectionFactory resolution
       try {
-        final req = await client.getUrl(Uri.parse('https://api.telegram.org/bot123/getMe')).timeout(const Duration(milliseconds: 200));
+        final req = await client
+            .getUrl(Uri.parse('https://api.telegram.org/bot123/getMe'))
+            .timeout(const Duration(milliseconds: 200));
         await req.close();
       } catch (_) {
         // Socket connection may fail in sandbox, but resolver MUST have been queried

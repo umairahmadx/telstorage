@@ -185,8 +185,8 @@ class _CacheSettingsScreenState extends State<CacheSettingsScreen> {
         if (res.isSuccess) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: const Text(
-                  'Channel reset to pristine state successfully!'),
+              content:
+                  const Text('Channel reset to pristine state successfully!'),
               backgroundColor: colors.success,
             ),
           );
@@ -272,8 +272,8 @@ class _CacheSettingsScreenState extends State<CacheSettingsScreen> {
                   sizeText: _stats?.formattedImageCache ?? '0 B',
                   onClear: () => _clearPartition(
                     title: 'Full-Resolution Image Cache',
-                    onClear: ServiceLocator
-                        .instance.cacheManager.clearImageCache,
+                    onClear:
+                        ServiceLocator.instance.cacheManager.clearImageCache,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -286,8 +286,8 @@ class _CacheSettingsScreenState extends State<CacheSettingsScreen> {
                   sizeText: _stats?.formattedDocumentCache ?? '0 B',
                   onClear: () => _clearPartition(
                     title: 'PDF & Document Cache',
-                    onClear: ServiceLocator
-                        .instance.cacheManager.clearDocumentCache,
+                    onClear:
+                        ServiceLocator.instance.cacheManager.clearDocumentCache,
                   ),
                 ),
                 const SizedBox(height: 12),

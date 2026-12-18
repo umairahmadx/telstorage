@@ -100,7 +100,8 @@ void main() {
       );
 
       expect(mockTelegram.deletedMessageIds, contains(8888),
-          reason: 'metadataMessageId (8888) must be deleted when fileId is empty');
+          reason:
+              'metadataMessageId (8888) must be deleted when fileId is empty');
     });
 
     test('TC-03: zero and negative metadataMessageId are skipped', () async {
@@ -113,7 +114,8 @@ void main() {
       );
 
       expect(mockTelegram.deletedMessageIds, isEmpty,
-          reason: 'Zero metadataMessageId must NOT be added to the delete batch');
+          reason:
+              'Zero metadataMessageId must NOT be added to the delete batch');
     });
 
     test('TC-04: null metadataMessageId does not throw', () async {
@@ -133,8 +135,7 @@ void main() {
   group('TC-BulkDeletion: deleteMessages batching via TelegramService', () {
     test('TC-05: deleteMessages records all IDs in mock', () async {
       await mockTelegram.deleteMessages([101, 102, 103, 104]);
-      expect(mockTelegram.deletedMessageIds,
-          containsAll([101, 102, 103, 104]));
+      expect(mockTelegram.deletedMessageIds, containsAll([101, 102, 103, 104]));
     });
 
     test('TC-06: deleteMessages skips negative/zero IDs via service', () async {

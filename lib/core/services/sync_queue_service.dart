@@ -377,8 +377,7 @@ class SyncQueueService {
         final fileId = payload['fileId'] as String;
         final folderId = payload['folderId'] as String?;
         final oldFolderId = payload['oldFolderId'] as String?;
-        await _fileManager.moveFile(fileId, folderId,
-            oldFolderId: oldFolderId);
+        await _fileManager.moveFile(fileId, folderId, oldFolderId: oldFolderId);
         break;
 
       case AppConstants.actionCopyFile:

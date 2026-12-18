@@ -123,8 +123,7 @@ void main() {
 
       await buildScheduler().registerPeriodic();
 
-      expect(platform.lastProcessingDelay,
-          equals(const Duration(minutes: 15)));
+      expect(platform.lastProcessingDelay, equals(const Duration(minutes: 15)));
     });
 
     test('Android keeps periodic + one-off registration', () async {
@@ -140,7 +139,8 @@ void main() {
       expect(platform.calls, isNot(contains('processing')));
     });
 
-    test('registration goes through WorkmanagerPlatform.instance, not the '
+    test(
+        'registration goes through WorkmanagerPlatform.instance, not the '
         'host-resolving Workmanager() factory', () {
       // The `Workmanager()` constructor re-selects a platform from the *host*
       // OS. On a Linux CI runner that installs WorkmanagerLinux, whose

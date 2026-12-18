@@ -145,7 +145,8 @@ class MobileShellState extends State<MobileShell> {
         folders: folders,
         onCreateFolder: (name, parentId) async {
           final repository = ServiceLocator.instance.storageRepository;
-          final result = await repository.createFolder(name, parentId: parentId);
+          final result =
+              await repository.createFolder(name, parentId: parentId);
           final folderId = result.dataOrNull;
           if (folderId == null) return null;
           return repository.getFolder(folderId);

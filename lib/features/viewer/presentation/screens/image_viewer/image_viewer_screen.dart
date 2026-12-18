@@ -183,8 +183,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
 
   Future<void> _checkIfCurrentFileSaved() async {
     if (!ServiceLocator.instance.isInitialized) return;
-    final completed =
-        ServiceLocator.instance.downloadQueue.getCompletedPath(_currentFile.fileId);
+    final completed = ServiceLocator.instance.downloadQueue
+        .getCompletedPath(_currentFile.fileId);
     if (completed != null && mounted) {
       setState(() {
         _savedFileIds.add(_currentFile.fileId);
@@ -223,7 +223,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     }
   }
 
-  void _handleDoubleTap(TapDownDetails details, PhotoViewController controller) {
+  void _handleDoubleTap(
+      TapDownDetails details, PhotoViewController controller) {
     if (_zoomAnimationController.isAnimating) return;
 
     final currentScale = controller.scale ?? 1.0;

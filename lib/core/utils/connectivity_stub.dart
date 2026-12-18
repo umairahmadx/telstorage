@@ -3,7 +3,6 @@
  * Description: Connectivity stub definition with test mock override.
  */
 
-
 class Connectivity {
   /// Test override hook for deterministic connectivity simulation.
   static bool? mockConnectionStatus;

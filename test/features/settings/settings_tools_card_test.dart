@@ -54,8 +54,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('Error & Diagnostic Logs'), findsOneWidget);
-      expect(
-          find.text('Inspect system warnings, network logs, and errors'),
+      expect(find.text('Inspect system warnings, network logs, and errors'),
           findsOneWidget);
     });
 

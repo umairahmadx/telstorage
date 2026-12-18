@@ -285,7 +285,8 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
                     child: LinearProgressIndicator(
                       value: hasProgress ? progress : null,
                       minHeight: 6,
-                      backgroundColor: colors?.bgSurfaceInset ?? AppColors.grey800,
+                      backgroundColor:
+                          colors?.bgSurfaceInset ?? AppColors.grey800,
                       valueColor: AlwaysStoppedAnimation<Color>(
                         colors?.accentPrimary ?? AppColors.primary,
                       ),

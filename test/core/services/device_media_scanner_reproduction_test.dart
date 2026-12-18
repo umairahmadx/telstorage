@@ -40,7 +40,9 @@ class _FakeAssetEntity extends Fake implements AssetEntity {
 
 void main() {
   group('DeviceMediaScanner Reproduction Tests', () {
-    test('constructDirectPath normalizes missing trailing slash in relativePath', () {
+    test(
+        'constructDirectPath normalizes missing trailing slash in relativePath',
+        () {
       // If relativePath lacks a trailing slash (e.g. 'DCIM/Camera'),
       // constructDirectPath must insert the separator so that the filename is
       // not glued directly onto the album name ('DCIM/CameraIMG_0001.jpg').
@@ -53,7 +55,8 @@ void main() {
       expect(
         path,
         '/storage/emulated/0/DCIM/Camera/IMG_0001.jpg',
-        reason: 'Path must normalize missing trailing slash between folder and title',
+        reason:
+            'Path must normalize missing trailing slash between folder and title',
       );
     });
 
@@ -73,7 +76,8 @@ void main() {
       );
     });
 
-    test('resolveUploadPath must fall back to asset.file when originFile is unavailable',
+    test(
+        'resolveUploadPath must fall back to asset.file when originFile is unavailable',
         () async {
       final tempFile = File('${Directory.systemTemp.path}/test_asset_file.jpg');
       await tempFile.writeAsBytes([1, 2, 3, 4]);

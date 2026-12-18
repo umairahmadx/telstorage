@@ -58,7 +58,8 @@ class VideoProgressBar extends StatelessWidget {
     final colors = Theme.of(context).extension<AppColorsExtension>()!;
 
     final maxMs = duration.inMilliseconds.toDouble();
-    final currentMs = position.inMilliseconds.toDouble().clamp(0.0, maxMs > 0 ? maxMs : 1.0);
+    final currentMs =
+        position.inMilliseconds.toDouble().clamp(0.0, maxMs > 0 ? maxMs : 1.0);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

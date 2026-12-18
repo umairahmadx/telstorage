@@ -82,7 +82,8 @@ void main() {
   });
 
   group('Thumbnail Priority Queue Reproduction Tests', () {
-    test('TC-THUMB-01: Cancelled off-screen request is never downloaded from Telegram',
+    test(
+        'TC-THUMB-01: Cancelled off-screen request is never downloaded from Telegram',
         () async {
       mockTelegram.autoResolve = false;
 
@@ -101,21 +102,25 @@ void main() {
 
       // Finish item 1
       await mockTelegram.waitForDownload('thumb_file_1');
-      mockTelegram.inFlightCompleters['thumb_file_1']?.complete(Uint8List.fromList([1]));
+      mockTelegram.inFlightCompleters['thumb_file_1']
+          ?.complete(Uint8List.fromList([1]));
       await req1;
 
       // Finish item 3 if it gets picked up
       await mockTelegram.waitForDownload('thumb_file_3');
-      mockTelegram.inFlightCompleters['thumb_file_3']?.complete(Uint8List.fromList([3]));
+      mockTelegram.inFlightCompleters['thumb_file_3']
+          ?.complete(Uint8List.fromList([3]));
       await req3;
 
       // Assert item 2 completed with null when cancelled and was NEVER downloaded from Telegram
       expect(await req2, isNull);
       expect(mockTelegram.downloadedFileIds.contains('thumb_file_2'), isFalse,
-          reason: 'Cancelled offscreen thumbnail must NOT be downloaded from Telegram');
+          reason:
+              'Cancelled offscreen thumbnail must NOT be downloaded from Telegram');
     });
 
-    test('TC-THUMB-02: LIFO priority executes newly visible item before earlier queued items',
+    test(
+        'TC-THUMB-02: LIFO priority executes newly visible item before earlier queued items',
         () async {
       mockTelegram.autoResolve = false;
 
@@ -131,7 +136,8 @@ void main() {
 
       // Complete file 1
       await mockTelegram.waitForDownload('thumb_file_1');
-      mockTelegram.inFlightCompleters['thumb_file_1']?.complete(Uint8List.fromList([1]));
+      mockTelegram.inFlightCompleters['thumb_file_1']
+          ?.complete(Uint8List.fromList([1]));
       await req1;
 
       // Wait for next queued item to begin downloading
@@ -139,10 +145,12 @@ void main() {
 
       // With LIFO priority, file 3 (the newest visible item) must be started BEFORE file 2!
       expect(mockTelegram.downloadedFileIds, ['thumb_file_1', 'thumb_file_3'],
-          reason: 'Newly visible item file_3 must jump ahead of earlier queued file_2 (LIFO)');
+          reason:
+              'Newly visible item file_3 must jump ahead of earlier queued file_2 (LIFO)');
     });
 
-    test('TC-THUMB-03: Pausing downloads suspends queue during media playback / viewing',
+    test(
+        'TC-THUMB-03: Pausing downloads suspends queue during media playback / viewing',
         () async {
       mockTelegram.autoResolve = true;
 
@@ -155,18 +163,21 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
 
       // Queue is paused, so file_pause_1 should not have started downloading
-      expect(mockTelegram.downloadedFileIds.contains('thumb_file_pause_1'), isFalse,
+      expect(mockTelegram.downloadedFileIds.contains('thumb_file_pause_1'),
+          isFalse,
           reason: 'Paused queue must not initiate downloads until resumed');
 
       // Resume queue
       repository.resumeDownloads();
       await Future<void>.delayed(const Duration(milliseconds: 350));
 
-      expect(mockTelegram.downloadedFileIds.contains('thumb_file_pause_1'), isTrue,
+      expect(
+          mockTelegram.downloadedFileIds.contains('thumb_file_pause_1'), isTrue,
           reason: 'Resumed queue must process pending requests');
     });
 
-    test('TC-THUMB-04: Thumbnail fetched while cancelled is still cached and never re-downloaded',
+    test(
+        'TC-THUMB-04: Thumbnail fetched while cancelled is still cached and never re-downloaded',
         () async {
       mockTelegram.autoResolve = false;
 
@@ -180,7 +191,8 @@ void main() {
 
       // The bytes the network already returned arrive after cancellation.
       final bytes = Uint8List.fromList([9, 8, 7, 6]);
-      mockTelegram.inFlightCompleters['thumb_file_cache_cancel']?.complete(bytes);
+      mockTelegram.inFlightCompleters['thumb_file_cache_cancel']
+          ?.complete(bytes);
       await req;
 
       // Wait for the in-flight worker to persist the paid-for bytes to both the
@@ -196,7 +208,8 @@ void main() {
       expect(
         repository.getMemoryCachedBytes('file_cache_cancel'),
         equals(bytes),
-        reason: 'Bytes already downloaded must survive cancellation in the cache',
+        reason:
+            'Bytes already downloaded must survive cancellation in the cache',
       );
 
       // Navigating away and back must be served from cache, not re-downloaded.

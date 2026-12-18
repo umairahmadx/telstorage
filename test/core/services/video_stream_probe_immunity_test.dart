@@ -34,7 +34,9 @@ void main() {
     } catch (_) {}
   });
 
-  test('TC-VS-P01: Container header probe (0 -> lastChunk -> 0) does NOT thrash prefetch queue', () async {
+  test(
+      'TC-VS-P01: Container header probe (0 -> lastChunk -> 0) does NOT thrash prefetch queue',
+      () async {
     final coordinator = VideoPrefetchCoordinator();
     final downloadInvocations = <int>[];
     final downloadCompleters = <int, Completer<Uint8List>>{
@@ -75,11 +77,14 @@ void main() {
     expect(
       chunk1Invocations,
       lessThanOrEqualTo(1),
-      reason: 'Demuxer probe (1 -> 0) must retain session without redundant duplicate downloads.',
+      reason:
+          'Demuxer probe (1 -> 0) must retain session without redundant duplicate downloads.',
     );
   });
 
-  test('TC-VS-P02: Genuine user seek cancels old lookahead worker and re-anchors to new target', () async {
+  test(
+      'TC-VS-P02: Genuine user seek cancels old lookahead worker and re-anchors to new target',
+      () async {
     final coordinator = VideoPrefetchCoordinator();
     final downloadInvocations = <int>[];
     final downloadCompleters = <int, Completer<Uint8List>>{
@@ -116,4 +121,3 @@ void main() {
     expect(downloadInvocations.contains(4), isTrue);
   });
 }
-

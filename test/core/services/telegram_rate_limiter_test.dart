@@ -16,7 +16,9 @@ void main() {
       TelegramRateLimiter.instance.reset();
     });
 
-    test('TC-01: report429 sets isPaused to true and calculates remainingCooldown', () {
+    test(
+        'TC-01: report429 sets isPaused to true and calculates remainingCooldown',
+        () {
       final limiter = TelegramRateLimiter.instance;
       expect(limiter.isPaused, isFalse);
       expect(limiter.remainingCooldown, equals(Duration.zero));
@@ -27,7 +29,9 @@ void main() {
       expect(limiter.remainingCooldown.inSeconds, greaterThanOrEqualTo(4));
     });
 
-    test('TC-02: acquire serializes concurrent requests without bursting simultaneously', () async {
+    test(
+        'TC-02: acquire serializes concurrent requests without bursting simultaneously',
+        () async {
       final limiter = TelegramRateLimiter.instance;
       final executionTimestamps = <DateTime>[];
 
@@ -40,12 +44,18 @@ void main() {
 
       expect(executionTimestamps.length, equals(3));
       // First to second should be spaced
-      final diff1 = executionTimestamps[1].difference(executionTimestamps[0]).inMilliseconds;
+      final diff1 = executionTimestamps[1]
+          .difference(executionTimestamps[0])
+          .inMilliseconds;
       // Second to third should be spaced
-      final diff2 = executionTimestamps[2].difference(executionTimestamps[1]).inMilliseconds;
+      final diff2 = executionTimestamps[2]
+          .difference(executionTimestamps[1])
+          .inMilliseconds;
 
-      expect(diff1, greaterThanOrEqualTo(900), reason: 'Calls must be spaced by at least 1s');
-      expect(diff2, greaterThanOrEqualTo(900), reason: 'Calls must be spaced by at least 1s');
+      expect(diff1, greaterThanOrEqualTo(900),
+          reason: 'Calls must be spaced by at least 1s');
+      expect(diff2, greaterThanOrEqualTo(900),
+          reason: 'Calls must be spaced by at least 1s');
     });
 
     test('TC-03: reset clears isPaused and remainingCooldown', () {
@@ -58,7 +68,9 @@ void main() {
       expect(limiter.remainingCooldown, equals(Duration.zero));
     });
 
-    test('TC-04: acquire prioritizes immediate over normal and background requests', () {
+    test(
+        'TC-04: acquire prioritizes immediate over normal and background requests',
+        () {
       final limiter = TelegramRateLimiter.instance;
       // Pause limiter so items accumulate in the queue without draining
       limiter.report429(10);
@@ -85,7 +97,8 @@ void main() {
       );
     });
 
-    test('TC-05: acquireSend spaces message-creating calls by minSendInterval', () async {
+    test('TC-05: acquireSend spaces message-creating calls by minSendInterval',
+        () async {
       final limiter = TelegramRateLimiter.instance;
       final timestamps = <DateTime>[];
 
@@ -95,8 +108,10 @@ void main() {
       ]);
 
       final gapMs = timestamps[1].difference(timestamps[0]).inMilliseconds;
-      expect(gapMs,
-          greaterThanOrEqualTo(TelegramRateLimiter.minSendInterval.inMilliseconds - 100));
+      expect(
+          gapMs,
+          greaterThanOrEqualTo(
+              TelegramRateLimiter.minSendInterval.inMilliseconds - 100));
     });
   });
 }

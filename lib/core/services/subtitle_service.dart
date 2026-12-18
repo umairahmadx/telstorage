@@ -64,7 +64,8 @@ class SubtitleService {
     name = name.replaceAll(RegExp(r'-[a-zA-Z0-9]+$'), '');
     name = name.replaceAll(RegExp(r'[\.\_\-]'), ' ');
     name = name.replaceAll(
-      RegExp(r'\b(1080p|720p|4k|2160p|480p|bluray|webrip|web-dl|x264|x265|hevc|aac|dts|remux|hdr)\b',
+      RegExp(
+          r'\b(1080p|720p|4k|2160p|480p|bluray|webrip|web-dl|x264|x265|hevc|aac|dts|remux|hdr)\b',
           caseSensitive: false),
       '',
     );
@@ -126,27 +127,30 @@ class SubtitleService {
     final data = res.data['data'] as List?;
     if (data == null) return const [];
 
-    return data.map((item) {
-      final attr = (item['attributes'] as Map<String, dynamic>?) ?? {};
-      final files = attr['files'] as List?;
-      final fileId = (files != null && files.isNotEmpty)
-          ? (files[0]['file_id'] as num?)?.toInt()
-          : null;
-      final downloadLink = fileId != null
-          ? 'https://api.opensubtitles.com/api/v1/download/$fileId'
-          : '';
+    return data
+        .map((item) {
+          final attr = (item['attributes'] as Map<String, dynamic>?) ?? {};
+          final files = attr['files'] as List?;
+          final fileId = (files != null && files.isNotEmpty)
+              ? (files[0]['file_id'] as num?)?.toInt()
+              : null;
+          final downloadLink = fileId != null
+              ? 'https://api.opensubtitles.com/api/v1/download/$fileId'
+              : '';
 
-      return SubtitleSearchResult(
-        id: item['id']?.toString() ?? '',
-        fileId: fileId,
-        title: (attr['release'] as String?)?.isNotEmpty == true
-            ? attr['release'] as String
-            : (attr['feature_details']?['title'] as String? ?? cleaned),
-        language: (attr['language'] as String?) ?? 'en',
-        downloadUrl: downloadLink,
-        downloadCount: (attr['download_count'] as num?)?.toInt() ?? 0,
-      );
-    }).where((s) => s.downloadUrl.isNotEmpty).toList();
+          return SubtitleSearchResult(
+            id: item['id']?.toString() ?? '',
+            fileId: fileId,
+            title: (attr['release'] as String?)?.isNotEmpty == true
+                ? attr['release'] as String
+                : (attr['feature_details']?['title'] as String? ?? cleaned),
+            language: (attr['language'] as String?) ?? 'en',
+            downloadUrl: downloadLink,
+            downloadCount: (attr['download_count'] as num?)?.toInt() ?? 0,
+          );
+        })
+        .where((s) => s.downloadUrl.isNotEmpty)
+        .toList();
   }
 
   /// Prompts user to pick a local subtitle file from storage.
@@ -164,11 +168,14 @@ class SubtitleService {
   }
 
   /// Downloads a subtitle from direct HTTP URL and saves it to local temporary cache.
-  Future<String> fetchSubtitleFromUrl(String url, {String? customSaveDir}) async {
+  Future<String> fetchSubtitleFromUrl(String url,
+      {String? customSaveDir}) async {
     final tempDirPath = customSaveDir ?? (await getTemporaryDirectory()).path;
     final ext = url.split('?').first.split('.').last.toLowerCase();
-    final safeExt = ['srt', 'vtt', 'sub', 'ass', 'ssa'].contains(ext) ? ext : 'srt';
-    final savePath = '$tempDirPath/sub_${DateTime.now().millisecondsSinceEpoch}.$safeExt';
+    final safeExt =
+        ['srt', 'vtt', 'sub', 'ass', 'ssa'].contains(ext) ? ext : 'srt';
+    final savePath =
+        '$tempDirPath/sub_${DateTime.now().millisecondsSinceEpoch}.$safeExt';
 
     await _dio.download(url, savePath);
     return savePath;
@@ -209,7 +216,9 @@ class SubtitleService {
 
     if (res.data is String) {
       final str = (res.data as String).toLowerCase();
-      if (str.contains('court-orders') || str.contains('airtel.in') || str.contains('iframe')) {
+      if (str.contains('court-orders') ||
+          str.contains('airtel.in') ||
+          str.contains('iframe')) {
         throw const SubtitleIspBlockedException();
       }
       throw Exception('Unexpected response format when downloading subtitle');

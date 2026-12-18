@@ -72,7 +72,8 @@ void main() {
       expect(tileA, findsOneWidget);
       expect(tileB, findsOneWidget);
 
-      final tiles = tester.widgetList<AppFileTile>(find.byType(AppFileTile)).toList();
+      final tiles =
+          tester.widgetList<AppFileTile>(find.byType(AppFileTile)).toList();
       expect(tiles[0].key, equals(const ValueKey('file_b')));
       expect(tiles[1].key, equals(const ValueKey('file_a')));
     });
@@ -103,7 +104,8 @@ void main() {
         ),
       );
 
-      final tiles = tester.widgetList<AppFileTile>(find.byType(AppFileTile)).toList();
+      final tiles =
+          tester.widgetList<AppFileTile>(find.byType(AppFileTile)).toList();
       expect(tiles.length, equals(3));
       expect(tiles[0].key, equals(const ValueKey('file_new')));
       expect(tiles[1].key, equals(const ValueKey('file_b')));
@@ -133,7 +135,8 @@ void main() {
         ),
       );
 
-      final tiles = tester.widgetList<AppFileTile>(find.byType(AppFileTile)).toList();
+      final tiles =
+          tester.widgetList<AppFileTile>(find.byType(AppFileTile)).toList();
       expect(tiles.length, equals(2));
       expect(tiles[0].key, equals(const ValueKey('file_new')));
       expect(tiles[1].key, equals(const ValueKey('file_a')));

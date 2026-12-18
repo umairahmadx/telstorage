@@ -124,8 +124,7 @@ void main() {
         }
       }
     });
-    test(
-        'Rule 5: Auto-backup and persistence error paths log their failures',
+    test('Rule 5: Auto-backup and persistence error paths log their failures',
         () {
       // Files whose caught exceptions must be visible in the Bug Report screen.
       const instrumented = <String>[
@@ -171,11 +170,13 @@ void main() {
       expect(violations, isEmpty);
     });
 
-    test('Rule 6: iOS Info.plist declares background capabilities and identifiers',
+    test(
+        'Rule 6: iOS Info.plist declares background capabilities and identifiers',
         () {
       final plist = File('ios/Runner/Info.plist').readAsStringSync();
       expect(plist, contains('<key>BGTaskSchedulerPermittedIdentifiers</key>'),
-          reason: 'BGTaskScheduler rejects submits without permitted identifiers');
+          reason:
+              'BGTaskScheduler rejects submits without permitted identifiers');
       expect(plist, contains('telstorage.autoBackupCheck'));
       expect(plist, contains('telstorage.autoBackupRun'));
       expect(plist, contains('<key>UIBackgroundModes</key>'));

@@ -18,9 +18,11 @@ void main() {
 
       final lines = LyricLine.parseLrc(lrc);
       expect(lines.length, equals(2));
-      expect(lines[0].timestamp, equals(const Duration(seconds: 12, milliseconds: 340)));
+      expect(lines[0].timestamp,
+          equals(const Duration(seconds: 12, milliseconds: 340)));
       expect(lines[0].text, equals('First line of lyrics'));
-      expect(lines[1].timestamp, equals(const Duration(minutes: 1, seconds: 5, milliseconds: 500)));
+      expect(lines[1].timestamp,
+          equals(const Duration(minutes: 1, seconds: 5, milliseconds: 500)));
       expect(lines[1].text, equals('Second line of lyrics'));
     });
 
@@ -28,7 +30,8 @@ void main() {
       const lrc = '[02:14.678]High precision line';
       final lines = LyricLine.parseLrc(lrc);
       expect(lines.length, equals(1));
-      expect(lines[0].timestamp, equals(const Duration(minutes: 2, seconds: 14, milliseconds: 678)));
+      expect(lines[0].timestamp,
+          equals(const Duration(minutes: 2, seconds: 14, milliseconds: 678)));
       expect(lines[0].text, equals('High precision line'));
     });
 

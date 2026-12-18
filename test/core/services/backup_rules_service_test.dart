@@ -143,9 +143,10 @@ void main() {
       final added = await service.addAlbum('Screenshots');
       expect(service.atLeastOneEnabled(), isTrue);
 
-      await service.update(BackupRulesService.defaultCameraId,
-          (rule) => rule.enabled = false);
-      await service.update(added.dataOrNull!.id, (rule) => rule.enabled = false);
+      await service.update(
+          BackupRulesService.defaultCameraId, (rule) => rule.enabled = false);
+      await service.update(
+          added.dataOrNull!.id, (rule) => rule.enabled = false);
 
       expect(service.atLeastOneEnabled(), isFalse);
     });

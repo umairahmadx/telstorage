@@ -70,8 +70,8 @@ class TelegramRateLimiter {
     switch (priority) {
       case RequestPriority.immediate:
         // Insert after any existing immediate items, but ahead of normal/background
-        final insertIndex =
-            _queue.lastIndexWhere((r) => r.priority == RequestPriority.immediate);
+        final insertIndex = _queue
+            .lastIndexWhere((r) => r.priority == RequestPriority.immediate);
         if (insertIndex == -1) {
           _queue.insert(0, item);
         } else {
@@ -99,7 +99,8 @@ class TelegramRateLimiter {
 
   /// Like [acquire], but additionally spaces calls that post a new message to the channel
   /// (sendDocument, forwardMessage) by [minSendInterval] so bulk uploads avoid HTTP 429.
-  Future<void> acquireSend([RequestPriority priority = RequestPriority.normal]) {
+  Future<void> acquireSend(
+      [RequestPriority priority = RequestPriority.normal]) {
     final slot = _sendGate.then((_) async {
       while (true) {
         final intervalWait =

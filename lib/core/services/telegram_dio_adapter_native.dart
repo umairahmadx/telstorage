@@ -19,7 +19,8 @@ void configureTelegramDioAdapter(Dio dio) {
         final targetHost = host ?? uri.host;
         final targetPort = port ?? uri.port;
         if (targetHost.contains('telegram.org')) {
-          final resolved = await TelegramDnsResolver.instance.resolve(targetHost);
+          final resolved =
+              await TelegramDnsResolver.instance.resolve(targetHost);
           if (resolved != null) {
             if (uri.scheme == 'https') {
               return SecureSocket.startConnect(

@@ -41,9 +41,11 @@ class _MockDownloadService implements DownloadServiceContract {
       final file = File(explicitTargetPath);
       await file.parent.create(recursive: true);
       await file.writeAsBytes(bytes);
-      return SaveResult(savedPath: explicitTargetPath, message: 'OK', success: true);
+      return SaveResult(
+          savedPath: explicitTargetPath, message: 'OK', success: true);
     }
-    return SaveResult(savedPath: '/mock/${record.name}', message: 'OK', success: true);
+    return SaveResult(
+        savedPath: '/mock/${record.name}', message: 'OK', success: true);
   }
 
   @override

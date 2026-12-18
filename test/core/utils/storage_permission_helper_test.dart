@@ -10,7 +10,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('StoragePermissionHelper Tests', () {
-    test('TC-01: hasStoragePermission returns true on non-Android test platform',
+    test(
+        'TC-01: hasStoragePermission returns true on non-Android test platform',
         () async {
       final result = await StoragePermissionHelper.hasStoragePermission();
       expect(result, isTrue);

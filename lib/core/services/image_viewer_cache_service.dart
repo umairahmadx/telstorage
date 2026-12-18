@@ -61,7 +61,8 @@ class ImageViewerCacheService {
       'jpx',
       'jxl'
     }.contains(cleanExt);
-    final safeExt = isConvertedToJpeg ? '.jpg' : (ext.isNotEmpty ? ext : '.jpg');
+    final safeExt =
+        isConvertedToJpeg ? '.jpg' : (ext.isNotEmpty ? ext : '.jpg');
     return File('${cacheDir.path}/${file.fileId}$safeExt');
   }
 
@@ -115,8 +116,10 @@ class ImageViewerCacheService {
       final tempDir = await getTemporaryDirectory();
       final cacheDir = Directory('${tempDir.path}/image_cache');
       if (cacheDir.existsSync()) {
-        final matches = cacheDir.listSync().whereType<File>().where(
-            (f) => p.basenameWithoutExtension(f.path) == fileId);
+        final matches = cacheDir
+            .listSync()
+            .whereType<File>()
+            .where((f) => p.basenameWithoutExtension(f.path) == fileId);
         for (final f in matches) {
           try {
             f.deleteSync();
@@ -152,8 +155,8 @@ class ImageViewerCacheService {
     final downloadFuture = () async {
       try {
         onProgress?.call(0.05, 'Starting…');
-        final bytes = await ServiceLocator.instance.downloadService
-            .downloadFile(
+        final bytes =
+            await ServiceLocator.instance.downloadService.downloadFile(
           file,
           (pct, status) {
             onProgress?.call(pct, status);
@@ -185,7 +188,8 @@ class ImageViewerCacheService {
         // Enforce user-defined cache budget in the background
         AppCacheManager.instance.enforceCacheLimit();
 
-        AppLogger.i('Cached full image ${file.name} (${targetFile.lengthSync()} bytes)',
+        AppLogger.i(
+            'Cached full image ${file.name} (${targetFile.lengthSync()} bytes)',
             tag: 'ImageViewerCacheService');
         return targetFile;
       } catch (e) {

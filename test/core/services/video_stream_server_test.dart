@@ -41,7 +41,9 @@ void main() {
   });
 
   group('VideoStreamServer Math & Range Unit Tests', () {
-    test('TC-VSS-01: mapByteToChunk computes exact 1:1 chunk index and byte offset without header shift', () {
+    test(
+        'TC-VSS-01: mapByteToChunk computes exact 1:1 chunk index and byte offset without header shift',
+        () {
       const partSize = 1000;
 
       // Video byte 0 -> Chunk 0, offset 0
@@ -78,7 +80,8 @@ void main() {
       expect(mapLarge.chunkOffset, equals((500 * 1024 * 1024) % largePartSize));
     });
 
-    test('TC-VSS-03: parseByteRange parses various RFC 7233 range expressions', () {
+    test('TC-VSS-03: parseByteRange parses various RFC 7233 range expressions',
+        () {
       const totalSize = 5000;
 
       // bytes=0-1023
@@ -125,14 +128,18 @@ void main() {
       expect(r8, isNull);
 
       // Multiple comma-separated ranges -> unsupported, returns null (416)
-      final r9 = VideoStreamServer.parseByteRange('bytes=0-10,20-30', totalSize);
+      final r9 =
+          VideoStreamServer.parseByteRange('bytes=0-10,20-30', totalSize);
       expect(r9, isNull);
     });
   });
 
   group('VideoStreamServer Loopback HTTP Integration Tests', () {
-    test('TC-VSS-04: serves HTTP 206 Partial Content for byte range over loopback', () async {
-      final sampleVideoData = Uint8List.fromList(List.generate(200, (i) => i % 256));
+    test(
+        'TC-VSS-04: serves HTTP 206 Partial Content for byte range over loopback',
+        () async {
+      final sampleVideoData =
+          Uint8List.fromList(List.generate(200, (i) => i % 256));
       final testRecord = FileRecord(
         fileId: 'stream_test_vid_1',
         name: 'test.mp4',
@@ -157,7 +164,8 @@ void main() {
       expect(port, greaterThan(0));
 
       final streamUrl = server.getStreamUrl(testRecord.fileId);
-      expect(streamUrl, contains('http://127.0.0.1:$port/stream/${testRecord.fileId}'));
+      expect(streamUrl,
+          contains('http://127.0.0.1:$port/stream/${testRecord.fileId}'));
 
       final client = HttpClient();
       try {
@@ -166,11 +174,14 @@ void main() {
         final response = await request.close();
 
         expect(response.statusCode, equals(HttpStatus.partialContent));
-        expect(response.headers.value(HttpHeaders.acceptRangesHeader), equals('bytes'));
-        expect(response.headers.value(HttpHeaders.contentRangeHeader), equals('bytes 20-39/200'));
+        expect(response.headers.value(HttpHeaders.acceptRangesHeader),
+            equals('bytes'));
+        expect(response.headers.value(HttpHeaders.contentRangeHeader),
+            equals('bytes 20-39/200'));
         expect(response.contentLength, equals(20));
 
-        final responseBytes = await response.fold<List<int>>([], (prev, elem) => prev..addAll(elem));
+        final responseBytes = await response
+            .fold<List<int>>([], (prev, elem) => prev..addAll(elem));
         final expectedBytes = sampleVideoData.sublist(20, 40);
         expect(responseBytes, equals(expectedBytes));
       } finally {
@@ -192,23 +203,29 @@ void main() {
       );
 
       server.setFileRecordProviderForTesting((fileId) async => testRecord);
-      server.setChunkFetcherForTesting((fileId, chunkIndex, chunkCount) async => sampleVideoData);
+      server.setChunkFetcherForTesting(
+          (fileId, chunkIndex, chunkCount) async => sampleVideoData);
 
       await server.start();
       final client = HttpClient();
       try {
-        final request = await client.getUrl(Uri.parse(server.getStreamUrl(testRecord.fileId)));
+        final request = await client
+            .getUrl(Uri.parse(server.getStreamUrl(testRecord.fileId)));
         request.headers.set(HttpHeaders.rangeHeader, 'bytes=500-600');
         final response = await request.close();
 
-        expect(response.statusCode, equals(HttpStatus.requestedRangeNotSatisfiable));
-        expect(response.headers.value(HttpHeaders.contentRangeHeader), equals('bytes */100'));
+        expect(response.statusCode,
+            equals(HttpStatus.requestedRangeNotSatisfiable));
+        expect(response.headers.value(HttpHeaders.contentRangeHeader),
+            equals('bytes */100'));
       } finally {
         client.close();
       }
     });
 
-    test('TC-VSS-06: serves HTTP 200 OK for un-ranged GET requests per RFC 7233', () async {
+    test(
+        'TC-VSS-06: serves HTTP 200 OK for un-ranged GET requests per RFC 7233',
+        () async {
       final sampleVideoData = Uint8List.fromList(List.generate(50, (i) => i));
       final testRecord = FileRecord(
         fileId: 'stream_test_vid_3',
@@ -222,17 +239,20 @@ void main() {
       );
 
       server.setFileRecordProviderForTesting((fileId) async => testRecord);
-      server.setChunkFetcherForTesting((fileId, chunkIndex, chunkCount) async => sampleVideoData);
+      server.setChunkFetcherForTesting(
+          (fileId, chunkIndex, chunkCount) async => sampleVideoData);
 
       await server.start();
       final client = HttpClient();
       try {
-        final request = await client.getUrl(Uri.parse(server.getStreamUrl(testRecord.fileId)));
+        final request = await client
+            .getUrl(Uri.parse(server.getStreamUrl(testRecord.fileId)));
         // Note: No Range header set
         final response = await request.close();
 
         expect(response.statusCode, equals(HttpStatus.ok));
-        expect(response.headers.value(HttpHeaders.acceptRangesHeader), equals('bytes'));
+        expect(response.headers.value(HttpHeaders.acceptRangesHeader),
+            equals('bytes'));
         expect(response.headers.value(HttpHeaders.contentRangeHeader), isNull);
         expect(response.contentLength, equals(50));
         await response.drain();
@@ -241,8 +261,11 @@ void main() {
       }
     });
 
-    test('TC-VSS-07: in-memory registerFile resolves FileRecord without provider and unregisters cleanly', () async {
-      final sampleVideoData = Uint8List.fromList(List.generate(64, (i) => 255 - i));
+    test(
+        'TC-VSS-07: in-memory registerFile resolves FileRecord without provider and unregisters cleanly',
+        () async {
+      final sampleVideoData =
+          Uint8List.fromList(List.generate(64, (i) => 255 - i));
       final testRecord = FileRecord(
         fileId: 'stream_test_vid_mem_1',
         name: 'mem_video.mp4',
@@ -256,14 +279,17 @@ void main() {
 
       // Do NOT set provider — register in-memory instead
       server.registerFile(testRecord);
-      server.setChunkFetcherForTesting((fileId, chunkIndex, chunkCount) async => sampleVideoData);
+      server.setChunkFetcherForTesting(
+          (fileId, chunkIndex, chunkCount) async => sampleVideoData);
 
       final port = await server.start();
       expect(port, greaterThan(0));
       final client = HttpClient();
       try {
-        final streamUrl = server.getStreamUrl(testRecord.fileId, testRecord.name);
-        expect(streamUrl, contains('/stream/${testRecord.fileId}/mem_video.mp4'));
+        final streamUrl =
+            server.getStreamUrl(testRecord.fileId, testRecord.name);
+        expect(
+            streamUrl, contains('/stream/${testRecord.fileId}/mem_video.mp4'));
 
         final request = await client.getUrl(Uri.parse(streamUrl));
         final response = await request.close();
@@ -282,7 +308,9 @@ void main() {
       }
     });
 
-    test('TC-VSS-08: resolves 1-based chunks from Telegram metadata JSON without throwing Chunk 0 not found', () async {
+    test(
+        'TC-VSS-08: resolves 1-based chunks from Telegram metadata JSON without throwing Chunk 0 not found',
+        () async {
       final chunkBytes = Uint8List.fromList(List.generate(100, (i) => i * 2));
       final testRecord = FileRecord(
         fileId: 'stream_vid_meta_1',
@@ -314,7 +342,8 @@ void main() {
       });
 
       final fakeTelegram = FakeStreamTelegramService();
-      fakeTelegram.files['meta_json_file_id'] = Uint8List.fromList(utf8.encode(metadataJson));
+      fakeTelegram.files['meta_json_file_id'] =
+          Uint8List.fromList(utf8.encode(metadataJson));
       fakeTelegram.files['tg_chunk_file_001'] = chunkBytes;
 
       ServiceLocator.instance.setTelegramForTesting(fakeTelegram);
@@ -327,7 +356,8 @@ void main() {
       await server.start();
       final client = HttpClient();
       try {
-        final streamUrl = server.getStreamUrl(testRecord.fileId, testRecord.name);
+        final streamUrl =
+            server.getStreamUrl(testRecord.fileId, testRecord.name);
         final request = await client.getUrl(Uri.parse(streamUrl));
         request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-49');
         final response = await request.close();
@@ -335,7 +365,8 @@ void main() {
         expect(response.statusCode, equals(HttpStatus.partialContent));
         expect(response.contentLength, equals(50));
 
-        final responseBytes = await response.fold<List<int>>([], (prev, elem) => prev..addAll(elem));
+        final responseBytes = await response
+            .fold<List<int>>([], (prev, elem) => prev..addAll(elem));
         expect(responseBytes, equals(chunkBytes.sublist(0, 50)));
 
         // Verify metadata was downloaded once and subsequent range uses cached metadata and disk cache
@@ -343,7 +374,8 @@ void main() {
         secondRequest.headers.set(HttpHeaders.rangeHeader, 'bytes=50-99');
         final secondResponse = await secondRequest.close();
         expect(secondResponse.statusCode, equals(HttpStatus.partialContent));
-        final secondBytes = await secondResponse.fold<List<int>>([], (prev, elem) => prev..addAll(elem));
+        final secondBytes = await secondResponse
+            .fold<List<int>>([], (prev, elem) => prev..addAll(elem));
         expect(secondBytes, equals(chunkBytes.sublist(50, 100)));
 
         // 1 call for metadata, 1 call for chunk data (2nd range served from local VideoChunkCacheManager!)
@@ -354,8 +386,9 @@ void main() {
       }
     });
 
-
-    test('TC-VSS-11: safe URL routing with encoded/opaque file IDs and route boundary rejection', () async {
+    test(
+        'TC-VSS-11: safe URL routing with encoded/opaque file IDs and route boundary rejection',
+        () async {
       final sampleVideoData = Uint8List.fromList(List.generate(32, (i) => i));
       const opaqueFileId = 'tg_file:special/id+123';
       final testRecord = FileRecord(
@@ -370,14 +403,16 @@ void main() {
       );
 
       server.registerFile(testRecord);
-      server.setChunkFetcherForTesting((fileId, chunkIndex, chunkCount) async => sampleVideoData);
+      server.setChunkFetcherForTesting(
+          (fileId, chunkIndex, chunkCount) async => sampleVideoData);
 
       final port = await server.start();
       expect(port, greaterThan(0));
       final client = HttpClient();
       try {
         // Stream URL should encode opaque fileId and unicode filename safely
-        final streamUrl = server.getStreamUrl(testRecord.fileId, testRecord.name);
+        final streamUrl =
+            server.getStreamUrl(testRecord.fileId, testRecord.name);
         final request = await client.getUrl(Uri.parse(streamUrl));
         final response = await request.close();
         expect(response.statusCode, equals(HttpStatus.ok));
@@ -385,7 +420,8 @@ void main() {
         await response.drain();
 
         // More than 3 segments -> 404
-        final invalidUrl = 'http://127.0.0.1:$port/stream/file_1/extra/segment/here';
+        final invalidUrl =
+            'http://127.0.0.1:$port/stream/file_1/extra/segment/here';
         final reqInvalid = await client.getUrl(Uri.parse(invalidUrl));
         final resInvalid = await reqInvalid.close();
         expect(resInvalid.statusCode, equals(HttpStatus.notFound));
@@ -395,7 +431,8 @@ void main() {
       }
     });
 
-    test('TC-VSS-12: resolves legacy 0-based chunks from metadata fallback', () async {
+    test('TC-VSS-12: resolves legacy 0-based chunks from metadata fallback',
+        () async {
       final chunkBytes = Uint8List.fromList(List.generate(60, (i) => i));
       final testRecord = FileRecord(
         fileId: 'stream_vid_legacy_0',
@@ -426,7 +463,8 @@ void main() {
       });
 
       final fakeTelegram = FakeStreamTelegramService();
-      fakeTelegram.files['legacy_meta_file_id'] = Uint8List.fromList(utf8.encode(metadataJson));
+      fakeTelegram.files['legacy_meta_file_id'] =
+          Uint8List.fromList(utf8.encode(metadataJson));
       fakeTelegram.files['tg_chunk_legacy_000'] = chunkBytes;
 
       ServiceLocator.instance.setTelegramForTesting(fakeTelegram);
@@ -438,13 +476,15 @@ void main() {
       await server.start();
       final client = HttpClient();
       try {
-        final streamUrl = server.getStreamUrl(testRecord.fileId, testRecord.name);
+        final streamUrl =
+            server.getStreamUrl(testRecord.fileId, testRecord.name);
         final request = await client.getUrl(Uri.parse(streamUrl));
         final response = await request.close();
 
         expect(response.statusCode, equals(HttpStatus.ok));
         expect(response.contentLength, equals(60));
-        final responseBytes = await response.fold<List<int>>([], (prev, elem) => prev..addAll(elem));
+        final responseBytes = await response
+            .fold<List<int>>([], (prev, elem) => prev..addAll(elem));
         expect(responseBytes, equals(chunkBytes));
       } finally {
         client.close();
@@ -480,8 +520,9 @@ class FakeStreamTelegramService extends TelegramService {
   }) async {
     final data = await downloadByFileId(fileId, priority, cancelToken);
     final start = startByte ?? 0;
-    final end = (endByte != null && endByte + 1 < data.length) ? endByte + 1 : data.length;
+    final end = (endByte != null && endByte + 1 < data.length)
+        ? endByte + 1
+        : data.length;
     return Stream.value(data.sublist(start, end));
   }
 }
-

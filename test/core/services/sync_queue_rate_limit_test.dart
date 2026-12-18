@@ -53,7 +53,8 @@ void main() {
       Hive.registerAdapter(PendingActionAdapter());
     }
 
-    pendingBox = await Hive.openBox<PendingAction>(AppConstants.pendingActionsBox);
+    pendingBox =
+        await Hive.openBox<PendingAction>(AppConstants.pendingActionsBox);
     await pendingBox.clear();
 
     Connectivity.mockConnectionStatus = true;
@@ -73,7 +74,8 @@ void main() {
   });
 
   group('SyncQueueService Rate-Limit & Backoff Tests', () {
-    test('TC-01: skips processing when TelegramRateLimiter isPaused is true', () async {
+    test('TC-01: skips processing when TelegramRateLimiter isPaused is true',
+        () async {
       await pendingBox.put(
         'action-1',
         PendingAction(
@@ -90,11 +92,14 @@ void main() {
       await syncQueue.processQueue();
 
       expect(fileManager.executeCount, equals(0),
-          reason: 'SyncQueue must not execute actions while Telegram is in a 429 backoff pause');
+          reason:
+              'SyncQueue must not execute actions while Telegram is in a 429 backoff pause');
       expect(pendingBox.length, equals(1));
     });
 
-    test('TC-02: activates backoff on failure and skips subsequent runs unless forced', () async {
+    test(
+        'TC-02: activates backoff on failure and skips subsequent runs unless forced',
+        () async {
       await pendingBox.put(
         'action-fail',
         PendingAction(
@@ -115,7 +120,8 @@ void main() {
       // Run 2: should be skipped due to backoff
       await syncQueue.processQueue();
       expect(fileManager.executeCount, equals(1),
-          reason: 'Subsequent run must be skipped due to active exponential backoff');
+          reason:
+              'Subsequent run must be skipped due to active exponential backoff');
 
       // Run 3: force flag bypasses backoff
       await syncQueue.processQueue(force: true);

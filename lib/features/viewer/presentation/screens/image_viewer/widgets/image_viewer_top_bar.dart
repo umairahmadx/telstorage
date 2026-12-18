@@ -102,7 +102,8 @@ class ImageViewerTopBar extends StatelessWidget {
               tooltip: 'Share image',
             ),
             IconButton(
-              icon: Icon(AppIcons.moreVert, color: colors.textPrimary, size: 20),
+              icon:
+                  Icon(AppIcons.moreVert, color: colors.textPrimary, size: 20),
               onPressed: onMore,
               tooltip: 'More options',
             ),

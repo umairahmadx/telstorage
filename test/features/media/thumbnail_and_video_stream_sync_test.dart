@@ -33,7 +33,8 @@ void main() {
   tearDown(() async {
     VideoStreamServer.instance.setChunkFetcherForTesting(null);
     VideoStreamServer.instance.setFileRecordProviderForTesting(null);
-    VideoStreamServer.instance.prefetchCoordinator.setDownloaderForTesting(null);
+    VideoStreamServer.instance.prefetchCoordinator
+        .setDownloaderForTesting(null);
     ServiceLocator.instance.setInitializedForTesting(false);
     VideoChunkCacheManager.instance.setBaseDirForTesting(null);
     if (tempDir.existsSync()) {
@@ -142,7 +143,8 @@ void main() {
           {'index': 3, 'file_id': 'f3', 'message_id': 3, 'size_mb': 0.001},
         ],
       });
-      fakeTelegram.files['meta_file'] = Uint8List.fromList(utf8.encode(metadataJson));
+      fakeTelegram.files['meta_file'] =
+          Uint8List.fromList(utf8.encode(metadataJson));
       fakeTelegram.files['f1'] = Uint8List(1000);
       fakeTelegram.files['f2'] = Uint8List(1000);
       fakeTelegram.files['f3'] = Uint8List(1000);
@@ -154,8 +156,8 @@ void main() {
       });
 
       final prefetchedChunks = <int>[];
-      server.prefetchCoordinator.setDownloaderForTesting(
-          (rec, chunkIdx, priority) async {
+      server.prefetchCoordinator
+          .setDownloaderForTesting((rec, chunkIdx, priority) async {
         prefetchedChunks.add(chunkIdx);
         return Uint8List(1000);
       });
@@ -167,8 +169,8 @@ void main() {
       final client = HttpClient();
 
       // Request beginning of video: bytes 0-500 (in chunk 0)
-      final req = await client.getUrl(
-          Uri.parse('http://127.0.0.1:$port/stream/${record.fileId}/test_vid.mp4'));
+      final req = await client.getUrl(Uri.parse(
+          'http://127.0.0.1:$port/stream/${record.fileId}/test_vid.mp4'));
       req.headers.set(HttpHeaders.rangeHeader, 'bytes=0-500');
       final resp = await req.close();
       await resp.drain<void>();
@@ -176,7 +178,8 @@ void main() {
 
       Future<void>? workerFuture;
       for (int i = 0; i < 100; i++) {
-        workerFuture = server.prefetchCoordinator.waitForWorkerForTesting(record.fileId);
+        workerFuture =
+            server.prefetchCoordinator.waitForWorkerForTesting(record.fileId);
         if (workerFuture != null) break;
         await Future.delayed(const Duration(milliseconds: 20));
       }
@@ -226,7 +229,9 @@ class FakeStreamTelegramService extends TelegramService {
   }) async {
     final data = await downloadByFileId(fileId, priority);
     final start = startByte ?? 0;
-    final end = (endByte != null && endByte + 1 < data.length) ? endByte + 1 : data.length;
+    final end = (endByte != null && endByte + 1 < data.length)
+        ? endByte + 1
+        : data.length;
     return Stream.value(data.sublist(start, end));
   }
 }

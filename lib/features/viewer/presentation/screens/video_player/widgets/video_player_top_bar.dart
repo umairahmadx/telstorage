@@ -131,11 +131,13 @@ class VideoPlayerTopBar extends StatelessWidget {
               Material(
                 color: Colors.transparent,
                 clipBehavior: Clip.antiAlias,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8)),
                 child: InkWell(
                   onTap: onSpeed,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     child: Text(
                       '${playbackSpeed == 1.0 ? '1.0' : playbackSpeed.toString()}x',
                       style: TextStyle(
@@ -153,7 +155,8 @@ class VideoPlayerTopBar extends StatelessWidget {
                 clipBehavior: Clip.antiAlias,
                 shape: const CircleBorder(),
                 child: IconButton(
-                  icon: Icon(AppIcons.fileAudio, color: colors.textPrimary, size: 20),
+                  icon: Icon(AppIcons.fileAudio,
+                      color: colors.textPrimary, size: 20),
                   onPressed: onAudioTracks,
                   tooltip: 'Audio Tracks',
                 ),
@@ -164,7 +167,8 @@ class VideoPlayerTopBar extends StatelessWidget {
                 clipBehavior: Clip.antiAlias,
                 shape: const CircleBorder(),
                 child: IconButton(
-                  icon: Icon(AppIcons.subtitles, color: colors.textPrimary, size: 20),
+                  icon: Icon(AppIcons.subtitles,
+                      color: colors.textPrimary, size: 20),
                   onPressed: onSubtitles,
                   tooltip: 'Subtitles',
                 ),
@@ -175,7 +179,8 @@ class VideoPlayerTopBar extends StatelessWidget {
                 clipBehavior: Clip.antiAlias,
                 shape: const CircleBorder(),
                 child: IconButton(
-                  icon: Icon(AppIcons.rotate, color: colors.textPrimary, size: 20),
+                  icon: Icon(AppIcons.rotate,
+                      color: colors.textPrimary, size: 20),
                   onPressed: onRotate,
                   tooltip: 'Rotate orientation',
                 ),
@@ -195,7 +200,8 @@ class VideoPlayerTopBar extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               shape: const CircleBorder(),
               child: IconButton(
-                icon: Icon(AppIcons.download, color: colors.textPrimary, size: 20),
+                icon: Icon(AppIcons.download,
+                    color: colors.textPrimary, size: 20),
                 onPressed: onSave,
                 tooltip: 'Save to Downloads',
               ),
@@ -205,7 +211,8 @@ class VideoPlayerTopBar extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               shape: const CircleBorder(),
               child: IconButton(
-                icon: Icon(AppIcons.moreVert, color: colors.textPrimary, size: 20),
+                icon: Icon(AppIcons.moreVert,
+                    color: colors.textPrimary, size: 20),
                 onPressed: onMore,
                 tooltip: 'More options',
               ),

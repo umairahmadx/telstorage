@@ -73,7 +73,8 @@ class VideoAudioTrackSheet extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
               child: Row(
                 children: [
-                  Icon(AppIcons.fileAudio, color: colors.accentPrimary, size: 20),
+                  Icon(AppIcons.fileAudio,
+                      color: colors.accentPrimary, size: 20),
                   const SizedBox(width: 8),
                   Text(
                     'Audio Tracks',
@@ -107,18 +108,25 @@ class VideoAudioTrackSheet extends StatelessWidget {
                     return Material(
                       color: Colors.transparent,
                       clipBehavior: Clip.antiAlias,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
                       child: ListTile(
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
                         title: Text(
                           _formatTrackName(track),
                           style: TextStyle(
-                            color: isSelected ? colors.accentPrimary : colors.textPrimary,
-                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                            color: isSelected
+                                ? colors.accentPrimary
+                                : colors.textPrimary,
+                            fontWeight: isSelected
+                                ? FontWeight.bold
+                                : FontWeight.normal,
                           ),
                         ),
                         trailing: isSelected
-                            ? Icon(AppIcons.check, color: colors.accentPrimary, size: 20)
+                            ? Icon(AppIcons.check,
+                                color: colors.accentPrimary, size: 20)
                             : null,
                         onTap: () {
                           Navigator.of(context).pop();

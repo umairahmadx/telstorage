@@ -41,7 +41,9 @@ void main() {
       );
     });
 
-    test('TC-VSS-EC02: Literal percent and encoded percent in fileId resolve safely without double decode', () async {
+    test(
+        'TC-VSS-EC02: Literal percent and encoded percent in fileId resolve safely without double decode',
+        () async {
       final sampleData = Uint8List.fromList(List.generate(20, (i) => i));
       const literalPercentId = 'video%20test%literal';
       final testRecord = FileRecord(
@@ -64,11 +66,13 @@ void main() {
       await server.start();
       final client = HttpClient();
       try {
-        final streamUrl = server.getStreamUrl(testRecord.fileId, testRecord.name);
+        final streamUrl =
+            server.getStreamUrl(testRecord.fileId, testRecord.name);
         final request = await client.getUrl(Uri.parse(streamUrl));
         final response = await request.close();
         expect(response.statusCode, equals(HttpStatus.ok));
-        final bytes = await response.fold<List<int>>([], (prev, elem) => prev..addAll(elem));
+        final bytes = await response
+            .fold<List<int>>([], (prev, elem) => prev..addAll(elem));
         expect(bytes, equals(sampleData));
       } finally {
         client.close();
@@ -76,7 +80,9 @@ void main() {
       }
     });
 
-    test('TC-VSS-EC03: Case-insensitive Range header (Bytes=) returns 206 Partial Content', () async {
+    test(
+        'TC-VSS-EC03: Case-insensitive Range header (Bytes=) returns 206 Partial Content',
+        () async {
       final sampleData = Uint8List.fromList(List.generate(50, (i) => i));
       final testRecord = FileRecord(
         fileId: 'case_range_vid_1',
@@ -90,7 +96,8 @@ void main() {
       );
 
       final registration = server.registerFile(testRecord);
-      server.setChunkFetcherForTesting((fileId, chunkIndex, chunkCount) async => sampleData);
+      server.setChunkFetcherForTesting(
+          (fileId, chunkIndex, chunkCount) async => sampleData);
 
       await server.start();
       final client = HttpClient();
@@ -100,9 +107,11 @@ void main() {
         request.headers.set(HttpHeaders.rangeHeader, 'Bytes=0-9');
         final response = await request.close();
         expect(response.statusCode, equals(HttpStatus.partialContent));
-        expect(response.headers.value(HttpHeaders.contentRangeHeader), equals('bytes 0-9/50'));
+        expect(response.headers.value(HttpHeaders.contentRangeHeader),
+            equals('bytes 0-9/50'));
         expect(response.contentLength, equals(10));
-        final bytes = await response.fold<List<int>>([], (prev, elem) => prev..addAll(elem));
+        final bytes = await response
+            .fold<List<int>>([], (prev, elem) => prev..addAll(elem));
         expect(bytes, equals(sampleData.sublist(0, 10)));
       } finally {
         client.close();
@@ -110,7 +119,9 @@ void main() {
       }
     });
 
-    test('TC-VSS-EC04: Clamped range (bytes=0-999 on 50-byte file) returns 206 bytes 0-49/50', () async {
+    test(
+        'TC-VSS-EC04: Clamped range (bytes=0-999 on 50-byte file) returns 206 bytes 0-49/50',
+        () async {
       final sampleData = Uint8List.fromList(List.generate(50, (i) => i));
       final testRecord = FileRecord(
         fileId: 'clamp_vid_1',
@@ -124,7 +135,8 @@ void main() {
       );
 
       final registration = server.registerFile(testRecord);
-      server.setChunkFetcherForTesting((fileId, chunkIndex, chunkCount) async => sampleData);
+      server.setChunkFetcherForTesting(
+          (fileId, chunkIndex, chunkCount) async => sampleData);
 
       await server.start();
       final client = HttpClient();
@@ -134,9 +146,11 @@ void main() {
         request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-999');
         final response = await request.close();
         expect(response.statusCode, equals(HttpStatus.partialContent));
-        expect(response.headers.value(HttpHeaders.contentRangeHeader), equals('bytes 0-49/50'));
+        expect(response.headers.value(HttpHeaders.contentRangeHeader),
+            equals('bytes 0-49/50'));
         expect(response.contentLength, equals(50));
-        final bytes = await response.fold<List<int>>([], (prev, elem) => prev..addAll(elem));
+        final bytes = await response
+            .fold<List<int>>([], (prev, elem) => prev..addAll(elem));
         expect(bytes, equals(sampleData));
       } finally {
         client.close();
@@ -144,7 +158,9 @@ void main() {
       }
     });
 
-    test('TC-VSS-EC05: Multi-range request returns 416 with Content-Range: bytes */total', () async {
+    test(
+        'TC-VSS-EC05: Multi-range request returns 416 with Content-Range: bytes */total',
+        () async {
       final sampleData = Uint8List.fromList(List.generate(50, (i) => i));
       final testRecord = FileRecord(
         fileId: 'multi_range_vid_1',
@@ -158,7 +174,8 @@ void main() {
       );
 
       final registration = server.registerFile(testRecord);
-      server.setChunkFetcherForTesting((fileId, chunkIndex, chunkCount) async => sampleData);
+      server.setChunkFetcherForTesting(
+          (fileId, chunkIndex, chunkCount) async => sampleData);
 
       await server.start();
       final client = HttpClient();
@@ -167,8 +184,10 @@ void main() {
         final request = await client.getUrl(Uri.parse(streamUrl));
         request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-10, 20-30');
         final response = await request.close();
-        expect(response.statusCode, equals(HttpStatus.requestedRangeNotSatisfiable));
-        expect(response.headers.value(HttpHeaders.contentRangeHeader), equals('bytes */50'));
+        expect(response.statusCode,
+            equals(HttpStatus.requestedRangeNotSatisfiable));
+        expect(response.headers.value(HttpHeaders.contentRangeHeader),
+            equals('bytes */50'));
         expect(response.contentLength, equals(0));
         await response.drain();
       } finally {
@@ -177,7 +196,9 @@ void main() {
       }
     });
 
-    test('TC-VSS-EC06: StreamRegistration handle disposal decrements refCount and unregisters', () async {
+    test(
+        'TC-VSS-EC06: StreamRegistration handle disposal decrements refCount and unregisters',
+        () async {
       final sampleData = Uint8List.fromList(List.generate(30, (i) => i));
       final testRecord = FileRecord(
         fileId: 'handle_vid_1',
@@ -192,7 +213,8 @@ void main() {
 
       final reg1 = server.registerFile(testRecord);
       final reg2 = server.registerFile(testRecord);
-      server.setChunkFetcherForTesting((fileId, chunkIndex, chunkCount) async => sampleData);
+      server.setChunkFetcherForTesting(
+          (fileId, chunkIndex, chunkCount) async => sampleData);
 
       await server.start();
       final client = HttpClient();
@@ -226,7 +248,9 @@ void main() {
       }
     });
 
-    test('TC-VSS-EC07: Conflicting registration with different metadata or chunkCount throws ArgumentError', () {
+    test(
+        'TC-VSS-EC07: Conflicting registration with different metadata or chunkCount throws ArgumentError',
+        () {
       final recordA = FileRecord(
         fileId: 'conflict_vid_1',
         name: 'a.mp4',
@@ -253,7 +277,8 @@ void main() {
 
       final reg = server.registerFile(recordA);
       try {
-        expect(() => server.registerFile(recordB), throwsA(isA<ArgumentError>()));
+        expect(
+            () => server.registerFile(recordB), throwsA(isA<ArgumentError>()));
       } finally {
         reg.dispose();
       }

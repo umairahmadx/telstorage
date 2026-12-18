@@ -175,8 +175,7 @@ class AppTransferTile extends StatelessWidget {
                     onPressed: onResume,
                   ),
                 IconButton(
-                  icon: Icon(AppIcons.cancel,
-                      color: colors.error, size: 22),
+                  icon: Icon(AppIcons.cancel, color: colors.error, size: 22),
                   tooltip: 'Cancel',
                   onPressed: onCancel,
                 ),

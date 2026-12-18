@@ -135,7 +135,8 @@ abstract final class ZipArchiveService {
           explicitTargetPath: targetFile.path,
         );
 
-        zipEntries.add(ZipEntry(file: targetFile, archivePath: safeArchivePath));
+        zipEntries
+            .add(ZipEntry(file: targetFile, archivePath: safeArchivePath));
       }
 
       if (isTaskCancelled(transferId)) {

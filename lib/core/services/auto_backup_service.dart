@@ -241,7 +241,8 @@ class AutoBackupService {
         skippedUnresolvable: skippedUnresolvable,
       ));
     } catch (e, st) {
-      AppLogger.w('Backup scan failed: $e', tag: 'AutoBackup', error: e, stackTrace: st);
+      AppLogger.w('Backup scan failed: $e',
+          tag: 'AutoBackup', error: e, stackTrace: st);
       return Failure(UnknownFailure('Backup scan failed: $e', e));
     }
   }
@@ -304,7 +305,8 @@ class AutoBackupService {
         albumFolderId: albumId,
       ));
     } catch (e, st) {
-      AppLogger.w('Backup path setup failed: $e', tag: 'AutoBackup', error: e, stackTrace: st);
+      AppLogger.w('Backup path setup failed: $e',
+          tag: 'AutoBackup', error: e, stackTrace: st);
       return Failure(UnknownFailure('Backup path setup failed: $e', e));
     }
   }
@@ -378,7 +380,8 @@ class AutoBackupService {
       await _saveRule(rule);
       return const Success(null);
     } catch (e, st) {
-      AppLogger.w('Backup watermark failed: $e', tag: 'AutoBackup', error: e, stackTrace: st);
+      AppLogger.w('Backup watermark failed: $e',
+          tag: 'AutoBackup', error: e, stackTrace: st);
       return Failure(UnknownFailure('Backup watermark failed: $e', e));
     }
   }
@@ -440,7 +443,8 @@ class AutoBackupService {
       }
       return Success(deleted);
     } catch (e, st) {
-      AppLogger.w('Backup retention failed: $e', tag: 'AutoBackup', error: e, stackTrace: st);
+      AppLogger.w('Backup retention failed: $e',
+          tag: 'AutoBackup', error: e, stackTrace: st);
       return Failure(UnknownFailure('Backup retention failed: $e', e));
     }
   }

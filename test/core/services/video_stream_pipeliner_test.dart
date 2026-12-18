@@ -23,7 +23,9 @@ void main() {
     }
   });
 
-  test('pipeChunkRange resolves as soon as requested slice is written without waiting for full stream to end', () async {
+  test(
+      'pipeChunkRange resolves as soon as requested slice is written without waiting for full stream to end',
+      () async {
     final pipeliner = VideoStreamPipeliner();
     final streamController = StreamController<List<int>>();
 
@@ -65,7 +67,8 @@ void main() {
     await outputSink.close();
   });
 
-  test('resolveChunkFileId correctly handles 0-based and 1-based chunk maps', () {
+  test('resolveChunkFileId correctly handles 0-based and 1-based chunk maps',
+      () {
     final pipeliner = VideoStreamPipeliner();
     final record = FileRecord(
       fileId: 'rec_id',
@@ -80,8 +83,10 @@ void main() {
 
     // 0-based map: {0: chunkA, 1: chunkB}
     final zeroBasedMap = {
-      0: ChunkInfo(index: 0, fileId: 'zero_chunk_0', sizeMb: 25.0, messageId: 1),
-      1: ChunkInfo(index: 1, fileId: 'zero_chunk_1', sizeMb: 25.0, messageId: 2),
+      0: ChunkInfo(
+          index: 0, fileId: 'zero_chunk_0', sizeMb: 25.0, messageId: 1),
+      1: ChunkInfo(
+          index: 1, fileId: 'zero_chunk_1', sizeMb: 25.0, messageId: 2),
     };
 
     expect(

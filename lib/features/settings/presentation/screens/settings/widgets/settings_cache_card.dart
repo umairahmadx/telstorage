@@ -42,7 +42,8 @@ class _SettingsCacheCardState extends State<SettingsCacheCard> {
 
   @override
   void dispose() {
-    AppCacheManager.instance.cacheChangeNotifier.removeListener(_onCacheChanged);
+    AppCacheManager.instance.cacheChangeNotifier
+        .removeListener(_onCacheChanged);
     _eventSubscription?.cancel();
     super.dispose();
   }

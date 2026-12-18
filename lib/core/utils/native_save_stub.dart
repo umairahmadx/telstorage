@@ -25,7 +25,8 @@ String resolveSafeFilename(String filename) =>
 
 Future<dynamic> resolveTargetDirectory({String? subpath}) async => null;
 
-Future<String> resolveTargetFilePath(String filename, {String? subpath}) async =>
+Future<String> resolveTargetFilePath(String filename,
+        {String? subpath}) async =>
     filename;
 
 Future<bool> doesTargetFileExist(String filename, {String? subpath}) async =>
@@ -45,7 +46,8 @@ Future<NativeSaveResult> saveNative(
 }) =>
     throw UnsupportedError('Use web download on web platform');
 
-Future<dynamic> createStagedTempFile(String filename, {String? subpath}) async =>
+Future<dynamic> createStagedTempFile(String filename,
+        {String? subpath}) async =>
     throw UnsupportedError('Streaming to disk is not supported on web');
 
 Future<NativeSaveResult> finalizeStagedFile(
@@ -55,4 +57,3 @@ Future<NativeSaveResult> finalizeStagedFile(
   DownloadConflictPolicy policy = DownloadConflictPolicy.overwrite,
 }) async =>
     throw UnsupportedError('Streaming to disk is not supported on web');
-

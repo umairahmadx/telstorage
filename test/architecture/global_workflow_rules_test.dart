@@ -40,7 +40,8 @@ void main() {
       expect(agentsFile.existsSync(), isTrue);
 
       final String agentsContent = agentsFile.readAsStringSync();
-      expect(agentsContent.contains('global_proposal_approval_workflow_rules.md'),
+      expect(
+          agentsContent.contains('global_proposal_approval_workflow_rules.md'),
           isTrue,
           reason: 'AGENTS.md must index the global proposal & approval rule');
     });
@@ -85,7 +86,9 @@ void main() {
       final File bugFixRule =
           File('.agents/rules/bug_fix_reproduction_rule.md');
       expect(bugFixRule.existsSync(), isTrue);
-      expect(bugFixRule.readAsStringSync()
+      expect(
+          bugFixRule
+              .readAsStringSync()
               .contains('global_proposal_approval_workflow_rules.md'),
           isTrue,
           reason: 'Bug fix rule must point at the canonical workflow gate');

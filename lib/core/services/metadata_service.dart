@@ -364,7 +364,8 @@ class MetadataService {
     AppMetadata meta,
     String folderId,
     List<FileRef> files,
-  ) => _partitionService.updatePartitionFiles(meta, folderId, files);
+  ) =>
+      _partitionService.updatePartitionFiles(meta, folderId, files);
 
   /// Safely move a file between folders (Append to Dest -> Confirm Write -> Remove from Src)
   Future<void> moveFileBetweenFolders(
@@ -442,8 +443,10 @@ class MetadataService {
       metadataMessageId: 0,
       folders: [],
       categories: {
-        'images': CategoryStat(count: 0, sizeMb: 0), 'videos': CategoryStat(count: 0, sizeMb: 0),
-        'docs': CategoryStat(count: 0, sizeMb: 0), 'others': CategoryStat(count: 0, sizeMb: 0),
+        'images': CategoryStat(count: 0, sizeMb: 0),
+        'videos': CategoryStat(count: 0, sizeMb: 0),
+        'docs': CategoryStat(count: 0, sizeMb: 0),
+        'others': CategoryStat(count: 0, sizeMb: 0),
       },
       lastSynced: DateTime.now(),
     );
@@ -464,8 +467,6 @@ class MetadataService {
     AppLogger.i('Initialized — message_id: $msgId, file_id: $fileId',
         tag: 'MetadataService');
   }
-
-  // ── Helpers ────────────────────────────────────────────────────────────────
 
   Future<AppMetadata> _downloadMeta(String fileId) async {
     AppLogger.d('Downloading metadata (file_id: $fileId)...',
@@ -488,7 +489,8 @@ class MetadataService {
     if (mimeType.startsWith('video/')) return 'videos';
     if (mimeType.startsWith('audio/')) return 'audio';
     final isDoc = mimeType == 'application/pdf' ||
-        const ['document', 'text', 'sheet', 'presentation'].any(mimeType.contains);
+        const ['document', 'text', 'sheet', 'presentation']
+            .any(mimeType.contains);
     if (isDoc) return 'documents';
     final isArchive =
         const ['zip', 'compressed', 'tar', 'rar', '7z'].any(mimeType.contains);

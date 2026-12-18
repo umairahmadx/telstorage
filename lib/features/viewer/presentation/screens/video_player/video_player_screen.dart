@@ -261,7 +261,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                 if (_viewModel.errorMessage == null)
                   VideoPlayerControlsOverlay(
                     isPlaying: _viewModel.isPlaying,
-                    isBuffering: !_viewModel.isInitialized || _viewModel.isBuffering,
+                    isBuffering:
+                        !_viewModel.isInitialized || _viewModel.isBuffering,
                     isVisible: _viewModel.areControlsVisible,
                     onPlayPause: _viewModel.togglePlay,
                     onSkipForward: () => _viewModel.skipForward(),
@@ -269,8 +270,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   ),
 
                 // Bottom Progress Bar
-                if (_viewModel.errorMessage == null)
-                  _buildBottomBar(colors),
+                if (_viewModel.errorMessage == null) _buildBottomBar(colors),
               ],
             );
           },

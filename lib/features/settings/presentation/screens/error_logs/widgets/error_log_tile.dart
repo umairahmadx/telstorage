@@ -76,9 +76,8 @@ class ErrorLogTile extends StatelessWidget {
                   shape: BoxShape.circle,
                   color: isSelected ? colors.accentPrimary : Colors.transparent,
                   border: Border.all(
-                    color: isSelected
-                        ? colors.accentPrimary
-                        : colors.borderSubtle,
+                    color:
+                        isSelected ? colors.accentPrimary : colors.borderSubtle,
                     width: 2,
                   ),
                 ),

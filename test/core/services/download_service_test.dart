@@ -32,8 +32,10 @@ void main() {
   });
 
   group('DownloadService Raw Multi-Chunk Tests', () {
-    test('Downloads and reassembles multi-chunk raw file and verifies SHA-256', () async {
-      final rawPayload = Uint8List.fromList(List.generate(50000, (i) => (i * 11) % 256));
+    test('Downloads and reassembles multi-chunk raw file and verifies SHA-256',
+        () async {
+      final rawPayload =
+          Uint8List.fromList(List.generate(50000, (i) => (i * 11) % 256));
       final expectedSha = sha256.convert(rawPayload).toString();
 
       const partSize = 20000;
@@ -60,13 +62,32 @@ void main() {
         'chunk_count': 3,
         'sha256': expectedSha,
         'chunks': [
-          {'index': 1, 'message_id': 201, 'file_id': 'part_1_id', 'size_mb': 0.02, 'part_name': 'big_archive.tar.001'},
-          {'index': 2, 'message_id': 202, 'file_id': 'part_2_id', 'size_mb': 0.02, 'part_name': 'big_archive.tar.002'},
-          {'index': 3, 'message_id': 203, 'file_id': 'part_3_id', 'size_mb': 0.01, 'part_name': 'big_archive.tar.003'},
+          {
+            'index': 1,
+            'message_id': 201,
+            'file_id': 'part_1_id',
+            'size_mb': 0.02,
+            'part_name': 'big_archive.tar.001'
+          },
+          {
+            'index': 2,
+            'message_id': 202,
+            'file_id': 'part_2_id',
+            'size_mb': 0.02,
+            'part_name': 'big_archive.tar.002'
+          },
+          {
+            'index': 3,
+            'message_id': 203,
+            'file_id': 'part_3_id',
+            'size_mb': 0.01,
+            'part_name': 'big_archive.tar.003'
+          },
         ],
       });
 
-      fakeTelegram.files['meta_tar_id'] = Uint8List.fromList(utf8.encode(metadataJson));
+      fakeTelegram.files['meta_tar_id'] =
+          Uint8List.fromList(utf8.encode(metadataJson));
       fakeTelegram.files['part_1_id'] = part1;
       fakeTelegram.files['part_2_id'] = part2;
       fakeTelegram.files['part_3_id'] = part3;
@@ -82,10 +103,14 @@ void main() {
       expect(progressUpdates.last, equals(1.0));
     });
 
-    test('Throws FileCorruptedException when SHA-256 digest does not match metadata', () async {
-      final rawPayload = Uint8List.fromList(List.generate(1000, (i) => i % 256));
+    test(
+        'Throws FileCorruptedException when SHA-256 digest does not match metadata',
+        () async {
+      final rawPayload =
+          Uint8List.fromList(List.generate(1000, (i) => i % 256));
       final actualSha = sha256.convert(rawPayload).toString();
-      const corruptedExpectedSha = 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff';
+      const corruptedExpectedSha =
+          'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff';
 
       final record = FileRecord(
         fileId: 'dl_corrupt_file',
@@ -106,21 +131,32 @@ void main() {
         'chunk_count': 1,
         'sha256': corruptedExpectedSha,
         'chunks': [
-          {'index': 1, 'message_id': 211, 'file_id': 'part_c1', 'size_mb': 0.001, 'part_name': 'corrupt.bin.001'},
+          {
+            'index': 1,
+            'message_id': 211,
+            'file_id': 'part_c1',
+            'size_mb': 0.001,
+            'part_name': 'corrupt.bin.001'
+          },
         ],
       });
 
-      fakeTelegram.files['meta_corrupt_id'] = Uint8List.fromList(utf8.encode(metadataJson));
+      fakeTelegram.files['meta_corrupt_id'] =
+          Uint8List.fromList(utf8.encode(metadataJson));
       fakeTelegram.files['part_c1'] = rawPayload;
 
       expect(
         () => downloadService.downloadFile(record, (_, __) {}),
-        throwsA(isA<Exception>().having((e) => e.toString(), 'message', contains('File integrity check failed'))),
+        throwsA(isA<Exception>().having((e) => e.toString(), 'message',
+            contains('File integrity check failed'))),
       );
     });
 
-    test('Aborts download immediately when user cancels via TransferQueueService', () async {
-      final rawPayload = Uint8List.fromList(List.generate(2000, (i) => i % 256));
+    test(
+        'Aborts download immediately when user cancels via TransferQueueService',
+        () async {
+      final rawPayload =
+          Uint8List.fromList(List.generate(2000, (i) => i % 256));
       final sha = sha256.convert(rawPayload).toString();
 
       final record = FileRecord(
@@ -142,12 +178,25 @@ void main() {
         'chunk_count': 2,
         'sha256': sha,
         'chunks': [
-          {'index': 1, 'message_id': 221, 'file_id': 'p1', 'size_mb': 0.001, 'part_name': 'part.001'},
-          {'index': 2, 'message_id': 222, 'file_id': 'p2', 'size_mb': 0.001, 'part_name': 'part.002'},
+          {
+            'index': 1,
+            'message_id': 221,
+            'file_id': 'p1',
+            'size_mb': 0.001,
+            'part_name': 'part.001'
+          },
+          {
+            'index': 2,
+            'message_id': 222,
+            'file_id': 'p2',
+            'size_mb': 0.001,
+            'part_name': 'part.002'
+          },
         ],
       });
 
-      fakeTelegram.files['meta_cancel_id'] = Uint8List.fromList(utf8.encode(metadataJson));
+      fakeTelegram.files['meta_cancel_id'] =
+          Uint8List.fromList(utf8.encode(metadataJson));
       fakeTelegram.files['p1'] = Uint8List(1000);
       fakeTelegram.files['p2'] = Uint8List(1000);
 
@@ -165,7 +214,8 @@ void main() {
 
       expect(
         () => downloadService.downloadFile(record, (_, __) {}),
-        throwsA(isA<Exception>().having((e) => e.toString(), 'message', contains('cancelled by user'))),
+        throwsA(isA<Exception>().having(
+            (e) => e.toString(), 'message', contains('cancelled by user'))),
       );
     });
   });

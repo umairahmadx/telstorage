@@ -27,12 +27,16 @@ void main() {
     });
 
     test('formatDelay returns positive and negative ms strings', () {
-      expect(SubtitleService.formatDelay(const Duration(milliseconds: 500)), equals('+500 ms'));
-      expect(SubtitleService.formatDelay(const Duration(milliseconds: -250)), equals('-250 ms'));
+      expect(SubtitleService.formatDelay(const Duration(milliseconds: 500)),
+          equals('+500 ms'));
+      expect(SubtitleService.formatDelay(const Duration(milliseconds: -250)),
+          equals('-250 ms'));
       expect(SubtitleService.formatDelay(Duration.zero), equals('0 ms'));
     });
 
-    test('searchSubtitles uses dotenv OPENSUBTITLES_API_KEY when no apiKey is passed', () async {
+    test(
+        'searchSubtitles uses dotenv OPENSUBTITLES_API_KEY when no apiKey is passed',
+        () async {
       dotenv.testLoad(fileInput: 'OPENSUBTITLES_API_KEY=test_api_key_123');
 
       String? capturedApiKey;
@@ -54,15 +58,20 @@ void main() {
       expect(capturedApiKey, equals('test_api_key_123'));
     });
 
-    test('searchSubtitles throws SubtitleIspBlockedException on ISP court-order HTML response', () async {
+    test(
+        'searchSubtitles throws SubtitleIspBlockedException on ISP court-order HTML response',
+        () async {
       final dio = Dio();
       dio.interceptors.add(InterceptorsWrapper(
         onRequest: (options, handler) {
           handler.resolve(Response(
             requestOptions: options,
-            data: '<iframe src="https://www.airtel.in/court-orders/ "></iframe>',
+            data:
+                '<iframe src="https://www.airtel.in/court-orders/ "></iframe>',
             statusCode: 200,
-            headers: Headers.fromMap({'content-type': ['text/html']}),
+            headers: Headers.fromMap({
+              'content-type': ['text/html']
+            }),
           ));
         },
       ));
@@ -74,7 +83,9 @@ void main() {
       );
     });
 
-    test('downloadOpenSubtitle sends POST to /api/v1/download with file_id body and Api-Key', () async {
+    test(
+        'downloadOpenSubtitle sends POST to /api/v1/download with file_id body and Api-Key',
+        () async {
       dotenv.testLoad(fileInput: 'OPENSUBTITLES_API_KEY=test_key_456');
 
       String? capturedUrl;
@@ -110,7 +121,8 @@ void main() {
         customSaveDir: Directory.systemTemp.path,
       );
 
-      expect(capturedUrl, equals('https://api.opensubtitles.com/api/v1/download'));
+      expect(
+          capturedUrl, equals('https://api.opensubtitles.com/api/v1/download'));
       expect(capturedData, equals({'file_id': 7890}));
       expect(capturedApiKey, equals('test_key_456'));
     });

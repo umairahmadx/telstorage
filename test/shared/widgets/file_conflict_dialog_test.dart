@@ -49,7 +49,8 @@ void main() {
   }
 
   group('File Conflict Dialog UI', () {
-    testWidgets('Single-file mode: Cancel button returns skip policy', (tester) async {
+    testWidgets('Single-file mode: Cancel button returns skip policy',
+        (tester) async {
       FileConflictDecision? result;
 
       await tester.pumpWidget(wrapWithTheme(
@@ -71,7 +72,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('File Already Exists'), findsOneWidget);
-      expect(find.text('"photo.jpg" is already saved on your device.'), findsOneWidget);
+      expect(find.text('"photo.jpg" is already saved on your device.'),
+          findsOneWidget);
       expect(find.text('Cancel'), findsOneWidget);
       expect(find.text('Keep Both'), findsOneWidget);
       expect(find.text('Overwrite'), findsOneWidget);
@@ -85,7 +87,8 @@ void main() {
       expect(result!.applyToAll, isFalse);
     });
 
-    testWidgets('Single-file mode: Overwrite returns overwrite policy', (tester) async {
+    testWidgets('Single-file mode: Overwrite returns overwrite policy',
+        (tester) async {
       FileConflictDecision? result;
 
       await tester.pumpWidget(wrapWithTheme(
@@ -114,7 +117,8 @@ void main() {
       expect(result!.applyToAll, isFalse);
     });
 
-    testWidgets('Single-file mode: Keep Both returns keepBoth policy', (tester) async {
+    testWidgets('Single-file mode: Keep Both returns keepBoth policy',
+        (tester) async {
       FileConflictDecision? result;
 
       await tester.pumpWidget(wrapWithTheme(
@@ -143,7 +147,9 @@ void main() {
       expect(result!.applyToAll, isFalse);
     });
 
-    testWidgets('Batch mode: shows Checkbox and returns applyToAll = true when checked', (tester) async {
+    testWidgets(
+        'Batch mode: shows Checkbox and returns applyToAll = true when checked',
+        (tester) async {
       FileConflictDecision? result;
 
       await tester.pumpWidget(wrapWithTheme(
@@ -230,13 +236,49 @@ void main() {
       }
     });
 
-    test('Batch download loop respects Apply-To-All decision across all remaining items', () async {
-      final f1 = FileRecord(fileId: 'b_f1', name: 'f1.txt', mimeType: 'text/plain', sizeMb: 1.0, uploadedAt: DateTime.now(), metadataMessageId: 201, chunkCount: 1, sha256Hash: 'h1');
-      final f2 = FileRecord(fileId: 'b_f2', name: 'f2.txt', mimeType: 'text/plain', sizeMb: 1.0, uploadedAt: DateTime.now(), metadataMessageId: 202, chunkCount: 1, sha256Hash: 'h2');
+    test(
+        'Batch download loop respects Apply-To-All decision across all remaining items',
+        () async {
+      final f1 = FileRecord(
+          fileId: 'b_f1',
+          name: 'f1.txt',
+          mimeType: 'text/plain',
+          sizeMb: 1.0,
+          uploadedAt: DateTime.now(),
+          metadataMessageId: 201,
+          chunkCount: 1,
+          sha256Hash: 'h1');
+      final f2 = FileRecord(
+          fileId: 'b_f2',
+          name: 'f2.txt',
+          mimeType: 'text/plain',
+          sizeMb: 1.0,
+          uploadedAt: DateTime.now(),
+          metadataMessageId: 202,
+          chunkCount: 1,
+          sha256Hash: 'h2');
 
       // Mark f1 and f2 as completed to trigger conflict
-      await downloadsBox.put(f1.fileId, DownloadJob(fileId: f1.fileId, name: f1.name, mimeType: f1.mimeType, sizeMb: 1.0, status: 'completed', progress: 1.0, addedAt: DateTime.now()));
-      await downloadsBox.put(f2.fileId, DownloadJob(fileId: f2.fileId, name: f2.name, mimeType: f2.mimeType, sizeMb: 1.0, status: 'completed', progress: 1.0, addedAt: DateTime.now()));
+      await downloadsBox.put(
+          f1.fileId,
+          DownloadJob(
+              fileId: f1.fileId,
+              name: f1.name,
+              mimeType: f1.mimeType,
+              sizeMb: 1.0,
+              status: 'completed',
+              progress: 1.0,
+              addedAt: DateTime.now()));
+      await downloadsBox.put(
+          f2.fileId,
+          DownloadJob(
+              fileId: f2.fileId,
+              name: f2.name,
+              mimeType: f2.mimeType,
+              sizeMb: 1.0,
+              status: 'completed',
+              progress: 1.0,
+              addedAt: DateTime.now()));
 
       final repo = _MockStorageRepo(files: [f1, f2], folders: []);
       final state = BrowserState(selectedFileIds: {f1.fileId, f2.fileId});
@@ -247,22 +289,61 @@ void main() {
         repository: repo,
         conflictResolver: (name) async {
           promptCount++;
-          return const FileConflictDecision(policy: DownloadConflictPolicy.keepBoth, applyToAll: true);
+          return const FileConflictDecision(
+              policy: DownloadConflictPolicy.keepBoth, applyToAll: true);
         },
       );
 
       expect(enqueued, 2);
-      expect(promptCount, 1); // Prompted only once because applyToAll was cached
-      expect(ServiceLocator.instance.downloadQueue.getConflictPolicy(f1.fileId), DownloadConflictPolicy.keepBoth);
-      expect(ServiceLocator.instance.downloadQueue.getConflictPolicy(f2.fileId), DownloadConflictPolicy.keepBoth);
+      expect(
+          promptCount, 1); // Prompted only once because applyToAll was cached
+      expect(ServiceLocator.instance.downloadQueue.getConflictPolicy(f1.fileId),
+          DownloadConflictPolicy.keepBoth);
+      expect(ServiceLocator.instance.downloadQueue.getConflictPolicy(f2.fileId),
+          DownloadConflictPolicy.keepBoth);
     });
 
-    test('Batch download loop aborts when user dismisses dialog (returns null)', () async {
-      final f1 = FileRecord(fileId: 'c_f1', name: 'c1.txt', mimeType: 'text/plain', sizeMb: 1.0, uploadedAt: DateTime.now(), metadataMessageId: 301, chunkCount: 1, sha256Hash: 'h1');
-      final f2 = FileRecord(fileId: 'c_f2', name: 'c2.txt', mimeType: 'text/plain', sizeMb: 1.0, uploadedAt: DateTime.now(), metadataMessageId: 302, chunkCount: 1, sha256Hash: 'h2');
+    test('Batch download loop aborts when user dismisses dialog (returns null)',
+        () async {
+      final f1 = FileRecord(
+          fileId: 'c_f1',
+          name: 'c1.txt',
+          mimeType: 'text/plain',
+          sizeMb: 1.0,
+          uploadedAt: DateTime.now(),
+          metadataMessageId: 301,
+          chunkCount: 1,
+          sha256Hash: 'h1');
+      final f2 = FileRecord(
+          fileId: 'c_f2',
+          name: 'c2.txt',
+          mimeType: 'text/plain',
+          sizeMb: 1.0,
+          uploadedAt: DateTime.now(),
+          metadataMessageId: 302,
+          chunkCount: 1,
+          sha256Hash: 'h2');
 
-      await downloadsBox.put(f1.fileId, DownloadJob(fileId: f1.fileId, name: f1.name, mimeType: f1.mimeType, sizeMb: 1.0, status: 'completed', progress: 1.0, addedAt: DateTime.now()));
-      await downloadsBox.put(f2.fileId, DownloadJob(fileId: f2.fileId, name: f2.name, mimeType: f2.mimeType, sizeMb: 1.0, status: 'completed', progress: 1.0, addedAt: DateTime.now()));
+      await downloadsBox.put(
+          f1.fileId,
+          DownloadJob(
+              fileId: f1.fileId,
+              name: f1.name,
+              mimeType: f1.mimeType,
+              sizeMb: 1.0,
+              status: 'completed',
+              progress: 1.0,
+              addedAt: DateTime.now()));
+      await downloadsBox.put(
+          f2.fileId,
+          DownloadJob(
+              fileId: f2.fileId,
+              name: f2.name,
+              mimeType: f2.mimeType,
+              sizeMb: 1.0,
+              status: 'completed',
+              progress: 1.0,
+              addedAt: DateTime.now()));
 
       final repo = _MockStorageRepo(files: [f1, f2], folders: []);
       final state = BrowserState(selectedFileIds: {f1.fileId, f2.fileId});

@@ -111,4 +111,3 @@ abstract final class AppIcons {
   static const IconData camera = Icons.camera_alt_rounded;
   static const IconData videocam = Icons.videocam_rounded;
 }
-

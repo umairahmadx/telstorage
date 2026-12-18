@@ -17,10 +17,39 @@ import 'package:telstorage/features/browser/presentation/screens/browser/viewmod
 
 void main() {
   const all33Extensions = [
-    '.apng', '.arw', '.avif', '.bay', '.bmp', '.cr2', '.cr3', '.cur', '.dib',
-    '.dng', '.eps', '.gif', '.heic', '.heif', '.ico', '.j2c', '.j2k', '.jpeg',
-    '.jfif', '.jpg', '.jp2', '.jpx', '.jxl', '.nef', '.pjp', '.pjpeg', '.png',
-    '.raw', '.rle', '.svg', '.tif', '.tiff', '.webp'
+    '.apng',
+    '.arw',
+    '.avif',
+    '.bay',
+    '.bmp',
+    '.cr2',
+    '.cr3',
+    '.cur',
+    '.dib',
+    '.dng',
+    '.eps',
+    '.gif',
+    '.heic',
+    '.heif',
+    '.ico',
+    '.j2c',
+    '.j2k',
+    '.jpeg',
+    '.jfif',
+    '.jpg',
+    '.jp2',
+    '.jpx',
+    '.jxl',
+    '.nef',
+    '.pjp',
+    '.pjpeg',
+    '.png',
+    '.raw',
+    '.rle',
+    '.svg',
+    '.tif',
+    '.tiff',
+    '.webp'
   ];
 
   group('Media Formats Recognition (All 33 Extensions)', () {
@@ -42,25 +71,29 @@ void main() {
         expect(
           ImageViewerCacheService.isImageRecord(file),
           isTrue,
-          reason: 'Extension $ext should be recognized as viewable in ImageViewerCacheService',
+          reason:
+              'Extension $ext should be recognized as viewable in ImageViewerCacheService',
         );
 
         expect(
           BrowserFilterHelper.matchesCategory(file, 'image'),
           isTrue,
-          reason: 'Extension $ext should match "image" category in BrowserFilterHelper',
+          reason:
+              'Extension $ext should match "image" category in BrowserFilterHelper',
         );
       }
     });
 
-    test('AppMimeHelper assigns proper image MIME types to all 33 extensions', () {
+    test('AppMimeHelper assigns proper image MIME types to all 33 extensions',
+        () {
       for (final ext in all33Extensions) {
         final filename = 'photo$ext';
         final mime = AppMimeHelper.detectMimeType(filename);
         expect(
           mime.startsWith('image/') || mime == 'application/postscript',
           isTrue,
-          reason: 'Extension $ext should have valid image or postscript mime, got $mime',
+          reason:
+              'Extension $ext should have valid image or postscript mime, got $mime',
         );
       }
     });
@@ -116,7 +149,8 @@ void main() {
       expect(thumb!.bytes.length, lessThanOrEqualTo(50 * 1024));
     });
 
-    test('Extracts embedded JPEG preview from simulated Camera RAW file', () async {
+    test('Extracts embedded JPEG preview from simulated Camera RAW file',
+        () async {
       // Create a valid preview JPEG
       final previewImg = img.Image(width: 120, height: 90);
       img.fill(previewImg, color: img.ColorRgb8(0, 0, 255));

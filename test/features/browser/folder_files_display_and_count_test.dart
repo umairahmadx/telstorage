@@ -129,8 +129,8 @@ void main() {
     SyncQueueService? syncQueue;
 
     setUp(() async {
-      tempDir = await Directory.systemTemp
-          .createTemp('telstorage_bug_repro_test_');
+      tempDir =
+          await Directory.systemTemp.createTemp('telstorage_bug_repro_test_');
       Hive.init(tempDir.path);
 
       if (!Hive.isAdapterRegistered(0)) {
@@ -147,8 +147,7 @@ void main() {
       foldersBox = await Hive.openBox<FolderRecord>(AppConstants.foldersBox);
       pendingBox =
           await Hive.openBox<PendingAction>(AppConstants.pendingActionsBox);
-      partitionSyncBox =
-          await Hive.openBox<int>(AppConstants.partitionSyncBox);
+      partitionSyncBox = await Hive.openBox<int>(AppConstants.partitionSyncBox);
 
       await filesBox.clear();
       await foldersBox.clear();

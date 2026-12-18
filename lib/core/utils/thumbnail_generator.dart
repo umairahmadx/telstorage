@@ -20,7 +20,6 @@ import 'thumbnail_image_decoder.dart';
 import 'thumbnail_helper_native.dart'
     if (dart.library.js_interop) 'thumbnail_helper_web.dart';
 
-
 /// Holds compressed thumbnail bytes and file format extension.
 class ThumbnailResult {
   /// Binary payload of the compressed thumbnail.
@@ -129,7 +128,9 @@ class ThumbnailGenerator {
           filename,
           sourceFilePath: filePath,
         );
-        if (thumbBytes == null && effectiveBytes != null && effectiveBytes.isNotEmpty) {
+        if (thumbBytes == null &&
+            effectiveBytes != null &&
+            effectiveBytes.isNotEmpty) {
           thumbBytes = await generateImageThumbnail(
             effectiveBytes,
             filename: filename,
@@ -142,7 +143,8 @@ class ThumbnailGenerator {
           mimeType.contains('javascript')) {
         // Read ONLY the first 4 KB header for text/code preview without loading entire log/file
         if (effectiveBytes == null && filePath != null && filePath.isNotEmpty) {
-          effectiveBytes = await ThumbnailHelper.readHeaderBytes(filePath, 4096);
+          effectiveBytes =
+              await ThumbnailHelper.readHeaderBytes(filePath, 4096);
         }
         if (effectiveBytes != null && effectiveBytes.isNotEmpty) {
           thumbBytes = await generateCodeThumbnail(effectiveBytes, filename);

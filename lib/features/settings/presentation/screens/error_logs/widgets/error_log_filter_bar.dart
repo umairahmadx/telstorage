@@ -51,8 +51,7 @@ class ErrorLogFilterBar extends StatelessWidget {
             style: TextStyle(color: colors.textPrimary, fontSize: 14),
             decoration: InputDecoration(
               hintText: 'Search errors, tags, stack traces...',
-              hintStyle:
-                  TextStyle(color: colors.textTertiary, fontSize: 13),
+              hintStyle: TextStyle(color: colors.textTertiary, fontSize: 13),
               prefixIcon: Icon(Icons.search_rounded,
                   color: colors.textSecondary, size: 20),
               suffixIcon: searchQuery.isNotEmpty
@@ -119,7 +118,6 @@ class ErrorLogFilterBar extends StatelessWidget {
             ],
           ),
         ),
-
       ],
     );
   }
@@ -155,16 +153,14 @@ class ErrorLogFilterBar extends StatelessWidget {
               label,
               style: TextStyle(
                 color: isSelected ? activeColor : colors.textSecondary,
-                fontWeight:
-                    isSelected ? FontWeight.bold : FontWeight.w500,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                 fontSize: 12,
               ),
             ),
             if (count > 0) ...[
               const SizedBox(width: 6),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                 decoration: BoxDecoration(
                   color: isSelected
                       ? activeColor.withValues(alpha: 0.25)

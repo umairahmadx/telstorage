@@ -55,7 +55,9 @@ void main() {
                     statusCode: 200,
                     data: {
                       'ok': true,
-                      'result': {'pinned_message': {'message_id': 7777}},
+                      'result': {
+                        'pinned_message': {'message_id': 7777}
+                      },
                     },
                   ),
                 );

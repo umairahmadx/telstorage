@@ -46,7 +46,8 @@ void main() {
     test('AGENTS.md indexes Rule 12 with mandatory guidelines', () {
       final String agentsContent = File(agentsPath).readAsStringSync();
       expect(
-        agentsContent.contains('Git Branching, Pull Request & Repository Hygiene Rules'),
+        agentsContent
+            .contains('Git Branching, Pull Request & Repository Hygiene Rules'),
         isTrue,
         reason: 'AGENTS.md must surface the Git branching rule title',
       );

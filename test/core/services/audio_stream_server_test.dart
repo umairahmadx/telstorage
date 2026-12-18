@@ -39,23 +39,32 @@ void main() {
 
   group('VideoStreamServer Audio MIME Resolution Unit Tests', () {
     test('TC-ASS-01: resolveMimeType accurately identifies audio formats', () {
-      expect(VideoStreamServer.resolveMimeType('song.mp3', null), equals('audio/mpeg'));
-      expect(VideoStreamServer.resolveMimeType('track.m4a', null), equals('audio/mp4'));
-      expect(VideoStreamServer.resolveMimeType('voice.aac', null), equals('audio/mp4'));
-      expect(VideoStreamServer.resolveMimeType('audio.flac', null), equals('audio/flac'));
-      expect(VideoStreamServer.resolveMimeType('sound.ogg', null), equals('audio/ogg'));
-      expect(VideoStreamServer.resolveMimeType('recording.wav', null), equals('audio/wav'));
-      expect(VideoStreamServer.resolveMimeType('podcast.opus', null), equals('audio/ogg'));
+      expect(VideoStreamServer.resolveMimeType('song.mp3', null),
+          equals('audio/mpeg'));
+      expect(VideoStreamServer.resolveMimeType('track.m4a', null),
+          equals('audio/mp4'));
+      expect(VideoStreamServer.resolveMimeType('voice.aac', null),
+          equals('audio/mp4'));
+      expect(VideoStreamServer.resolveMimeType('audio.flac', null),
+          equals('audio/flac'));
+      expect(VideoStreamServer.resolveMimeType('sound.ogg', null),
+          equals('audio/ogg'));
+      expect(VideoStreamServer.resolveMimeType('recording.wav', null),
+          equals('audio/wav'));
+      expect(VideoStreamServer.resolveMimeType('podcast.opus', null),
+          equals('audio/ogg'));
     });
 
-    test('TC-ASS-02: explicit non-octet-stream MIME in record takes precedence', () {
+    test('TC-ASS-02: explicit non-octet-stream MIME in record takes precedence',
+        () {
       expect(
         VideoStreamServer.resolveMimeType('test.mp3', 'audio/x-custom'),
         equals('audio/x-custom'),
       );
     });
 
-    test('TC-ASS-03: fallback to video/mp4 for unrecognized file extensions', () {
+    test('TC-ASS-03: fallback to video/mp4 for unrecognized file extensions',
+        () {
       expect(
         VideoStreamServer.resolveMimeType('unknown_media.xyz', null),
         equals('video/mp4'),
@@ -64,7 +73,8 @@ void main() {
   });
 
   group('VideoStreamServer Audio HTTP 206 Streaming Tests', () {
-    test('TC-ASS-04: loopback server serves audio byte range with HTTP 206', () async {
+    test('TC-ASS-04: loopback server serves audio byte range with HTTP 206',
+        () async {
       final dio = Dio();
       final port = await server.start();
       expect(port, greaterThan(0));
@@ -83,7 +93,8 @@ void main() {
       );
 
       server.setFileRecordProviderForTesting((fileId) async => audioRecord);
-      server.setChunkFetcherForTesting((fileId, chunkIndex, chunkCount) async => chunkData);
+      server.setChunkFetcherForTesting(
+          (fileId, chunkIndex, chunkCount) async => chunkData);
 
       final reg = server.registerFile(audioRecord);
       try {
@@ -99,7 +110,8 @@ void main() {
         );
 
         expect(res.statusCode, equals(206));
-        expect(res.headers.value('Content-Range'), equals('bytes 100-199/5000'));
+        expect(
+            res.headers.value('Content-Range'), equals('bytes 100-199/5000'));
         expect(res.headers.value('Content-Type'), equals('audio/mpeg'));
         expect(res.data?.length, equals(100));
         expect(res.data, equals(chunkData.sublist(100, 200)));
@@ -108,11 +120,14 @@ void main() {
       }
     });
 
-    test('TC-ASS-05: full audio stream request returns HTTP 200 without Range header', () async {
+    test(
+        'TC-ASS-05: full audio stream request returns HTTP 200 without Range header',
+        () async {
       final dio = Dio();
       await server.start();
 
-      final chunkData = Uint8List.fromList(utf8.encode('ID3_AUDIO_HEADER_STREAM_DATA'));
+      final chunkData =
+          Uint8List.fromList(utf8.encode('ID3_AUDIO_HEADER_STREAM_DATA'));
 
       final audioRecord = FileRecord(
         fileId: 'audio_456',
@@ -126,7 +141,8 @@ void main() {
       );
 
       server.setFileRecordProviderForTesting((fileId) async => audioRecord);
-      server.setChunkFetcherForTesting((fileId, chunkIndex, chunkCount) async => chunkData);
+      server.setChunkFetcherForTesting(
+          (fileId, chunkIndex, chunkCount) async => chunkData);
 
       final reg = server.registerFile(audioRecord);
       try {
@@ -141,7 +157,8 @@ void main() {
         );
 
         expect(res.statusCode, equals(200));
-        expect(res.headers.value('Content-Length'), equals('${chunkData.length}'));
+        expect(
+            res.headers.value('Content-Length'), equals('${chunkData.length}'));
         expect(res.headers.value('Content-Type'), equals('audio/wav'));
         expect(res.data, equals(chunkData));
       } finally {

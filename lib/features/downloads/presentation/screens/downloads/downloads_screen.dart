@@ -280,12 +280,15 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
           }).toList();
 
           // Completed uploads (latest 10 items)
-          final uploadFiles = state.uploadJobs.where((f) {
-            if (query.isNotEmpty && !f.name.toLowerCase().contains(query)) {
-              return false;
-            }
-            return true;
-          }).take(10).toList();
+          final uploadFiles = state.uploadJobs
+              .where((f) {
+                if (query.isNotEmpty && !f.name.toLowerCase().contains(query)) {
+                  return false;
+                }
+                return true;
+              })
+              .take(10)
+              .toList();
 
           // Completed shared links
           final sharedLinks = state.shareJobs.where((s) {

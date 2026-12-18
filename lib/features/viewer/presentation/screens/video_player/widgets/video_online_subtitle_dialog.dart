@@ -34,7 +34,8 @@ class VideoOnlineSubtitleDialog extends StatefulWidget {
   }
 
   @override
-  State<VideoOnlineSubtitleDialog> createState() => _VideoOnlineSubtitleDialogState();
+  State<VideoOnlineSubtitleDialog> createState() =>
+      _VideoOnlineSubtitleDialogState();
 }
 
 class _VideoOnlineSubtitleDialogState extends State<VideoOnlineSubtitleDialog> {
@@ -175,7 +176,8 @@ class _VideoOnlineSubtitleDialogState extends State<VideoOnlineSubtitleDialog> {
                   ),
                 ),
                 IconButton(
-                  icon: Icon(AppIcons.close, color: colors.textTertiary, size: 20),
+                  icon: Icon(AppIcons.close,
+                      color: colors.textTertiary, size: 20),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ],
@@ -190,10 +192,12 @@ class _VideoOnlineSubtitleDialogState extends State<VideoOnlineSubtitleDialog> {
                     decoration: InputDecoration(
                       hintText: 'Search title...',
                       hintStyle: TextStyle(color: colors.textTertiary),
-                      prefixIcon: Icon(AppIcons.search, color: colors.textTertiary, size: 18),
+                      prefixIcon: Icon(AppIcons.search,
+                          color: colors.textTertiary, size: 18),
                       filled: true,
                       fillColor: colors.bgSurfaceInset,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
                         borderSide: BorderSide.none,
@@ -214,9 +218,11 @@ class _VideoOnlineSubtitleDialogState extends State<VideoOnlineSubtitleDialog> {
                     dropdownColor: colors.bgSurface,
                     underline: const SizedBox.shrink(),
                     style: TextStyle(color: colors.textPrimary, fontSize: 13),
-                    icon: Icon(AppIcons.dropdownArrow, color: colors.textSecondary, size: 18),
+                    icon: Icon(AppIcons.dropdownArrow,
+                        color: colors.textSecondary, size: 18),
                     items: _languages.entries.map((e) {
-                      return DropdownMenuItem(value: e.key, child: Text(e.value));
+                      return DropdownMenuItem(
+                          value: e.key, child: Text(e.value));
                     }).toList(),
                     onChanged: (val) {
                       if (val != null) {
@@ -231,7 +237,9 @@ class _VideoOnlineSubtitleDialogState extends State<VideoOnlineSubtitleDialog> {
             const SizedBox(height: 12),
             Expanded(
               child: _isLoading
-                  ? Center(child: CircularProgressIndicator(color: colors.accentPrimary))
+                  ? Center(
+                      child: CircularProgressIndicator(
+                          color: colors.accentPrimary))
                   : _isIspBlocked
                       ? Center(
                           child: SingleChildScrollView(
@@ -245,7 +253,8 @@ class _VideoOnlineSubtitleDialogState extends State<VideoOnlineSubtitleDialog> {
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.shield_outlined, color: colors.accentPrimary, size: 36),
+                                  Icon(Icons.shield_outlined,
+                                      color: colors.accentPrimary, size: 36),
                                   const SizedBox(height: 10),
                                   Text(
                                     'ISP Block Detected',
@@ -259,7 +268,9 @@ class _VideoOnlineSubtitleDialogState extends State<VideoOnlineSubtitleDialog> {
                                   Text(
                                     'OpenSubtitles is blocked by your internet provider in compliance with local court orders.\n\nTurn on a VPN or Private DNS (1.1.1.1) to unblock, or load a subtitle from local storage.',
                                     textAlign: TextAlign.center,
-                                    style: TextStyle(color: colors.textSecondary, fontSize: 12),
+                                    style: TextStyle(
+                                        color: colors.textSecondary,
+                                        fontSize: 12),
                                   ),
                                   const SizedBox(height: 14),
                                   FilledButton.icon(
@@ -267,10 +278,13 @@ class _VideoOnlineSubtitleDialogState extends State<VideoOnlineSubtitleDialog> {
                                       backgroundColor: colors.accentPrimary,
                                     ),
                                     onPressed: _pickLocalFile,
-                                    icon: Icon(Icons.folder_open_rounded, size: 18, color: colors.bgPrimary),
+                                    icon: Icon(Icons.folder_open_rounded,
+                                        size: 18, color: colors.bgPrimary),
                                     label: Text(
                                       'Load from Storage',
-                                      style: TextStyle(color: colors.bgPrimary, fontWeight: FontWeight.bold),
+                                      style: TextStyle(
+                                          color: colors.bgPrimary,
+                                          fontWeight: FontWeight.bold),
                                     ),
                                   ),
                                 ],
@@ -290,27 +304,36 @@ class _VideoOnlineSubtitleDialogState extends State<VideoOnlineSubtitleDialog> {
                               ? Center(
                                   child: Text(
                                     'No subtitles found.',
-                                    style: TextStyle(color: colors.textSecondary),
+                                    style:
+                                        TextStyle(color: colors.textSecondary),
                                   ),
                                 )
                               : ListView.separated(
                                   itemCount: _results.length,
-                                  separatorBuilder: (_, __) => Divider(color: colors.borderSubtle, height: 1),
+                                  separatorBuilder: (_, __) => Divider(
+                                      color: colors.borderSubtle, height: 1),
                                   itemBuilder: (ctx, idx) {
                                     final item = _results[idx];
-                                    final isDownloading = _downloadingId == item.id;
+                                    final isDownloading =
+                                        _downloadingId == item.id;
 
                                     return ListTile(
-                                      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 2),
                                       title: Text(
                                         item.title,
-                                        style: TextStyle(color: colors.textPrimary, fontSize: 13),
+                                        style: TextStyle(
+                                            color: colors.textPrimary,
+                                            fontSize: 13),
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                       subtitle: Text(
                                         '${item.language.toUpperCase()} • ${item.downloadCount} downloads',
-                                        style: TextStyle(color: colors.textTertiary, fontSize: 11),
+                                        style: TextStyle(
+                                            color: colors.textTertiary,
+                                            fontSize: 11),
                                       ),
                                       trailing: isDownloading
                                           ? SizedBox(
@@ -321,8 +344,12 @@ class _VideoOnlineSubtitleDialogState extends State<VideoOnlineSubtitleDialog> {
                                                 strokeWidth: 2,
                                               ),
                                             )
-                                          : Icon(AppIcons.download, color: colors.accentPrimary, size: 20),
-                                      onTap: isDownloading ? null : () => _downloadAndApply(item),
+                                          : Icon(AppIcons.download,
+                                              color: colors.accentPrimary,
+                                              size: 20),
+                                      onTap: isDownloading
+                                          ? null
+                                          : () => _downloadAndApply(item),
                                     );
                                   },
                                 ),

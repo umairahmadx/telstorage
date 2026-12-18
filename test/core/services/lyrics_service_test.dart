@@ -54,7 +54,8 @@ void main() {
       expect(meta1.artistName, equals('Coldplay'));
       expect(meta1.trackName, equals('Yellow'));
 
-      final meta2 = LyricsService.cleanTitleAndArtist('01. Queen - Bohemian Rhapsody (Official Video) [HQ].flac');
+      final meta2 = LyricsService.cleanTitleAndArtist(
+          '01. Queen - Bohemian Rhapsody (Official Video) [HQ].flac');
       expect(meta2.artistName, equals('Queen'));
       expect(meta2.trackName, equals('Bohemian Rhapsody'));
 
@@ -93,7 +94,8 @@ void main() {
       expect(lyrics.first.text, equals('Cached lyric line'));
     });
 
-    test('fetchLyrics falls back to search endpoint when /api/get returns 404', () async {
+    test('fetchLyrics falls back to search endpoint when /api/get returns 404',
+        () async {
       final dio = Dio();
       dio.httpClientAdapter = MockAdapter((options) {
         if (options.path.contains('/api/get')) {
@@ -101,7 +103,8 @@ void main() {
         } else if (options.path.contains('/api/search')) {
           return {
             'status': 200,
-            'body': '[{"trackName":"Yellow","syncedLyrics":"[00:05.00]Look at the stars"}]',
+            'body':
+                '[{"trackName":"Yellow","syncedLyrics":"[00:05.00]Look at the stars"}]',
           };
         }
         return {'status': 500, 'body': '{}'};
@@ -110,13 +113,15 @@ void main() {
       final service = LyricsService(dio: dio);
       service.setCacheDirForTesting(tempDir);
 
-      final lyrics = await service.fetchLyrics(filename: 'Coldplay - Yellow.mp3');
+      final lyrics =
+          await service.fetchLyrics(filename: 'Coldplay - Yellow.mp3');
       expect(lyrics.length, equals(1));
       expect(lyrics.first.text, equals('Look at the stars'));
       expect(lyrics.first.timestamp, equals(const Duration(seconds: 5)));
     });
 
-    test('fetchLyrics handles network errors gracefully without throwing', () async {
+    test('fetchLyrics handles network errors gracefully without throwing',
+        () async {
       final dio = Dio();
       dio.httpClientAdapter = MockAdapter((options) {
         return {'status': 500, 'body': 'Server error'};

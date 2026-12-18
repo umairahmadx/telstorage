@@ -118,11 +118,12 @@ class FileDetailSheet extends StatelessWidget {
                       children: [
                         Text(
                           file.name,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: colors.textPrimary,
-                                fontSize: 14,
-                              ),
+                          style:
+                              Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: colors.textPrimary,
+                                    fontSize: 14,
+                                  ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -147,115 +148,117 @@ class FileDetailSheet extends StatelessWidget {
                 scrollDirection: Axis.horizontal,
                 physics: const BouncingScrollPhysics(),
                 child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _ActionButton(
-                  icon: AppIcons.share,
-                  label: 'Share',
-                  onTap: () {
-                    HapticFeedback.lightImpact();
-                    onShare();
-                  },
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _ActionButton(
+                      icon: AppIcons.share,
+                      label: 'Share',
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        onShare();
+                      },
+                    ),
+                    if (downloaded) ...[
+                      _ActionButton(
+                        icon: Icons.cloud_done_rounded,
+                        label: 'Downloaded',
+                        isSuccess: true,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('${file.name} is saved to device'),
+                              behavior: SnackBarBehavior.floating,
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        },
+                      ),
+                      _ActionButton(
+                        icon: Icons.open_in_new_rounded,
+                        label: 'Open',
+                        onTap: () {
+                          HapticFeedback.mediumImpact();
+                          if (onOpen != null) {
+                            onOpen!();
+                          } else if (resolvedPath != null) {
+                            final messenger =
+                                ScaffoldMessenger.maybeOf(context);
+                            Navigator.pop(context);
+                            FileOpenerHelper.openFile(
+                              context,
+                              filePath: resolvedPath,
+                              mimeType: file.mimeType,
+                              fileName: file.name,
+                              messenger: messenger,
+                            );
+                          }
+                        },
+                      ),
+                    ] else ...[
+                      _ActionButton(
+                        icon: AppIcons.download,
+                        label: 'Download',
+                        onTap: () {
+                          HapticFeedback.mediumImpact();
+                          onDownload();
+                        },
+                      ),
+                    ],
+                    _ActionButton(
+                      icon: AppIcons.rename,
+                      label: 'Rename',
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        onRename();
+                      },
+                    ),
+                    if (onMove != null)
+                      _ActionButton(
+                        icon: AppIcons.move,
+                        label: 'Move',
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          onMove!();
+                        },
+                      ),
+                    if (onCopy != null)
+                      _ActionButton(
+                        icon: AppIcons.copyLink,
+                        label: 'Copy',
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          onCopy!();
+                        },
+                      ),
+                    _ActionButton(
+                      icon: AppIcons.delete,
+                      label: 'Delete',
+                      onTap: () {
+                        HapticFeedback.heavyImpact();
+                        onDelete();
+                      },
+                      isDestructive: true,
+                    ),
+                  ],
                 ),
-                if (downloaded) ...[
-                  _ActionButton(
-                    icon: Icons.cloud_done_rounded,
-                    label: 'Downloaded',
-                    isSuccess: true,
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('${file.name} is saved to device'),
-                          behavior: SnackBarBehavior.floating,
-                          duration: const Duration(seconds: 2),
-                        ),
-                      );
-                    },
-                  ),
-                  _ActionButton(
-                    icon: Icons.open_in_new_rounded,
-                    label: 'Open',
-                    onTap: () {
-                      HapticFeedback.mediumImpact();
-                      if (onOpen != null) {
-                        onOpen!();
-                      } else if (resolvedPath != null) {
-                        final messenger = ScaffoldMessenger.maybeOf(context);
-                        Navigator.pop(context);
-                        FileOpenerHelper.openFile(
-                          context,
-                          filePath: resolvedPath,
-                          mimeType: file.mimeType,
-                          fileName: file.name,
-                          messenger: messenger,
-                        );
-                      }
-                    },
-                  ),
-                ] else ...[
-                  _ActionButton(
-                    icon: AppIcons.download,
-                    label: 'Download',
-                    onTap: () {
-                      HapticFeedback.mediumImpact();
-                      onDownload();
-                    },
-                  ),
-                ],
-                _ActionButton(
-                  icon: AppIcons.rename,
-                  label: 'Rename',
-                  onTap: () {
-                    HapticFeedback.lightImpact();
-                    onRename();
-                  },
-                ),
-                if (onMove != null)
-                  _ActionButton(
-                    icon: AppIcons.move,
-                    label: 'Move',
-                    onTap: () {
-                      HapticFeedback.lightImpact();
-                      onMove!();
-                    },
-                  ),
-                if (onCopy != null)
-                  _ActionButton(
-                    icon: AppIcons.copyLink,
-                    label: 'Copy',
-                    onTap: () {
-                      HapticFeedback.lightImpact();
-                      onCopy!();
-                    },
-                  ),
-                _ActionButton(
-                  icon: AppIcons.delete,
-                  label: 'Delete',
-                  onTap: () {
-                    HapticFeedback.heavyImpact();
-                    onDelete();
-                  },
-                  isDestructive: true,
-                ),
-              ],
-            ),
-          ),
+              ),
 
-          const SizedBox(height: 14),
-          const Divider(height: 1),
-          const SizedBox(height: 12),
+              const SizedBox(height: 14),
+              const Divider(height: 1),
+              const SizedBox(height: 12),
 
-          // Detailed Metadata List
-          _DetailRow(label: 'Type', value: file.mimeType),
-          _DetailRow(label: 'Size', value: file.formattedSize),
-          _DetailRow(label: 'Date Uploaded', value: dateStr),
-          _DetailRow(
-              label: 'Message ID', value: file.metadataMessageId.toString()),
-          if (file.sha256Hash.isNotEmpty)
-            _DetailRow(label: 'SHA-256', value: file.sha256Hash),
+              // Detailed Metadata List
+              _DetailRow(label: 'Type', value: file.mimeType),
+              _DetailRow(label: 'Size', value: file.formattedSize),
+              _DetailRow(label: 'Date Uploaded', value: dateStr),
+              _DetailRow(
+                  label: 'Message ID',
+                  value: file.metadataMessageId.toString()),
+              if (file.sha256Hash.isNotEmpty)
+                _DetailRow(label: 'SHA-256', value: file.sha256Hash),
 
-          const SizedBox(height: 10),
+              const SizedBox(height: 10),
             ],
           ),
         ),

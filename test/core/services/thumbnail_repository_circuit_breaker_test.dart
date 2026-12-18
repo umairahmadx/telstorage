@@ -45,7 +45,9 @@ void main() {
       }
     });
 
-    test('TC-THUMB-CB-01: Network failure triggers 30s cooldown and suppresses repeated downloads', () async {
+    test(
+        'TC-THUMB-CB-01: Network failure triggers 30s cooldown and suppresses repeated downloads',
+        () async {
       final file1 = FileRecord(
         fileId: 'file-1',
         name: 'test1.jpg',

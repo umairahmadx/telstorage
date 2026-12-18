@@ -39,8 +39,7 @@ class PdfSelectionColorScope extends StatelessWidget {
   static Color get handleColor => AppColors.primary;
 
   /// Highlight tint: brand blue, translucent enough to keep glyphs legible.
-  static Color get highlightColor =>
-      AppColors.primary.withValues(alpha: 0.35);
+  static Color get highlightColor => AppColors.primary.withValues(alpha: 0.35);
 
   @override
   Widget build(BuildContext context) {

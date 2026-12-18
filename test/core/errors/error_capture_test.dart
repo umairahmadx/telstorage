@@ -92,7 +92,9 @@ void main() {
       ErrorCapture.uninstallForTesting();
 
       expect(ErrorCapture.isInstalled, isFalse);
-      expect(PlatformDispatcher.instance.onError!(StateError('x'), StackTrace.current),
+      expect(
+          PlatformDispatcher.instance.onError!(
+              StateError('x'), StackTrace.current),
           isFalse);
     });
   });

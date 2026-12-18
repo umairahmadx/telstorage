@@ -108,8 +108,7 @@ class _HomeScreenState extends State<HomeScreen> {
     } else if (AudioPlayerScreen.isAudioRecord(file)) {
       final tracks =
           recentFiles.where(AudioPlayerScreen.isAudioRecord).toList();
-      final initialIndex =
-          tracks.indexWhere((t) => t.fileId == file.fileId);
+      final initialIndex = tracks.indexWhere((t) => t.fileId == file.fileId);
       AudioPlayerScreen.open(
         context,
         tracks: tracks,

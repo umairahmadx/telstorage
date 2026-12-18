@@ -127,13 +127,11 @@ void main() {
           findsAtLeastNWidgets(1));
       expect(find.text('Copy Stack Trace'), findsOneWidget);
 
-
       // Close bottom sheet
       Navigator.of(tester.element(find.text('Log Details'))).pop();
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Log Details'), findsNothing);
-
     });
   });
 }

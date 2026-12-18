@@ -44,8 +44,7 @@ class OfficeFallbackCard extends StatelessWidget {
         );
       }
     } catch (e) {
-      AppLogger.e('Failed to open Office file: $e',
-          tag: 'OfficeFallbackCard');
+      AppLogger.e('Failed to open Office file: $e', tag: 'OfficeFallbackCard');
     }
   }
 

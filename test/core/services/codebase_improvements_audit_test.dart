@@ -65,9 +65,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Codebase Improvements Audit Tests', () {
-    test('TC-01: BrowserBloc resets searchQuery when navigating to a different folder', () async {
+    test(
+        'TC-01: BrowserBloc resets searchQuery when navigating to a different folder',
+        () async {
       final repo = _FakeBrowserStorageRepo([
-        FolderRecord(id: 'f1', name: 'Work', parentId: null, createdAt: DateTime.now(), itemCount: 1),
+        FolderRecord(
+            id: 'f1',
+            name: 'Work',
+            parentId: null,
+            createdAt: DateTime.now(),
+            itemCount: 1),
       ], [
         FileRecord(
           fileId: 'file-1',
@@ -103,7 +110,9 @@ void main() {
       await bloc.close();
     });
 
-    test('TC-02: FileManagerService throws descriptive exception if folder is missing during rename or move', () async {
+    test(
+        'TC-02: FileManagerService throws descriptive exception if folder is missing during rename or move',
+        () async {
       final emptyMeta = AppMetadata(
         owner: 'test@example.com',
         storageUsedMb: 0,

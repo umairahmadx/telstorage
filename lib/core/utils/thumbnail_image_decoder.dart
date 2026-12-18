@@ -45,7 +45,8 @@ class ThumbnailImageDecoder {
         ext == 'heif' ||
         mimeType == 'image/heic' ||
         mimeType == 'image/heif') {
-      final embedded = await compute(MediaPreviewHelper.extractEmbeddedJpeg, bytes);
+      final embedded =
+          await compute(MediaPreviewHelper.extractEmbeddedJpeg, bytes);
       if (embedded != null) {
         final thumb = await _downsampleAndCompress(embedded);
         if (thumb != null) return thumb;
@@ -68,7 +69,8 @@ class ThumbnailImageDecoder {
     if (AppMimeHelper.jpeg2000Extensions.contains(ext) ||
         mimeType.contains('jp2') ||
         mimeType.contains('jpeg2000')) {
-      final decodedJ2k = await compute(MediaPreviewHelper.decodeJpeg2000, bytes);
+      final decodedJ2k =
+          await compute(MediaPreviewHelper.decodeJpeg2000, bytes);
       if (decodedJ2k != null) {
         final encoded = _resizeAndEncode(decodedJ2k);
         if (encoded != null) return encoded;
@@ -97,7 +99,8 @@ class ThumbnailImageDecoder {
       if (byteData != null) {
         final decoded = img.decodeImage(byteData.buffer.asUint8List());
         if (decoded != null) {
-          final encoded = Uint8List.fromList(img.encodeJpg(decoded, quality: quality));
+          final encoded =
+              Uint8List.fromList(img.encodeJpg(decoded, quality: quality));
           return ThumbnailGenerator.compressUnder50KB(encoded);
         }
       }
@@ -165,12 +168,14 @@ class ThumbnailImageDecoder {
       if (byteData != null) {
         final decoded = img.decodeImage(byteData.buffer.asUint8List());
         if (decoded != null) {
-          final encoded = Uint8List.fromList(img.encodeJpg(decoded, quality: quality));
+          final encoded =
+              Uint8List.fromList(img.encodeJpg(decoded, quality: quality));
           return ThumbnailGenerator.compressUnder50KB(encoded);
         }
       }
     } catch (e) {
-      AppLogger.d('SVG thumbnail rendering failed: $e', tag: 'ThumbnailImageDecoder');
+      AppLogger.d('SVG thumbnail rendering failed: $e',
+          tag: 'ThumbnailImageDecoder');
     }
     return null;
   }
@@ -189,7 +194,8 @@ class ThumbnailImageDecoder {
       if (byteData != null) {
         final decoded = img.decodeImage(byteData.buffer.asUint8List());
         if (decoded != null) {
-          final encoded = Uint8List.fromList(img.encodeJpg(decoded, quality: quality));
+          final encoded =
+              Uint8List.fromList(img.encodeJpg(decoded, quality: quality));
           return ThumbnailGenerator.compressUnder50KB(encoded);
         }
       }
@@ -214,7 +220,8 @@ class ThumbnailImageDecoder {
       }
     }
     final resized = img.copyResize(decoded, width: targetW, height: targetH);
-    final encoded = Uint8List.fromList(img.encodeJpg(resized, quality: quality));
+    final encoded =
+        Uint8List.fromList(img.encodeJpg(resized, quality: quality));
     return ThumbnailGenerator.compressUnder50KB(encoded);
   }
 

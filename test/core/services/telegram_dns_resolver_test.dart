@@ -26,9 +26,12 @@ void main() {
       expect(address!.address, equals('1.2.3.4'));
     });
 
-    test('TC-DNS-02: Falls back to DoH when system DNS lookup throws SocketException', () async {
+    test(
+        'TC-DNS-02: Falls back to DoH when system DNS lookup throws SocketException',
+        () async {
       resolver.lookupDelegate = (host) async {
-        throw const SocketException("Failed host lookup: 'api.telegram.org'", osError: OSError('No address associated with hostname', 7));
+        throw const SocketException("Failed host lookup: 'api.telegram.org'",
+            osError: OSError('No address associated with hostname', 7));
       };
       resolver.dohLookupDelegate = (host) async {
         return InternetAddress('149.154.167.220');
@@ -39,7 +42,9 @@ void main() {
       expect(address!.address, equals('149.154.167.220'));
     });
 
-    test('TC-DNS-03: Falls back to static known IP when both system DNS and DoH fail', () async {
+    test(
+        'TC-DNS-03: Falls back to static known IP when both system DNS and DoH fail',
+        () async {
       resolver.lookupDelegate = (host) async {
         throw const SocketException("Failed host lookup: 'api.telegram.org'");
       };
@@ -49,7 +54,8 @@ void main() {
 
       final address = await resolver.resolve('api.telegram.org');
       expect(address, isNotNull);
-      expect(TelegramDnsResolver.staticFallbackIps.contains(address!.address), isTrue);
+      expect(TelegramDnsResolver.staticFallbackIps.contains(address!.address),
+          isTrue);
     });
 
     test('TC-DNS-04: Caches resolved IP in memory within TTL', () async {

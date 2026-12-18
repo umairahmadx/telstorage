@@ -92,9 +92,12 @@ void main() {
     test('only the vertical axis moves; the horizontal one is already pinned',
         () {
       expect(
-          PdfAndroidSelectionControls.offsetFor(PdfTextSelectionAnchorType.a).dx,
+          PdfAndroidSelectionControls.offsetFor(PdfTextSelectionAnchorType.a)
+              .dx,
           0);
-      expect(PdfAndroidSelectionControls.offsetFor(PdfTextSelectionAnchorType.b).dy,
+      expect(
+          PdfAndroidSelectionControls.offsetFor(PdfTextSelectionAnchorType.b)
+              .dy,
           0);
     });
   });
@@ -103,10 +106,12 @@ void main() {
     test('names the corner MaterialTextSelectionControls anchors on', () {
       // getHandleAnchor: left -> (22, 0), right -> (0, 0).
       expect(
-          PdfAndroidSelectionControls.tipAlignment(TextSelectionHandleType.left),
+          PdfAndroidSelectionControls.tipAlignment(
+              TextSelectionHandleType.left),
           Alignment.topRight);
       expect(
-          PdfAndroidSelectionControls.tipAlignment(TextSelectionHandleType.right),
+          PdfAndroidSelectionControls.tipAlignment(
+              TextSelectionHandleType.right),
           Alignment.topLeft);
     });
   });
@@ -114,25 +119,29 @@ void main() {
   group('sizeFor', () {
     test('tracks the on-screen character height', () {
       expect(
-        PdfAndroidSelectionControls.sizeFor(charHeightOnScreen: 20, dragging: false),
+        PdfAndroidSelectionControls.sizeFor(
+            charHeightOnScreen: 20, dragging: false),
         closeTo(23, 0.01),
       );
       expect(
-        PdfAndroidSelectionControls.sizeFor(charHeightOnScreen: 30, dragging: false),
+        PdfAndroidSelectionControls.sizeFor(
+            charHeightOnScreen: 30, dragging: false),
         closeTo(34.5, 0.01),
       );
     });
 
     test('never shrinks below a findable touch target', () {
       expect(
-        PdfAndroidSelectionControls.sizeFor(charHeightOnScreen: 2, dragging: false),
+        PdfAndroidSelectionControls.sizeFor(
+            charHeightOnScreen: 2, dragging: false),
         20,
       );
     });
 
     test('never balloons into a blob at deep zoom', () {
       expect(
-        PdfAndroidSelectionControls.sizeFor(charHeightOnScreen: 500, dragging: false),
+        PdfAndroidSelectionControls.sizeFor(
+            charHeightOnScreen: 500, dragging: false),
         48,
       );
     });
@@ -179,7 +188,8 @@ void main() {
     }
 
     testWidgets('paints the Material teardrop in brand blue', (tester) async {
-      await pumpAndReadScale(tester, type: PdfTextSelectionAnchorType.a, zoom: 1);
+      await pumpAndReadScale(tester,
+          type: PdfTextSelectionAnchorType.a, zoom: 1);
 
       final painter = tester
           .widget<CustomPaint>(

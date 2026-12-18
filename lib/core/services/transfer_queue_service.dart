@@ -76,7 +76,9 @@ class TransferQueueService {
           final durationSec = duration / 1000.0;
           if (durationSec > 0 && sizeDeltaKb > 0) {
             final calculatedSpeed = sizeDeltaKb / durationSec;
-            if (calculatedSpeed.isFinite && !calculatedSpeed.isNaN && calculatedSpeed > 0) {
+            if (calculatedSpeed.isFinite &&
+                !calculatedSpeed.isNaN &&
+                calculatedSpeed > 0) {
               speed = calculatedSpeed;
             }
           }
@@ -85,7 +87,8 @@ class TransferQueueService {
             final remainingMb = (1.0 - progress) * task.sizeMb;
             final remainingSeconds = (remainingMb * 1024) / speed;
             if (remainingSeconds.isFinite && remainingSeconds > 0) {
-              eta = _formatDuration(Duration(seconds: remainingSeconds.toInt()));
+              eta =
+                  _formatDuration(Duration(seconds: remainingSeconds.toInt()));
             }
           }
 
@@ -111,8 +114,7 @@ class TransferQueueService {
     final statusChanged = status != null && status != task.status;
     final stageChanged =
         currentStage != null && currentStage != task.currentStage;
-    final isTerminal =
-        progress != null && (progress >= 1.0 || progress <= 0.0);
+    final isTerminal = progress != null && (progress >= 1.0 || progress <= 0.0);
     final lastEmit = _lastEmitTimes[id];
     final nowTime = DateTime.now();
     final shouldEmit = statusChanged ||

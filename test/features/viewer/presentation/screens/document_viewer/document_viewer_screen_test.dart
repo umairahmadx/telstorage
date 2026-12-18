@@ -82,7 +82,8 @@ void main() {
         name: 'sheet.xlsx',
         metadataMessageId: 3,
         sizeMb: 2.0,
-        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        mimeType:
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         uploadedAt: DateTime.now(),
         chunkCount: 1,
         sha256Hash: 'h',

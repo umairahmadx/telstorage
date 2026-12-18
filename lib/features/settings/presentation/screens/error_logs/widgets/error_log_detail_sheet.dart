@@ -31,8 +31,7 @@ class ErrorLogDetailSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColorsExtension>()!;
-    final timeStr =
-        DateFormat('yyyy-MM-dd HH:mm:ss.SSS').format(log.timestamp);
+    final timeStr = DateFormat('yyyy-MM-dd HH:mm:ss.SSS').format(log.timestamp);
 
     final (levelColor, effectiveBg, effectiveBorder) = switch (log.level) {
       ErrorLogLevel.error => (
@@ -56,7 +55,6 @@ class ErrorLogDetailSheet extends StatelessWidget {
           colors.borderSubtle,
         ),
     };
-
 
     return Container(
       constraints: BoxConstraints(
@@ -101,7 +99,6 @@ class ErrorLogDetailSheet extends StatelessWidget {
                   backgroundColor: effectiveBg,
                   borderColor: effectiveBorder,
                 ),
-
                 const SizedBox(width: 8),
                 IconButton(
                   icon: Icon(Icons.close_rounded, color: colors.textSecondary),
@@ -191,8 +188,8 @@ class ErrorLogDetailSheet extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: colors.bgSurfaceInset,
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                          color: levelColor.withValues(alpha: 0.3)),
+                      border:
+                          Border.all(color: levelColor.withValues(alpha: 0.3)),
                     ),
                     child: SelectableText(
                       log.errorDetails!,
@@ -314,8 +311,7 @@ class ErrorLogDetailSheet extends StatelessWidget {
                       fullText.writeln('StackTrace:\n${log.stackTrace}');
                     }
 
-                    Clipboard.setData(
-                        ClipboardData(text: fullText.toString()));
+                    Clipboard.setData(ClipboardData(text: fullText.toString()));
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text('Full log copied to clipboard'),

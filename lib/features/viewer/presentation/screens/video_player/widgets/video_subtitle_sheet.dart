@@ -75,7 +75,8 @@ class VideoSubtitleSheet extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: colors.bgSurface,
-        title: Text('Enter Subtitle URL', style: TextStyle(color: colors.textPrimary, fontSize: 16)),
+        title: Text('Enter Subtitle URL',
+            style: TextStyle(color: colors.textPrimary, fontSize: 16)),
         content: TextField(
           controller: textController,
           style: TextStyle(color: colors.textPrimary, fontSize: 14),
@@ -87,16 +88,19 @@ class VideoSubtitleSheet extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: Text('Cancel', style: TextStyle(color: colors.textSecondary)),
+            child:
+                Text('Cancel', style: TextStyle(color: colors.textSecondary)),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: colors.accentPrimary),
+            style:
+                FilledButton.styleFrom(backgroundColor: colors.accentPrimary),
             onPressed: () async {
               final url = textController.text.trim();
               if (url.isNotEmpty) {
                 Navigator.of(ctx).pop();
                 try {
-                  final path = await SubtitleService.instance.fetchSubtitleFromUrl(url);
+                  final path =
+                      await SubtitleService.instance.fetchSubtitleFromUrl(url);
                   onExternalSubtitleLoaded(path);
                 } catch (_) {}
               }
@@ -115,7 +119,8 @@ class VideoSubtitleSheet extends StatelessWidget {
     return SafeArea(
       child: Container(
         margin: const EdgeInsets.all(16),
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.75),
+        constraints:
+            BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.75),
         decoration: BoxDecoration(
           color: colors.bgSurface,
           borderRadius: BorderRadius.circular(20),
@@ -130,7 +135,8 @@ class VideoSubtitleSheet extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
                 child: Row(
                   children: [
-                    Icon(AppIcons.subtitles, color: colors.accentPrimary, size: 20),
+                    Icon(AppIcons.subtitles,
+                        color: colors.accentPrimary, size: 20),
                     const SizedBox(width: 8),
                     Text(
                       'Subtitles & Captions',
@@ -147,20 +153,27 @@ class VideoSubtitleSheet extends StatelessWidget {
 
               // Subtitle Delay / Sync Row
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Row(
                   children: [
-                    Text('Sync Delay:', style: TextStyle(color: colors.textSecondary, fontSize: 13)),
+                    Text('Sync Delay:',
+                        style: TextStyle(
+                            color: colors.textSecondary, fontSize: 13)),
                     const Spacer(),
                     IconButton(
-                      icon: Icon(AppIcons.skipPrevious, color: colors.textPrimary, size: 18),
+                      icon: Icon(AppIcons.skipPrevious,
+                          color: colors.textPrimary, size: 18),
                       tooltip: '-250 ms',
-                      onPressed: () => onDelayAdjusted(const Duration(milliseconds: -250)),
+                      onPressed: () =>
+                          onDelayAdjusted(const Duration(milliseconds: -250)),
                     ),
                     IconButton(
-                      icon: Icon(AppIcons.replay10, color: colors.textPrimary, size: 18),
+                      icon: Icon(AppIcons.replay10,
+                          color: colors.textPrimary, size: 18),
                       tooltip: '-50 ms',
-                      onPressed: () => onDelayAdjusted(const Duration(milliseconds: -50)),
+                      onPressed: () =>
+                          onDelayAdjusted(const Duration(milliseconds: -50)),
                     ),
                     Text(
                       SubtitleService.formatDelay(subtitleDelay),
@@ -172,14 +185,18 @@ class VideoSubtitleSheet extends StatelessWidget {
                       ),
                     ),
                     IconButton(
-                      icon: Icon(AppIcons.forward10, color: colors.textPrimary, size: 18),
+                      icon: Icon(AppIcons.forward10,
+                          color: colors.textPrimary, size: 18),
                       tooltip: '+50 ms',
-                      onPressed: () => onDelayAdjusted(const Duration(milliseconds: 50)),
+                      onPressed: () =>
+                          onDelayAdjusted(const Duration(milliseconds: 50)),
                     ),
                     IconButton(
-                      icon: Icon(AppIcons.skipNext, color: colors.textPrimary, size: 18),
+                      icon: Icon(AppIcons.skipNext,
+                          color: colors.textPrimary, size: 18),
                       tooltip: '+250 ms',
-                      onPressed: () => onDelayAdjusted(const Duration(milliseconds: 250)),
+                      onPressed: () =>
+                          onDelayAdjusted(const Duration(milliseconds: 250)),
                     ),
                   ],
                 ),
@@ -188,8 +205,10 @@ class VideoSubtitleSheet extends StatelessWidget {
 
               // External Subtitle Actions
               ListTile(
-                leading: Icon(AppIcons.search, color: colors.accentPrimary, size: 20),
-                title: Text('Search Online Subtitles', style: TextStyle(color: colors.textPrimary, fontSize: 14)),
+                leading: Icon(AppIcons.search,
+                    color: colors.accentPrimary, size: 20),
+                title: Text('Search Online Subtitles',
+                    style: TextStyle(color: colors.textPrimary, fontSize: 14)),
                 onTap: () {
                   Navigator.of(context).pop();
                   VideoOnlineSubtitleDialog.show(
@@ -200,19 +219,24 @@ class VideoSubtitleSheet extends StatelessWidget {
                 },
               ),
               ListTile(
-                leading: Icon(AppIcons.folderOpen, color: colors.accentPrimary, size: 20),
-                title: Text('Pick Local Subtitle File', style: TextStyle(color: colors.textPrimary, fontSize: 14)),
+                leading: Icon(AppIcons.folderOpen,
+                    color: colors.accentPrimary, size: 20),
+                title: Text('Pick Local Subtitle File',
+                    style: TextStyle(color: colors.textPrimary, fontSize: 14)),
                 onTap: () async {
                   Navigator.of(context).pop();
-                  final path = await SubtitleService.instance.pickLocalSubtitleFile();
+                  final path =
+                      await SubtitleService.instance.pickLocalSubtitleFile();
                   if (path != null) {
                     onExternalSubtitleLoaded(path);
                   }
                 },
               ),
               ListTile(
-                leading: Icon(AppIcons.link, color: colors.accentPrimary, size: 20),
-                title: Text('Enter Subtitle URL', style: TextStyle(color: colors.textPrimary, fontSize: 14)),
+                leading:
+                    Icon(AppIcons.link, color: colors.accentPrimary, size: 20),
+                title: Text('Enter Subtitle URL',
+                    style: TextStyle(color: colors.textPrimary, fontSize: 14)),
                 onTap: () {
                   Navigator.of(context).pop();
                   _promptUrlInput(context, colors);
@@ -222,9 +246,12 @@ class VideoSubtitleSheet extends StatelessWidget {
 
               // Off Option
               ListTile(
-                title: Text('Off', style: TextStyle(color: colors.textPrimary, fontSize: 14)),
-                trailing: (selectedTrack == null || selectedTrack == SubtitleTrack.no())
-                    ? Icon(AppIcons.check, color: colors.accentPrimary, size: 20)
+                title: Text('Off',
+                    style: TextStyle(color: colors.textPrimary, fontSize: 14)),
+                trailing: (selectedTrack == null ||
+                        selectedTrack == SubtitleTrack.no())
+                    ? Icon(AppIcons.check,
+                        color: colors.accentPrimary, size: 20)
                     : null,
                 onTap: () {
                   Navigator.of(context).pop();
@@ -233,19 +260,25 @@ class VideoSubtitleSheet extends StatelessWidget {
               ),
 
               // Tracks List
-              ...tracks.where((t) => t.id != 'no' && t.id != 'auto').map((track) {
+              ...tracks
+                  .where((t) => t.id != 'no' && t.id != 'auto')
+                  .map((track) {
                 final isSelected = selectedTrack?.id == track.id;
                 return ListTile(
                   title: Text(
                     _formatTrackName(track),
                     style: TextStyle(
-                      color: isSelected ? colors.accentPrimary : colors.textPrimary,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                      color: isSelected
+                          ? colors.accentPrimary
+                          : colors.textPrimary,
+                      fontWeight:
+                          isSelected ? FontWeight.bold : FontWeight.normal,
                       fontSize: 14,
                     ),
                   ),
                   trailing: isSelected
-                      ? Icon(AppIcons.check, color: colors.accentPrimary, size: 20)
+                      ? Icon(AppIcons.check,
+                          color: colors.accentPrimary, size: 20)
                       : null,
                   onTap: () {
                     Navigator.of(context).pop();

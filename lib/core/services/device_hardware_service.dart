@@ -42,7 +42,8 @@ class DeviceHardwareService {
       _currentBrightness = brightness.clamp(0.0, 1.0);
       _hasHardwareBrightness = true;
     } catch (e) {
-      _logger.d('Could not read hardware screen brightness, using default fallback: $e');
+      _logger.d(
+          'Could not read hardware screen brightness, using default fallback: $e');
     }
 
     try {
@@ -62,10 +63,12 @@ class DeviceHardwareService {
   Future<void> setScreenBrightness(double brightness) async {
     _currentBrightness = brightness.clamp(0.0, 1.0);
     try {
-      await ScreenBrightness().setApplicationScreenBrightness(_currentBrightness);
+      await ScreenBrightness()
+          .setApplicationScreenBrightness(_currentBrightness);
       _hasHardwareBrightness = true;
     } catch (e) {
-      _logger.d('Hardware screen brightness error (falling back to software): $e');
+      _logger
+          .d('Hardware screen brightness error (falling back to software): $e');
     }
   }
 

@@ -160,7 +160,8 @@ class DownloadService implements DownloadServiceContract {
     DownloadDiskWriter? writer;
     try {
       onProgress(0.0, 'Reading file index…');
-      AppLogger.d('Streaming download to disk: ${record.name}', tag: 'DownloadService');
+      AppLogger.d('Streaming download to disk: ${record.name}',
+          tag: 'DownloadService');
 
       if (record.metadataFileId == null || record.metadataFileId!.isEmpty) {
         throw StateError('Cannot download: file has no remote metadataFileId.');
@@ -168,13 +169,15 @@ class DownloadService implements DownloadServiceContract {
 
       final Uint8List metaBytes =
           await _telegram.downloadByFileId(record.metadataFileId!, priority);
-      final fileMeta = jsonDecode(utf8.decode(metaBytes)) as Map<String, dynamic>;
+      final fileMeta =
+          jsonDecode(utf8.decode(metaBytes)) as Map<String, dynamic>;
       final chunks = (fileMeta['chunks'] as List)
           .map((c) => ChunkInfo.fromJson(c as Map<String, dynamic>))
           .toList();
       final expectedHash = fileMeta['sha256'] as String;
 
-      AppLogger.d('Streaming ${chunks.length} part(s) directly to disk', tag: 'DownloadService');
+      AppLogger.d('Streaming ${chunks.length} part(s) directly to disk',
+          tag: 'DownloadService');
 
       writer = await DownloadDiskWriter.create(
         filename: record.name,
@@ -219,7 +222,8 @@ class DownloadService implements DownloadServiceContract {
       if (writer != null) {
         await writer.abort();
       }
-      AppLogger.e('Stream-to-disk download failed: $e', tag: 'DownloadService', error: e);
+      AppLogger.e('Stream-to-disk download failed: $e',
+          tag: 'DownloadService', error: e);
       if (e is FileCorruptedException || e is StateError) rethrow;
       throw Exception('Download failed: $e');
     }

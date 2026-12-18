@@ -18,7 +18,8 @@ class LyricLine {
   });
 
   /// Regular expression matching standard LRC timestamp tags like [mm:ss.xx] or [mm:ss.xxx].
-  static final RegExp _timestampRegex = RegExp(r'\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]');
+  static final RegExp _timestampRegex =
+      RegExp(r'\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]');
 
   /// Parses a raw .lrc string into a chronologically sorted list of [LyricLine]s.
   static List<LyricLine> parseLrc(String rawLrc) {
@@ -32,7 +33,8 @@ class LyricLine {
       if (line.isEmpty) continue;
 
       // Skip metadata tags like [ti:], [ar:], [al:], etc.
-      if (RegExp(r'^\[(ti|ar|al|by|offset|length|re|ve):', caseSensitive: false).hasMatch(line)) {
+      if (RegExp(r'^\[(ti|ar|al|by|offset|length|re|ve):', caseSensitive: false)
+          .hasMatch(line)) {
         continue;
       }
 

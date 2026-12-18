@@ -88,45 +88,98 @@ void main() {
 
   group('BrowserFilterHelper.matchesCategory Unit Tests', () {
     test('Image file matches image and images category filter', () {
-      expect(BrowserFilterHelper.matchesCategory(imgFile, AppConstants.categoryImages), isTrue);
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              imgFile, AppConstants.categoryImages),
+          isTrue);
       expect(BrowserFilterHelper.matchesCategory(imgFile, 'images'), isTrue);
-      expect(BrowserFilterHelper.matchesCategory(imgFile, AppConstants.categoryVideos), isFalse);
-      expect(BrowserFilterHelper.matchesCategory(imgFile, AppConstants.categoryDocuments), isFalse);
-      expect(BrowserFilterHelper.matchesCategory(imgFile, AppConstants.categoryAudio), isFalse);
-      expect(BrowserFilterHelper.matchesCategory(imgFile, AppConstants.categoryArchives), isFalse);
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              imgFile, AppConstants.categoryVideos),
+          isFalse);
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              imgFile, AppConstants.categoryDocuments),
+          isFalse);
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              imgFile, AppConstants.categoryAudio),
+          isFalse);
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              imgFile, AppConstants.categoryArchives),
+          isFalse);
     });
 
     test('Video file matches video and videos category filter', () {
-      expect(BrowserFilterHelper.matchesCategory(vidFile, AppConstants.categoryVideos), isTrue);
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              vidFile, AppConstants.categoryVideos),
+          isTrue);
       expect(BrowserFilterHelper.matchesCategory(vidFile, 'videos'), isTrue);
-      expect(BrowserFilterHelper.matchesCategory(vidFile, AppConstants.categoryImages), isFalse);
-      expect(BrowserFilterHelper.matchesCategory(vidFile, AppConstants.categoryAudio), isFalse);
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              vidFile, AppConstants.categoryImages),
+          isFalse);
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              vidFile, AppConstants.categoryAudio),
+          isFalse);
     });
 
     test('Audio file matches audio category filter', () {
-      expect(BrowserFilterHelper.matchesCategory(audioFile, AppConstants.categoryAudio), isTrue);
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              audioFile, AppConstants.categoryAudio),
+          isTrue);
       expect(BrowserFilterHelper.matchesCategory(audioFile, 'audio'), isTrue);
-      expect(BrowserFilterHelper.matchesCategory(audioFile, AppConstants.categoryVideos), isFalse);
-      expect(BrowserFilterHelper.matchesCategory(audioFile, AppConstants.categoryImages), isFalse);
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              audioFile, AppConstants.categoryVideos),
+          isFalse);
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              audioFile, AppConstants.categoryImages),
+          isFalse);
     });
 
     test('Document file matches document and docs category filter', () {
-      expect(BrowserFilterHelper.matchesCategory(docFile, AppConstants.categoryDocuments), isTrue);
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              docFile, AppConstants.categoryDocuments),
+          isTrue);
       expect(BrowserFilterHelper.matchesCategory(docFile, 'docs'), isTrue);
-      expect(BrowserFilterHelper.matchesCategory(docFile, AppConstants.categoryImages), isFalse);
-      expect(BrowserFilterHelper.matchesCategory(docFile, AppConstants.categoryArchives), isFalse);
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              docFile, AppConstants.categoryImages),
+          isFalse);
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              docFile, AppConstants.categoryArchives),
+          isFalse);
     });
 
     test('Archive file matches archive and archives category filter', () {
-      expect(BrowserFilterHelper.matchesCategory(archiveFile, AppConstants.categoryArchives), isTrue);
-      expect(BrowserFilterHelper.matchesCategory(archiveFile, 'archives'), isTrue);
-      expect(BrowserFilterHelper.matchesCategory(archiveFile, AppConstants.categoryDocuments), isFalse);
-      expect(BrowserFilterHelper.matchesCategory(archiveFile, AppConstants.categoryAudio), isFalse);
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              archiveFile, AppConstants.categoryArchives),
+          isTrue);
+      expect(
+          BrowserFilterHelper.matchesCategory(archiveFile, 'archives'), isTrue);
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              archiveFile, AppConstants.categoryDocuments),
+          isFalse);
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              archiveFile, AppConstants.categoryAudio),
+          isFalse);
     });
   });
 
   group('BrowserFilterHelper.loadAndFilterContents Unit Tests', () {
-    test('Filtering by category isolates matching files and suppresses folders', () {
+    test('Filtering by category isolates matching files and suppresses folders',
+        () {
       final repo = _FakeStorageRepo(
         files: [imgFile, vidFile, docFile, audioFile, archiveFile],
         folders: [

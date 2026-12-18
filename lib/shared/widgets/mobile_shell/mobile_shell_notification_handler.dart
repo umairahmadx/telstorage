@@ -28,13 +28,16 @@ class MobileShellNotificationHandler {
 
     if (actionId != null && actionId.isNotEmpty) {
       if (actionId.startsWith('pause_')) {
-        TransferQueueService.instance.pauseTask(actionId.replaceFirst('pause_', ''));
+        TransferQueueService.instance
+            .pauseTask(actionId.replaceFirst('pause_', ''));
         return;
       } else if (actionId.startsWith('resume_')) {
-        TransferQueueService.instance.resumeTask(actionId.replaceFirst('resume_', ''));
+        TransferQueueService.instance
+            .resumeTask(actionId.replaceFirst('resume_', ''));
         return;
       } else if (actionId.startsWith('cancel_')) {
-        TransferQueueService.instance.cancelTask(actionId.replaceFirst('cancel_', ''));
+        TransferQueueService.instance
+            .cancelTask(actionId.replaceFirst('cancel_', ''));
         return;
       } else if (actionId.startsWith('open_path:')) {
         FileOpenerHelper.openFile(

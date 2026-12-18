@@ -80,8 +80,7 @@ void main() {
     await stateBox.put('backup_sources_seeded', true);
 
     mockService = _MockUiBackupService(
-      manualEligibility:
-          const BackupEligibility(BackupBlockReason.ready),
+      manualEligibility: const BackupEligibility(BackupBlockReason.ready),
       ledgerBox: ledgerBox,
     );
     AutoBackupScheduler.instance.configureService(mockService);

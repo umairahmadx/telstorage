@@ -69,7 +69,8 @@ void main() {
   });
 
   group('Progressive Image Swapping Reproduction Tests', () {
-    test('TC-SWAP-01: HEIC / HEIF bypasses embedded JPEG scanner with 0 delay', () async {
+    test('TC-SWAP-01: HEIC / HEIF bypasses embedded JPEG scanner with 0 delay',
+        () async {
       // Simulate an HEIC file payload (e.g. ftyp heic header)
       final heicData = Uint8List(1024);
       heicData[4] = 0x66; // 'f'
@@ -94,7 +95,8 @@ void main() {
           reason: 'HEIC must not spend time scanning for embedded JPEG stream');
     });
 
-    testWidgets('TC-SWAP-02: ImageZoomPage retains thumbnail while full-res image is decoding',
+    testWidgets(
+        'TC-SWAP-02: ImageZoomPage retains thumbnail while full-res image is decoding',
         (tester) async {
       final file = FileRecord(
         fileId: 'img_test_swap',
@@ -142,7 +144,8 @@ void main() {
 
       final fullImageWidget = tester.widget<Image>(fullImageFinder.first);
       expect(fullImageWidget.frameBuilder, isNotNull,
-          reason: 'Image widget must configure frameBuilder to prevent black dip during async decode');
+          reason:
+              'Image widget must configure frameBuilder to prevent black dip during async decode');
     });
   });
 }

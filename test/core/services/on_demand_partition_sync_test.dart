@@ -82,7 +82,8 @@ void main() {
   late MockTelegramService mockTelegram;
 
   setUp(() async {
-    tempDir = await Directory.systemTemp.createTemp('telstorage_partition_test_');
+    tempDir =
+        await Directory.systemTemp.createTemp('telstorage_partition_test_');
     Hive.init(tempDir.path);
 
     if (!Hive.isAdapterRegistered(0)) {
@@ -124,7 +125,8 @@ void main() {
   });
 
   group('On-Demand Partitioning & Bootstrap Tests', () {
-    test('TC-01: Bootstrap sync immediately seeds recent files and root partition, leaving subfolders unpartitioned',
+    test(
+        'TC-01: Bootstrap sync immediately seeds recent files and root partition, leaving subfolders unpartitioned',
         () async {
       final recentRef = FileRef(
         fileId: 'recent_001',
@@ -207,16 +209,19 @@ void main() {
 
       // Verify root partition ETag message ID is recorded
       expect(
-          hiveService.getFolderPartitionMessageId(AppConstants.rootFolderPartitionId),
+          hiveService
+              .getFolderPartitionMessageId(AppConstants.rootFolderPartitionId),
           201);
 
       // Verify subfolder partition was NOT fetched during bootstrap
       expect(hiveService.getFile('sub_001'), isNull);
       expect(hiveService.getFolderPartitionMessageId('folder_sub'), isNull);
-      expect(mockMetadataService.fetchPartitionCallCount, 1); // Only root was fetched!
+      expect(mockMetadataService.fetchPartitionCallCount,
+          1); // Only root was fetched!
     });
 
-    test('TC-02: On-demand sync fetches subfolder partition and subsequent call uses ETag cache hit',
+    test(
+        'TC-02: On-demand sync fetches subfolder partition and subsequent call uses ETag cache hit',
         () async {
       final subfolderRef = FileRef(
         fileId: 'sub_001',
@@ -261,7 +266,8 @@ void main() {
       expect(hiveService.getFolderPartitionMessageId('folder_sub'), isNull);
 
       // First fetch: on-demand network call
-      final didUpdate = await syncService.syncFolderPartition('folder_sub', meta: mockMeta);
+      final didUpdate =
+          await syncService.syncFolderPartition('folder_sub', meta: mockMeta);
       expect(didUpdate, isTrue);
       expect(mockMetadataService.fetchPartitionCallCount, 1);
       expect(hiveService.getFolderPartitionMessageId('folder_sub'), 301);
@@ -271,10 +277,12 @@ void main() {
       final didUpdateSecond =
           await syncService.syncFolderPartition('folder_sub', meta: mockMeta);
       expect(didUpdateSecond, isFalse);
-      expect(mockMetadataService.fetchPartitionCallCount, 1); // No new network call!
+      expect(mockMetadataService.fetchPartitionCallCount,
+          1); // No new network call!
     });
 
-    test('TC-03: Deleting an uncached folder cleans remote partition, file messages, and stats without orphans',
+    test(
+        'TC-03: Deleting an uncached folder cleans remote partition, file messages, and stats without orphans',
         () async {
       final remoteRef = FileRef(
         fileId: 'unindexed_file',
@@ -293,7 +301,10 @@ void main() {
         totalFiles: 1,
         metadataMessageId: 100,
         folders: [
-          Folder(id: 'folder_uncached', name: 'Old Archives', createdAt: DateTime.now()),
+          Folder(
+              id: 'folder_uncached',
+              name: 'Old Archives',
+              createdAt: DateTime.now()),
         ],
         folderPartitionsMap: {
           'folder_uncached': 999, // Remote partition message ID
@@ -331,11 +342,14 @@ void main() {
       );
 
       // Verify remote partition message and remote file metadata message were deleted on Telegram
-      expect(mockTelegram.deletedMessageIds, contains(444)); // remote file message
-      expect(mockTelegram.deletedMessageIds, contains(999)); // remote partition message
+      expect(
+          mockTelegram.deletedMessageIds, contains(444)); // remote file message
+      expect(mockTelegram.deletedMessageIds,
+          contains(999)); // remote partition message
 
       // Verify partition is removed from metadata
-      expect(mockMeta.folderPartitionsMap.containsKey('folder_uncached'), isFalse);
+      expect(
+          mockMeta.folderPartitionsMap.containsKey('folder_uncached'), isFalse);
       expect(mockMeta.folders.any((f) => f.id == 'folder_uncached'), isFalse);
       expect(mockMeta.totalFiles, 0);
       expect(mockMeta.storageUsedMb, 0.0);
@@ -343,7 +357,8 @@ void main() {
       expect(mockMeta.categories['archives']?.sizeMb, 0.0);
     });
 
-    test('TC-04: ensureFolderTreeSynced throws OfflineException if an uncached folder is tapped offline',
+    test(
+        'TC-04: ensureFolderTreeSynced throws OfflineException if an uncached folder is tapped offline',
         () async {
       final mockMeta = AppMetadata(
         owner: 'test@user.com',
@@ -351,7 +366,10 @@ void main() {
         totalFiles: 1,
         metadataMessageId: 100,
         folders: [
-          Folder(id: 'folder_offline', name: 'Offline Folder', createdAt: DateTime.now()),
+          Folder(
+              id: 'folder_offline',
+              name: 'Offline Folder',
+              createdAt: DateTime.now()),
         ],
         folderPartitionsMap: {
           'folder_offline': 555,
@@ -371,7 +389,10 @@ void main() {
 
       // Save folder in Hive (discovered from metadata)
       await hiveService.saveFolder(
-        FolderRecord(id: 'folder_offline', name: 'Offline Folder', createdAt: DateTime.now()),
+        FolderRecord(
+            id: 'folder_offline',
+            name: 'Offline Folder',
+            createdAt: DateTime.now()),
       );
 
       // Simulate offline mode

@@ -72,7 +72,15 @@ class Mp4FastStartProjector {
 
   /// Container box types that contain child boxes (must recurse into them for stco/co64 patching).
   static const _containerTypes = {
-    'moov', 'trak', 'mdia', 'minf', 'stbl', 'edts', 'dinf', 'udta', 'mvex',
+    'moov',
+    'trak',
+    'mdia',
+    'minf',
+    'stbl',
+    'edts',
+    'dinf',
+    'udta',
+    'mvex',
   };
 
   /// Maximum moov size to load into RAM (200 MB).
@@ -115,7 +123,8 @@ class Mp4FastStartProjector {
     }
   }
 
-  static Future<Mp4FastStartProjector?> _analyze(String filePath, int fileSize) async {
+  static Future<Mp4FastStartProjector?> _analyze(
+      String filePath, int fileSize) async {
     final file = File(filePath);
     final raf = await file.open(mode: FileMode.read);
 
@@ -124,13 +133,13 @@ class Mp4FastStartProjector {
       if (boxes.isEmpty) return null;
 
       final moovInfo = boxes.cast<_BoxInfo?>().firstWhere(
-        (b) => b?.type == 'moov',
-        orElse: () => null,
-      );
+            (b) => b?.type == 'moov',
+            orElse: () => null,
+          );
       final mdatInfo = boxes.cast<_BoxInfo?>().firstWhere(
-        (b) => b?.type == 'mdat',
-        orElse: () => null,
-      );
+            (b) => b?.type == 'mdat',
+            orElse: () => null,
+          );
 
       if (moovInfo == null || mdatInfo == null) return null;
 
@@ -150,7 +159,8 @@ class Mp4FastStartProjector {
       // Read moov box into RAM and patch chunk offsets.
       await raf.setPosition(moovInfo.offset);
       final moovBytes = Uint8List.fromList(await raf.read(moovInfo.size));
-      final patchSuccess = _patchChunkOffsets(moovBytes, moovInfo.size, moovInfo.size);
+      final patchSuccess =
+          _patchChunkOffsets(moovBytes, moovInfo.size, moovInfo.size);
 
       // Enterprise guard: stco 32-bit overflow detected (file >4 GB using stco instead of co64).
       if (!patchSuccess) {
@@ -298,7 +308,8 @@ class Mp4FastStartProjector {
   }
 
   /// Patches stco 32-bit offsets. Returns false if any offset would overflow uint32.
-  static bool _patchStco32(ByteData bd, int contentStart, int boxEnd, int delta) {
+  static bool _patchStco32(
+      ByteData bd, int contentStart, int boxEnd, int delta) {
     if (contentStart + 8 > boxEnd) return true;
     final entryCount = bd.getUint32(contentStart + 4);
     for (var i = 0; i < entryCount; i++) {
@@ -312,7 +323,8 @@ class Mp4FastStartProjector {
     return true;
   }
 
-  static void _patchCo6464(ByteData bd, int contentStart, int boxEnd, int delta) {
+  static void _patchCo6464(
+      ByteData bd, int contentStart, int boxEnd, int delta) {
     if (contentStart + 8 > boxEnd) return;
     final entryCount = bd.getUint32(contentStart + 4);
     for (var i = 0; i < entryCount; i++) {
@@ -341,7 +353,8 @@ class Mp4FastStartProjector {
 
         if (start < segEnd && clampedEnd > segStart) {
           final readStart = (start > segStart) ? start - segStart : 0;
-          final readEnd = (clampedEnd < segEnd) ? clampedEnd - segStart : seg.length;
+          final readEnd =
+              (clampedEnd < segEnd) ? clampedEnd - segStart : seg.length;
           final readLen = readEnd - readStart;
 
           if (seg.isMemory && _patchedMoov != null) {

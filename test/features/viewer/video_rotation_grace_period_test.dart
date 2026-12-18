@@ -86,14 +86,16 @@ void main() {
           'DeviceOrientation.landscapeRight',
         ]),
       );
-      expect(orientationCalls.last, isNot(contains('DeviceOrientation.portraitUp')));
+      expect(orientationCalls.last,
+          isNot(contains('DeviceOrientation.portraitUp')));
 
       // Advance by 5 seconds: must STAY locked to landscape without gyro reversion
       await tester.pump(const Duration(seconds: 5));
       expect(
         orientationCalls.last,
         isNot(contains('DeviceOrientation.portraitUp')),
-        reason: 'Player must remain locked to landscape without gyro auto-revert',
+        reason:
+            'Player must remain locked to landscape without gyro auto-revert',
       );
 
       // Tap rotate button again to return to portrait

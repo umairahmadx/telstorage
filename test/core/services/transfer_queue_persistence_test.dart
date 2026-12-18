@@ -118,7 +118,9 @@ void main() {
       expect(transferQueue.tasks.first.status, TransferStatus.completed);
     });
 
-    test('TC-06: Status changes notify listeners immediately without throttling delay', () {
+    test(
+        'TC-06: Status changes notify listeners immediately without throttling delay',
+        () {
       final task = TransferTask(
         id: 'file_006',
         name: 'video.mov',

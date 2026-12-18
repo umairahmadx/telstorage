@@ -8,8 +8,8 @@
   <p>Upload, organize, stream, back up, and restore files with a cross-platform Flutter client — no dedicated file server required.</p>
 
   <p>
-    <a href="https://github.com/umairahmadx/telstorage/releases/tag/v1.2.1">
-      <img src="https://img.shields.io/badge/release-v1.2.1-4A6CF7?style=flat-square" alt="Latest release v1.2.1" />
+    <a href="https://github.com/umairahmadx/telstorage/releases/tag/v1.2.2">
+      <img src="https://img.shields.io/badge/release-v1.2.2-4A6CF7?style=flat-square" alt="Latest release v1.2.2" />
     </a>
     <a href="https://github.com/umairahmadx/telstorage/actions/workflows/flutter_ci.yml">
       <img src="https://github.com/umairahmadx/telstorage/actions/workflows/flutter_ci.yml/badge.svg" alt="Flutter CI" />
@@ -41,7 +41,7 @@ TelStorage is an offline-first Flutter application that uses the [Telegram Bot A
 
 Authentication uses a self-hosted [Google Apps Script](https://developers.google.com/apps-script) endpoint backed by a Google Sheet. There is no TelStorage-operated server in the storage or authentication path.
 
-> **Project status:** active development · **Primary target:** Android · **License:** [MIT](LICENSE) · **Current version:** `1.2.1+2`
+> **Project status:** active development · **Primary target:** Android · **License:** [MIT](LICENSE) · **Current version:** `1.2.2+3`
 
 ## Features
 
@@ -393,14 +393,14 @@ Detailed workflow and engineering rules live in [`.agents/AGENTS.md`](.agents/AG
 
 [`release.yml`](.github/workflows/release.yml) publishes a GitHub Release when a `v*` tag is pushed (or by manual dispatch). The workflow:
 
-- Verifies that the tag matches `pubspec.yaml` (`v1.2.1` → `version: 1.2.1+2`).
+- Verifies that the tag matches `pubspec.yaml` (`v1.2.2` → `version: 1.2.2+3`).
 - Builds split-per-ABI and universal APKs.
 - Writes `SHA256SUMS.txt` with SHA-256 checksums.
 - Publishes APK artifacts, checksums, release notes, and generated release notes.
 
 Release signing uses repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Without a keystore secret the workflow produces a debug-signed build marked as a pre-release.
 
-**Current version:** `1.2.1+2` · **Latest tag:** [`v1.2.1`](https://github.com/umairahmadx/telstorage/releases/tag/v1.2.1)
+**Current version:** `1.2.2+3` · **Latest tag:** [`v1.2.2`](https://github.com/umairahmadx/telstorage/releases/tag/v1.2.2)
 
 ### Versioning
 

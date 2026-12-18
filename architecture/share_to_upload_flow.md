@@ -22,7 +22,7 @@
 
 Android `SEND`/`SEND_MULTIPLE` entry points, cold/warm intent intake, the destination sheet, and adaptation into the existing `UploadTask`/`UploadBloc` queue are implemented. The app also cleans app-owned shared copies after upload, cancel, or dismissal. `UploadFilePickerHelper` remains unchanged for in-app picking.
 
-The iOS share sheet is not wired yet. It needs a Share Extension target, shared App Group storage, and Xcode project/signing configuration; adding only Dart code or an iOS URL scheme is insufficient. The current Windows environment cannot build or sign that target, so test the extension and app handoff in Xcode on macOS before treating iOS as supported.
+The iOS share sheet is not wired yet. It needs a Share Extension target, shared App Group storage, and Xcode project/signing configuration; adding only Dart code or an iOS URL scheme is insufficient. The extension and app handoff must be built and tested in Xcode on macOS before treating iOS share intake as supported.
 
 ## Acceptance checks
 

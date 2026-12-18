@@ -61,9 +61,12 @@ void main() {
   });
 
   group('DownloadService.downloadFileToDisk Tests', () {
-    test('TC-01: Streams multi-chunk file directly to explicitTargetPath with SHA-256 validation', () async {
+    test(
+        'TC-01: Streams multi-chunk file directly to explicitTargetPath with SHA-256 validation',
+        () async {
       final chunk1 = Uint8List.fromList(List.generate(10000, (i) => i % 256));
-      final chunk2 = Uint8List.fromList(List.generate(10000, (i) => (i + 50) % 256));
+      final chunk2 =
+          Uint8List.fromList(List.generate(10000, (i) => (i + 50) % 256));
       final combined = Uint8List.fromList([...chunk1, ...chunk2]);
       final expectedHash = sha256.convert(combined).toString();
 
@@ -86,8 +89,20 @@ void main() {
         'chunk_count': 2,
         'sha256': expectedHash,
         'chunks': [
-          {'index': 1, 'message_id': 101, 'file_id': 'c1', 'size_mb': 0.01, 'part_name': 'p1'},
-          {'index': 2, 'message_id': 102, 'file_id': 'c2', 'size_mb': 0.01, 'part_name': 'p2'},
+          {
+            'index': 1,
+            'message_id': 101,
+            'file_id': 'c1',
+            'size_mb': 0.01,
+            'part_name': 'p1'
+          },
+          {
+            'index': 2,
+            'message_id': 102,
+            'file_id': 'c2',
+            'size_mb': 0.01,
+            'part_name': 'p2'
+          },
         ],
       });
 
@@ -114,9 +129,12 @@ void main() {
       expect(progressUpdates.last, equals(1.0));
     });
 
-    test('TC-02: Corrupted chunk throws FileCorruptedException and cleans up temporary staging file', () async {
+    test(
+        'TC-02: Corrupted chunk throws FileCorruptedException and cleans up temporary staging file',
+        () async {
       final chunk1 = Uint8List.fromList(List.generate(5000, (i) => i % 256));
-      final chunk2 = Uint8List.fromList(List.generate(5000, (i) => (i + 10) % 256));
+      final chunk2 =
+          Uint8List.fromList(List.generate(5000, (i) => (i + 10) % 256));
       final combined = Uint8List.fromList([...chunk1, ...chunk2]);
       final expectedHash = sha256.convert(combined).toString();
 
@@ -139,15 +157,29 @@ void main() {
         'chunk_count': 2,
         'sha256': expectedHash,
         'chunks': [
-          {'index': 1, 'message_id': 201, 'file_id': 'corrupt_c1', 'size_mb': 0.005, 'part_name': 'p1'},
-          {'index': 2, 'message_id': 202, 'file_id': 'corrupt_c2', 'size_mb': 0.005, 'part_name': 'p2'},
+          {
+            'index': 1,
+            'message_id': 201,
+            'file_id': 'corrupt_c1',
+            'size_mb': 0.005,
+            'part_name': 'p1'
+          },
+          {
+            'index': 2,
+            'message_id': 202,
+            'file_id': 'corrupt_c2',
+            'size_mb': 0.005,
+            'part_name': 'p2'
+          },
         ],
       });
 
-      fakeTelegram.files['meta_corrupt'] = Uint8List.fromList(utf8.encode(metaJson));
+      fakeTelegram.files['meta_corrupt'] =
+          Uint8List.fromList(utf8.encode(metaJson));
       fakeTelegram.files['corrupt_c1'] = chunk1;
       // Corrupt chunk 2 with different bytes
-      fakeTelegram.files['corrupt_c2'] = Uint8List.fromList(List.filled(5000, 99));
+      fakeTelegram.files['corrupt_c2'] =
+          Uint8List.fromList(List.filled(5000, 99));
 
       final targetPath = '${tempDir.path}/corrupt_target.bin';
 
@@ -166,7 +198,8 @@ void main() {
       expect(remainingFiles, isEmpty);
     });
 
-    test('TC-03: User cancellation mid-stream deletes temporary staging file', () async {
+    test('TC-03: User cancellation mid-stream deletes temporary staging file',
+        () async {
       final chunk1 = Uint8List.fromList(List.filled(5000, 1));
       final chunk2 = Uint8List.fromList(List.filled(5000, 2));
 
@@ -189,12 +222,25 @@ void main() {
         'chunk_count': 2,
         'sha256': 'dummy_hash',
         'chunks': [
-          {'index': 1, 'message_id': 301, 'file_id': 'cancel_c1', 'size_mb': 0.005, 'part_name': 'p1'},
-          {'index': 2, 'message_id': 302, 'file_id': 'cancel_c2', 'size_mb': 0.005, 'part_name': 'p2'},
+          {
+            'index': 1,
+            'message_id': 301,
+            'file_id': 'cancel_c1',
+            'size_mb': 0.005,
+            'part_name': 'p1'
+          },
+          {
+            'index': 2,
+            'message_id': 302,
+            'file_id': 'cancel_c2',
+            'size_mb': 0.005,
+            'part_name': 'p2'
+          },
         ],
       });
 
-      fakeTelegram.files['meta_cancel'] = Uint8List.fromList(utf8.encode(metaJson));
+      fakeTelegram.files['meta_cancel'] =
+          Uint8List.fromList(utf8.encode(metaJson));
       fakeTelegram.files['cancel_c1'] = chunk1;
       fakeTelegram.files['cancel_c2'] = chunk2;
 
@@ -218,7 +264,8 @@ void main() {
           (_, __) {},
           explicitTargetPath: targetPath,
         ),
-        throwsA(isA<Exception>().having((e) => e.toString(), 'message', contains('cancelled by user'))),
+        throwsA(isA<Exception>().having(
+            (e) => e.toString(), 'message', contains('cancelled by user'))),
       );
 
       expect(File(targetPath).existsSync(), isFalse);

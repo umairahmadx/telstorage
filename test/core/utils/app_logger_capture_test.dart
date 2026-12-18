@@ -47,9 +47,7 @@ void main() {
       final logs = ErrorLogService.instance.logsNotifier.value;
       expect(logs.any((l) => l.message == 'scan page fetched'), isTrue);
       expect(
-        logs
-            .firstWhere((l) => l.message == 'scan page fetched')
-            .level,
+        logs.firstWhere((l) => l.message == 'scan page fetched').level,
         equals(ErrorLogLevel.debug),
       );
     });
@@ -85,8 +83,7 @@ void main() {
     test('error messages auto-attach a non-empty stack trace', () async {
       AppLogger.e('background pass crashed', tag: 'AutoBackup');
 
-      final record =
-          ErrorLogService.instance.logsNotifier.value.last;
+      final record = ErrorLogService.instance.logsNotifier.value.last;
       expect(record.stackTrace, isNotNull);
       expect(record.stackTrace!.isNotEmpty, isTrue);
       expect(record.stackTrace, contains('app_logger_capture_test'));

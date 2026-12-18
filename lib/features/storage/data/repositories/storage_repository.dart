@@ -49,17 +49,18 @@ class StorageRepository implements StorageRepositoryContract {
   double getTotalSizeMb() => _hive.totalSizeMb;
   int getTotalFiles() => _hive.totalFiles;
   Future<String?> getUserEmail() => AuthService.instance.getEmail();
-  int getTotalShares() => ServiceLocator.instance.webShareQueue.allShares.length;
+  int getTotalShares() =>
+      ServiceLocator.instance.webShareQueue.allShares.length;
 
-  WebShareJob? getWebShareJob(String fileId) => ServiceLocator
-      .instance.webShareQueue.allShares
-      .where((s) => s.fileId == fileId)
-      .firstOrNull;
+  WebShareJob? getWebShareJob(String fileId) =>
+      ServiceLocator.instance.webShareQueue.allShares
+          .where((s) => s.fileId == fileId)
+          .firstOrNull;
 
-  int getTotalCompletedDownloads() => ServiceLocator
-      .instance.downloadQueue.allJobs
-      .where((j) => j.isComplete)
-      .length;
+  int getTotalCompletedDownloads() =>
+      ServiceLocator.instance.downloadQueue.allJobs
+          .where((j) => j.isComplete)
+          .length;
 
   @override
   List<FileRecord> get currentFiles => _hive.allFiles;
@@ -235,14 +236,16 @@ class StorageRepository implements StorageRepositoryContract {
         payload: {
           'folderId': folderId,
           'folderIds': folderIds.toList(),
-          'fileSnapshots': files.map((file) => {
-            'fileId': file.fileId,
-            'metadataMessageId': file.metadataMessageId,
-            'metadataFileId': file.metadataFileId,
-            'sizeMb': file.sizeMb,
-            'mimeType': file.mimeType,
-            'folderId': file.folderId,
-          }).toList(),
+          'fileSnapshots': files
+              .map((file) => {
+                    'fileId': file.fileId,
+                    'metadataMessageId': file.metadataMessageId,
+                    'metadataFileId': file.metadataFileId,
+                    'sizeMb': file.sizeMb,
+                    'mimeType': file.mimeType,
+                    'folderId': file.folderId,
+                  })
+              .toList(),
         },
         timestamp: DateTime.now(),
       );
@@ -382,7 +385,11 @@ class StorageRepository implements StorageRepositoryContract {
     final pending = PendingAction(
       id: const Uuid().v4(),
       actionType: AppConstants.actionMoveFile,
-      payload: {'fileId': fileId, 'folderId': newFolderId, 'oldFolderId': oldFolderId},
+      payload: {
+        'fileId': fileId,
+        'folderId': newFolderId,
+        'oldFolderId': oldFolderId
+      },
       timestamp: DateTime.now(),
     );
     await _pendingBox.put(pending.id, pending);
@@ -429,7 +436,12 @@ class StorageRepository implements StorageRepositoryContract {
       final pending = PendingAction(
         id: const Uuid().v4(),
         actionType: AppConstants.actionCopyFile,
-        payload: {'originalFileId': fileId, 'newFileId': newFileId, 'newName': newName, 'targetFolderId': targetFolderId},
+        payload: {
+          'originalFileId': fileId,
+          'newFileId': newFileId,
+          'newName': newName,
+          'targetFolderId': targetFolderId
+        },
         timestamp: DateTime.now(),
       );
       await _pendingBox.put(pending.id, pending);
@@ -450,10 +462,12 @@ class StorageRepository implements StorageRepositoryContract {
       }
 
       final payload = {
-        'fileId': fileId, 'sizeMb': record.sizeMb,
+        'fileId': fileId,
+        'sizeMb': record.sizeMb,
         'metadataMessageId': record.metadataMessageId,
         'metadataFileId': record.metadataFileId,
-        'mimeType': record.mimeType, 'folderId': record.folderId,
+        'mimeType': record.mimeType,
+        'folderId': record.folderId,
         'sha256': record.sha256Hash,
       };
 

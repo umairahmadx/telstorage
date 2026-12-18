@@ -61,13 +61,8 @@ jobs:
       - name: Static analysis (fatal infos)
         run: flutter analyze --fatal-infos
 
-      # Report-only until the tree is one-time formatted; never blocks the build.
-      - name: Formatting check (advisory)
-        continue-on-error: true
-        run: |
-          dart format --output=none --set-exit-if-changed lib test \
-            && echo "All files formatted" \
-            || echo "::warning::Some files are not dart-format clean"
+      - name: Formatting check
+        run: dart format --output=none --set-exit-if-changed lib test
 
   # ── 2. Tests: full suite with coverage + machine-readable report ────────────
   test:
@@ -154,12 +149,6 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
-
-      - name: Cache Android CMake
-        uses: actions/cache@v6
-        with:
-          path: /usr/local/lib/android/sdk/cmake
-          key: ${{ runner.os }}-cmake-3.22.1
 
       - name: Accept licenses & pre-install CMake
         run: |

@@ -101,8 +101,7 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
 
   void _startProgressPolling() {
     _progressPollTimer?.cancel();
-    _progressPollTimer =
-        Timer.periodic(const Duration(milliseconds: 400), (_) {
+    _progressPollTimer = Timer.periodic(const Duration(milliseconds: 400), (_) {
       if (!mounted) return;
       try {
         if (!ServiceLocator.instance.isInitialized) return;
@@ -129,9 +128,8 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(job.error ?? 'Upload to storage.to failed'),
-              backgroundColor: Theme.of(context)
-                  .extension<AppColorsExtension>()!
-                  .error,
+              backgroundColor:
+                  Theme.of(context).extension<AppColorsExtension>()!.error,
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -162,7 +160,8 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
     final pwd = _setPassword && _passCtrl.text.trim().isNotEmpty
         ? _passCtrl.text.trim()
         : null;
-    final slug = _slugCtrl.text.trim().isNotEmpty ? _slugCtrl.text.trim() : null;
+    final slug =
+        _slugCtrl.text.trim().isNotEmpty ? _slugCtrl.text.trim() : null;
 
     if (widget.onGenerateLink != null) {
       widget.onGenerateLink!(pwd, _expiryDays, slug, _maxDownloads);
@@ -181,7 +180,8 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
   Future<void> _handleCancelProgress() async {
     _progressPollTimer?.cancel();
     if (ServiceLocator.instance.isInitialized) {
-      await ServiceLocator.instance.webShareQueue.deleteShare(widget.file.fileId);
+      await ServiceLocator.instance.webShareQueue
+          .deleteShare(widget.file.fileId);
     }
     setState(() {
       _isInProgress = false;
@@ -369,7 +369,8 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
             ] else ...[
               ShareLinkOptionsSection(
                 expiryDays: _expiryDays,
-                onExpiryDaysChanged: (days) => setState(() => _expiryDays = days),
+                onExpiryDaysChanged: (days) =>
+                    setState(() => _expiryDays = days),
                 maxDownloads: _maxDownloads,
                 onMaxDownloadsChanged: (limit) =>
                     setState(() => _maxDownloads = limit),

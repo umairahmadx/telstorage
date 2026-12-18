@@ -8,29 +8,13 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../constants/app_constants.dart';
-import '../events/domain_event_bus.dart';
 import '../utils/app_logger.dart';
 import 'telegram_dio_adapter_helper.dart';
+import 'telegram_exceptions.dart';
+import 'telegram_retry.dart';
 import 'telegram_rate_limiter.dart';
 
-/// Exception thrown when Telegram returns HTTP 401 Unauthorized (token revoked/invalid).
-class TelegramAuthException implements Exception {
-  final String message;
-  TelegramAuthException(
-      [this.message =
-          'Telegram bot token is invalid or has been revoked (HTTP 401).']);
-
-  @override
-  String toString() => 'TelegramAuthException: $message';
-}
-
-/// Exception thrown when Telegram returns 400 Bad Request indicating missing admin permissions.
-class TelegramPermissionException implements Exception {
-  final String message;
-  TelegramPermissionException([this.message = 'Bot needs admin permissions to perform this operation.']);
-  @override
-  String toString() => 'TelegramPermissionException: $message';
-}
+export 'telegram_exceptions.dart';
 
 /// All raw Telegram Bot API calls with media extraction and proxy support.
 class TelegramService {
@@ -69,77 +53,12 @@ class TelegramService {
     Future<T> Function() action, {
     int maxAttempts = 3,
     String operationName = 'Telegram operation',
-  }) async {
-    int attempt = 0;
-    int rateLimitWaits = 0;
-    while (true) {
-      try {
-        return await action();
-      } on TelegramAuthException {
-        rethrow;
-      } on TelegramPermissionException {
-        rethrow;
-      } on DioException catch (e) {
-        if (e.type == DioExceptionType.cancel) rethrow;
-        if (e.response?.statusCode == 401) {
-          AppLogger.e('Telegram bot token invalid/revoked (HTTP 401). Failing fast.', tag: 'TelegramService');
-          DomainEventBus.instance.fire(AuthTokenRevokedEvent());
-          throw TelegramAuthException();
-        }
-
-        if (e.response?.statusCode == 429) {
-          final retryAfter =
-              e.response?.data?['parameters']?['retry_after'] as int? ?? 5;
-          TelegramRateLimiter.instance.report429(retryAfter);
-          if (rateLimitWaits++ < 5) {
-            await Future.delayed(Duration(seconds: retryAfter));
-            continue;
-          }
-        }
-
-        final errorStr = e.error?.toString() ?? '';
-        final isTransient = e.type == DioExceptionType.connectionTimeout ||
-            e.type == DioExceptionType.sendTimeout ||
-            e.type == DioExceptionType.receiveTimeout ||
-            e.type == DioExceptionType.connectionError ||
-            errorStr.contains('SocketException') ||
-            errorStr.contains('Connection reset') ||
-            (e.response?.statusCode != null &&
-                e.response!.statusCode! >= 500 &&
-                e.response!.statusCode! <= 504);
-
-        if (isTransient && ++attempt < maxAttempts) {
-          final delayMs = 1000 * (1 << (attempt - 1));
-          AppLogger.w(
-            '$operationName transient network error (attempt $attempt/$maxAttempts): $e. Retrying in ${delayMs}ms...',
-            tag: 'TelegramService',
-          );
-          await Future.delayed(Duration(milliseconds: delayMs));
-          continue;
-        }
-
-        if (e.response != null) {
-          final resData = e.response?.data;
-          final desc = (resData is Map) ? resData['description'] : null;
-          if (desc != null) {
-            AppLogger.e('Telegram API HTTP ${e.response?.statusCode} on $operationName: $desc', tag: 'TelegramService');
-          }
-        }
-        rethrow;
-      } catch (e) {
-        if (++attempt < maxAttempts) {
-          final delayMs = 1000 * (1 << (attempt - 1));
-          AppLogger.w(
-            '$operationName error (attempt $attempt/$maxAttempts): $e. Retrying in ${delayMs}ms...',
-            tag: 'TelegramService',
-          );
-          await Future.delayed(Duration(milliseconds: delayMs));
-          continue;
-        }
-        rethrow;
-      }
-    }
-  }
+  }) =>
+      retryTelegramRequest(
+        action,
+        maxAttempts: maxAttempts,
+        operationName: operationName,
+      );
 
   /// Upload a file (chunk or metadata json) → returns message_id and file_id
   Future<Map<String, dynamic>> uploadBytesWithFileId(
@@ -224,7 +143,8 @@ class TelegramService {
   }
 
   /// Slices [bytes] into 64KB subviews to stream continuously to HTTP socket.
-  static Stream<List<int>> _chunkedStream(Uint8List bytes, [int sliceSize = 65536]) async* {
+  static Stream<List<int>> _chunkedStream(Uint8List bytes,
+      [int sliceSize = 65536]) async* {
     for (var offset = 0; offset < bytes.length; offset += sliceSize) {
       final end = (offset + sliceSize).clamp(0, bytes.length);
       yield Uint8List.sublistView(bytes, offset, end);
@@ -232,9 +152,11 @@ class TelegramService {
   }
 
   /// Resolves the remote Telegram CDN download URL for a given file ID.
-  Future<String> _resolveDownloadUrl(String fileId, {CancelToken? cancelToken}) async {
-    final workerUrl = (dotenv.isInitialized ? dotenv.env['WORKER_URL'] : null) ??
-        'https://telstorage-proxy.umair-ahmed-64422.workers.dev';
+  Future<String> _resolveDownloadUrl(String fileId,
+      {CancelToken? cancelToken}) async {
+    final workerUrl =
+        (dotenv.isInitialized ? dotenv.env['WORKER_URL'] : null) ??
+            'https://telstorage-proxy.umair-ahmed-64422.workers.dev';
 
     final getFileEndpoint = '$_base/getFile';
     final requestGetFileUrl = kIsWeb
@@ -256,7 +178,8 @@ class TelegramService {
   Future<Uint8List> downloadByFileId(
     String fileId, [
     RequestPriority priority = RequestPriority.normal,
-  ]) => downloadByFileIdWithProgress(fileId, priority: priority);
+  ]) =>
+      downloadByFileIdWithProgress(fileId, priority: priority);
 
   /// Download file bytes by file_id with progress callback and priority
   Future<Uint8List> downloadByFileIdWithProgress(
@@ -268,8 +191,10 @@ class TelegramService {
     return _withRetry(() async {
       await TelegramRateLimiter.instance.acquire(priority);
       try {
-        AppLogger.d('Downloading file with file_id: $fileId', tag: 'TelegramService');
-        final downloadUrl = await _resolveDownloadUrl(fileId, cancelToken: cancelToken);
+        AppLogger.d('Downloading file with file_id: $fileId',
+            tag: 'TelegramService');
+        final downloadUrl =
+            await _resolveDownloadUrl(fileId, cancelToken: cancelToken);
         final fileRes = await _dio.get(
           downloadUrl,
           options: Options(responseType: ResponseType.bytes),
@@ -299,14 +224,18 @@ class TelegramService {
     if (!_isInitialized) {
       final bytes = await downloadByFileId(fileId, priority);
       final boundedStart = startByte ?? 0;
-      final boundedEnd = (endByte != null && endByte + 1 < bytes.length) ? endByte + 1 : bytes.length;
+      final boundedEnd = (endByte != null && endByte + 1 < bytes.length)
+          ? endByte + 1
+          : bytes.length;
       return Stream.value(bytes.sublist(boundedStart, boundedEnd));
     }
     return _withRetry(() async {
       await TelegramRateLimiter.instance.acquire(priority);
       try {
-        AppLogger.d('Streaming file with file_id: $fileId', tag: 'TelegramService');
-        final downloadUrl = await _resolveDownloadUrl(fileId, cancelToken: cancelToken);
+        AppLogger.d('Streaming file with file_id: $fileId',
+            tag: 'TelegramService');
+        final downloadUrl =
+            await _resolveDownloadUrl(fileId, cancelToken: cancelToken);
         final headers = <String, String>{};
         if (startByte != null) {
           headers['Range'] = 'bytes=$startByte-${endByte ?? ""}';
@@ -320,7 +249,8 @@ class TelegramService {
           cancelToken: cancelToken,
         );
         final body = res.data;
-        if (body == null) throw Exception('Empty stream response for file_id $fileId');
+        if (body == null)
+          throw Exception('Empty stream response for file_id $fileId');
         return body.stream.cast<List<int>>();
       } on DioException {
         rethrow;
@@ -341,11 +271,19 @@ class TelegramService {
       try {
         await _withRetry(() async {
           await TelegramRateLimiter.instance.acquire();
-          await _dio.post('$_base/deleteMessages', data: {'chat_id': _channelId, 'message_ids': batch});
+          await _dio.post('$_base/deleteMessages',
+              data: {'chat_id': _channelId, 'message_ids': batch});
         }, operationName: 'deleteMessages(${batch.length})');
       } catch (e) {
-        final desc = (e is DioException) ? (e.response?.data?['description'] ?? e.response?.data?.toString() ?? e.message) : '$e';
-        AppLogger.w('deleteMessages batch failed ($desc). Falling back to deleteMessage per ID.', tag: 'TelegramService', error: e);
+        final desc = (e is DioException)
+            ? (e.response?.data?['description'] ??
+                e.response?.data?.toString() ??
+                e.message)
+            : '$e';
+        AppLogger.w(
+            'deleteMessages batch failed ($desc). Falling back to deleteMessage per ID.',
+            tag: 'TelegramService',
+            error: e);
         for (final id in batch) {
           await deleteMessage(id);
         }
@@ -359,18 +297,22 @@ class TelegramService {
     try {
       await _withRetry(() async {
         await TelegramRateLimiter.instance.acquire();
-        await _dio.post('$_base/deleteMessage', data: {'chat_id': _channelId, 'message_id': messageId});
+        await _dio.post('$_base/deleteMessage',
+            data: {'chat_id': _channelId, 'message_id': messageId});
       }, operationName: 'deleteMessage($messageId)');
     } on DioException catch (e) {
-      final desc = e.response?.data?['description']?.toString() ?? e.message ?? '';
+      final desc =
+          e.response?.data?['description']?.toString() ?? e.message ?? '';
       if (e.response?.statusCode == 400 &&
           (desc.contains('message to delete not found') ||
               desc.contains("message can't be deleted"))) {
         return;
       }
-      AppLogger.w('deleteMessage($messageId) failed: $desc', tag: 'TelegramService', error: e);
+      AppLogger.w('deleteMessage($messageId) failed: $desc',
+          tag: 'TelegramService', error: e);
     } catch (e) {
-      AppLogger.w('deleteMessage($messageId) failed: $e', tag: 'TelegramService', error: e);
+      AppLogger.w('deleteMessage($messageId) failed: $e',
+          tag: 'TelegramService', error: e);
     }
   }
 
@@ -400,7 +342,8 @@ class TelegramService {
         final fwdMsg = fwdRes.data['result'];
         final fwdMsgId = fwdMsg['message_id'] as int;
 
-        final photoList = fwdMsg['photo'] is List ? fwdMsg['photo'] as List : null;
+        final photoList =
+            fwdMsg['photo'] is List ? fwdMsg['photo'] as List : null;
         final fileId = fwdMsg['document']?['file_id'] as String? ??
             fwdMsg['sticker']?['file_id'] as String? ??
             (photoList != null && photoList.isNotEmpty
@@ -446,14 +389,16 @@ class TelegramService {
         final desc = (e.response?.data is Map)
             ? (e.response?.data['description']?.toString() ?? '')
             : (e.message ?? '');
-        if (desc.contains('not enough rights') || desc.contains('CHAT_ADMIN_REQUIRED')) {
+        if (desc.contains('not enough rights') ||
+            desc.contains('CHAT_ADMIN_REQUIRED')) {
           throw TelegramPermissionException(
               'Bot needs admin permission to pin messages. Please make your bot an admin in the channel with "Pin Messages" permission.');
         }
         AppLogger.w('Pin failed: $desc', tag: 'TelegramService', error: e);
         rethrow;
       } catch (e) {
-        if (e is TelegramPermissionException || e is TelegramAuthException) rethrow;
+        if (e is TelegramPermissionException || e is TelegramAuthException)
+          rethrow;
         AppLogger.w('Pin failed: $e', tag: 'TelegramService', error: e);
         throw Exception('Failed to pin message: $e');
       }
@@ -465,7 +410,8 @@ class TelegramService {
     return _withRetry(() async {
       await TelegramRateLimiter.instance.acquire();
       try {
-        final res = await _dio.get('$_base/getChat', queryParameters: {'chat_id': _channelId});
+        final res = await _dio
+            .get('$_base/getChat', queryParameters: {'chat_id': _channelId});
 
         final pinnedMsg = res.data['result']['pinned_message'];
         if (pinnedMsg == null) {
@@ -485,13 +431,16 @@ class TelegramService {
   Future<void> unpinAllMessages() async {
     await TelegramRateLimiter.instance.acquire();
     try {
-      final response = await _dio.post('$_base/unpinAllChatMessages', data: {'chat_id': _channelId});
+      final response = await _dio
+          .post('$_base/unpinAllChatMessages', data: {'chat_id': _channelId});
       if (response.data['ok'] != true) {
-        AppLogger.w('unpinAllMessages warning: ${response.data['description']}', tag: 'TelegramService');
+        AppLogger.w('unpinAllMessages warning: ${response.data['description']}',
+            tag: 'TelegramService');
       }
     } catch (e) {
       if (e is DioException && e.response?.statusCode == 429) {
-        final retryAfter = e.response?.data?['parameters']?['retry_after'] as int? ?? 5;
+        final retryAfter =
+            e.response?.data?['parameters']?['retry_after'] as int? ?? 5;
         TelegramRateLimiter.instance.report429(retryAfter);
       }
       AppLogger.w('unpinAllMessages warning: $e', tag: 'TelegramService');

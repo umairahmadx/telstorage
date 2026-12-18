@@ -193,9 +193,9 @@ abstract final class UploadFolderHelper {
       final relDirPath = p.relative(p.dirname(file.path), from: dirPath);
       final normalizedRelDirPath =
           p.normalize(relDirPath).replaceAll('\\', '/');
-      final targetFolderId =
-          dirPathToFolderId[normalizedRelDirPath == '.' ? '' : normalizedRelDirPath] ??
-              rootFolderId;
+      final targetFolderId = dirPathToFolderId[
+              normalizedRelDirPath == '.' ? '' : normalizedRelDirPath] ??
+          rootFolderId;
 
       int fileSize = 0;
       try {
@@ -210,7 +210,8 @@ abstract final class UploadFolderHelper {
           name: p.basename(file.path),
           size: fileSize,
           folderId: targetFolderId,
-          isTemporaryCacheFile: false, // Strict: Never delete user original files
+          isTemporaryCacheFile:
+              false, // Strict: Never delete user original files
         ),
       );
     }

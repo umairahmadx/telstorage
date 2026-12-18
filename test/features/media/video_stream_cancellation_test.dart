@@ -109,7 +109,9 @@ void main() {
   });
 
   group('Video Stream Cancellation & Instant Startup Reproduction Tests', () {
-    test('TC-REPRO-01: Startup does NOT synchronously call downloadByFileId for chunk 0 when not cached', () async {
+    test(
+        'TC-REPRO-01: Startup does NOT synchronously call downloadByFileId for chunk 0 when not cached',
+        () async {
       const filename = 'startup_test.mp4';
       const fakeSizeMb = 38.0;
 
@@ -167,7 +169,8 @@ void main() {
         expect(
           trackingTg.downloadedFileIds.contains('tg_c1'),
           isFalse,
-          reason: 'Chunk 0 should never be synchronously downloaded via downloadByFileId before serving stream!',
+          reason:
+              'Chunk 0 should never be synchronously downloaded via downloadByFileId before serving stream!',
         );
       } finally {
         client.close();
@@ -175,7 +178,9 @@ void main() {
       }
     });
 
-    test('TC-REPRO-02: Unregistering file cancels in-flight pipeliner stream and cleans up without caching', () async {
+    test(
+        'TC-REPRO-02: Unregistering file cancels in-flight pipeliner stream and cleans up without caching',
+        () async {
       final pipeliner = VideoStreamPipeliner();
       final streamController = StreamController<List<int>>();
 
@@ -224,18 +229,20 @@ void main() {
 
       // Verify chunk was NOT committed to cache
       final cached = await cacheManager.getCachedChunk(record.fileId, 0);
-      expect(cached, isNull, reason: 'Cancelled pipeliner stream must not commit chunk to cache');
+      expect(cached, isNull,
+          reason: 'Cancelled pipeliner stream must not commit chunk to cache');
 
       // Verify no temporary .part.tmp files remain
       final chunkDir = await cacheManager.getChunkDir(record.fileId);
-      final tmpFiles = chunkDir
-          .listSync()
-          .where((f) => f.path.contains('.tmp'))
-          .toList();
-      expect(tmpFiles, isEmpty, reason: 'Temporary part files must be deleted on cancel');
+      final tmpFiles =
+          chunkDir.listSync().where((f) => f.path.contains('.tmp')).toList();
+      expect(tmpFiles, isEmpty,
+          reason: 'Temporary part files must be deleted on cancel');
     });
 
-    test('TC-REPRO-03: VideoPrefetchCoordinator aborts in-flight download on cancelForFile via CancelToken', () async {
+    test(
+        'TC-REPRO-03: VideoPrefetchCoordinator aborts in-flight download on cancelForFile via CancelToken',
+        () async {
       final coordinator = VideoPrefetchCoordinator(prefetchWindowSize: 2);
       final trackingTg = TrackingTelegramService();
       ServiceLocator.instance.setTelegramForTesting(trackingTg);
@@ -264,7 +271,8 @@ void main() {
         coordinator.onChunkRequested(record, 0, chunkMap: chunkMap);
 
         // Wait for download to start
-        await trackingTg.downloadStartedCompleter.future.timeout(const Duration(seconds: 2));
+        await trackingTg.downloadStartedCompleter.future
+            .timeout(const Duration(seconds: 2));
 
         // User backs out
         await coordinator.cancelForFile(record.fileId);
@@ -274,7 +282,8 @@ void main() {
         expect(
           trackingTg.downloadWasCancelled,
           isTrue,
-          reason: 'In-flight prefetch download must be cancelled via CancelToken on cancelForFile',
+          reason:
+              'In-flight prefetch download must be cancelled via CancelToken on cancelForFile',
         );
       } finally {
         await coordinator.cancelAll();

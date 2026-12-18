@@ -157,5 +157,4 @@ abstract final class AppColors {
 
   /// Code text color for code preview cards.
   static const Color codeCanvasTextPrimary = Color(0xFFE8EAED);
-
 }

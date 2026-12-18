@@ -75,7 +75,9 @@ void main() {
   });
 
   group('HomeCubit Offline Resilience Tests', () {
-    test('TC-HOME-OFFLINE-01: When device is offline, sync() skips remote network calls and sets offline status without error', () async {
+    test(
+        'TC-HOME-OFFLINE-01: When device is offline, sync() skips remote network calls and sets offline status without error',
+        () async {
       Connectivity.mockConnectionStatus = false;
       final cubit = HomeCubit();
 
@@ -89,7 +91,9 @@ void main() {
       await cubit.close();
     });
 
-    test('TC-HOME-OFFLINE-02: When Telegram fails host lookup during sync, cubit catches connection error gracefully', () async {
+    test(
+        'TC-HOME-OFFLINE-02: When Telegram fails host lookup during sync, cubit catches connection error gracefully',
+        () async {
       Connectivity.mockConnectionStatus = true;
       final cubit = HomeCubit();
 

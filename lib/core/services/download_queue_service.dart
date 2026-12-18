@@ -31,11 +31,9 @@ class DownloadQueueService {
 
   Box<DownloadJob> get _box => Hive.box<DownloadJob>(_boxName);
 
-  // Active downloads tracking for cancellation and pause
   final Map<String, bool> _activeCancellationTokens = {};
   final Map<String, bool> _activePauseTokens = {};
 
-  // Transient in-memory conflict policy map per fileId
   final Map<String, DownloadConflictPolicy> _inFlightPolicies = {};
 
   // Track currently downloading futures to manage concurrency limit (max 3)
@@ -265,11 +263,21 @@ class DownloadQueueService {
       if (completedAt != null) existing.completedAt = completedAt;
       await existing.save();
     } else {
-      await _box.put(fileId, DownloadJob(
-        fileId: fileId, name: name, mimeType: mimeType, sizeMb: sizeMb,
-        status: status, progress: progress, localPath: localPath, error: error,
-        addedAt: addedAt ?? DateTime.now(), completedAt: completedAt, subpath: subpath,
-      ));
+      await _box.put(
+          fileId,
+          DownloadJob(
+            fileId: fileId,
+            name: name,
+            mimeType: mimeType,
+            sizeMb: sizeMb,
+            status: status,
+            progress: progress,
+            localPath: localPath,
+            error: error,
+            addedAt: addedAt ?? DateTime.now(),
+            completedAt: completedAt,
+            subpath: subpath,
+          ));
     }
   }
 
@@ -298,11 +306,19 @@ class DownloadQueueService {
 
   /// Manually add a completed download job (used for direct downloads)
   Future<void> addCompletedJob(FileRecord file, String? savedPath) async {
-    await _box.put(file.fileId, DownloadJob(
-      fileId: file.fileId, name: file.name, mimeType: file.mimeType,
-      sizeMb: file.sizeMb, progress: 1.0, status: 'completed',
-      localPath: savedPath, completedAt: DateTime.now(), addedAt: DateTime.now(),
-    ));
+    await _box.put(
+        file.fileId,
+        DownloadJob(
+          fileId: file.fileId,
+          name: file.name,
+          mimeType: file.mimeType,
+          sizeMb: file.sizeMb,
+          progress: 1.0,
+          status: 'completed',
+          localPath: savedPath,
+          completedAt: DateTime.now(),
+          addedAt: DateTime.now(),
+        ));
   }
 
   /// Process the queue managing concurrency limit across global coordinator
@@ -360,7 +376,8 @@ class DownloadQueueService {
       await NotificationService.instance.showCompletionNotification(
         title: 'Download Failed',
         body: 'Failed to download ${job.name}',
-        bigText: 'Failed to download ${job.name}\n\nError: No internet connection.',
+        bigText:
+            'Failed to download ${job.name}\n\nError: No internet connection.',
       );
 
       _runningFileIds.remove(fileId);
@@ -414,10 +431,12 @@ class DownloadQueueService {
             payload: 'transfer_download',
             actions: [
               if (saveResult.savedPath != null)
-                AndroidNotificationAction('open_path:${saveResult.savedPath}',
-                    'Open File', showsUserInterface: true),
+                AndroidNotificationAction(
+                    'open_path:${saveResult.savedPath}', 'Open File',
+                    showsUserInterface: true),
               const AndroidNotificationAction(
-                  'view_downloads', 'View Downloads', showsUserInterface: true),
+                  'view_downloads', 'View Downloads',
+                  showsUserInterface: true),
             ],
           );
         } else {
@@ -431,25 +450,32 @@ class DownloadQueueService {
           await NotificationService.instance.showCompletionNotification(
             title: 'Download Failed',
             body: 'Failed to download ${job.name}',
-            bigText: 'Failed to download ${job.name}\n\nError: ${saveResult.message}',
+            bigText:
+                'Failed to download ${job.name}\n\nError: ${saveResult.message}',
             payload: 'transfer_download',
           );
         }
       } catch (e) {
         if (_isCancelled(fileId)) {
           job.status = 'cancelled';
-          try { await job.save(); } catch (_) {}
+          try {
+            await job.save();
+          } catch (_) {}
           TransferQueueService.instance
               .updateTask(fileId, status: TransferStatus.cancelled);
         } else if (isPaused(fileId) || e.toString().contains('Paused')) {
           job.status = 'paused';
-          try { await job.save(); } catch (_) {}
+          try {
+            await job.save();
+          } catch (_) {}
           TransferQueueService.instance.updateTask(fileId,
               status: TransferStatus.paused, currentStage: 'Paused');
         } else {
           job.status = 'failed';
           job.error = e.toString();
-          try { await job.save(); } catch (_) {}
+          try {
+            await job.save();
+          } catch (_) {}
           TransferQueueService.instance.updateTask(fileId,
               status: TransferStatus.failed, error: e.toString());
 

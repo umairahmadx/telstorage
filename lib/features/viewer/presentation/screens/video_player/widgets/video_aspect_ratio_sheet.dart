@@ -63,7 +63,8 @@ class VideoAspectRatioSheet extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
               child: Row(
                 children: [
-                  Icon(Icons.aspect_ratio_rounded, color: colors.accentPrimary, size: 20),
+                  Icon(Icons.aspect_ratio_rounded,
+                      color: colors.accentPrimary, size: 20),
                   const SizedBox(width: 8),
                   Text(
                     'Aspect Ratio',
@@ -75,7 +76,8 @@ class VideoAspectRatioSheet extends StatelessWidget {
                   ),
                   const Spacer(),
                   IconButton(
-                    icon: Icon(AppIcons.close, color: colors.textSecondary, size: 20),
+                    icon: Icon(AppIcons.close,
+                        color: colors.textSecondary, size: 20),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
@@ -91,20 +93,26 @@ class VideoAspectRatioSheet extends StatelessWidget {
                   return Material(
                     color: Colors.transparent,
                     clipBehavior: Clip.antiAlias,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8)),
                     child: ListTile(
                       dense: true,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8)),
                       title: Text(
                         mode.label,
                         style: TextStyle(
-                          color: isSelected ? colors.accentPrimary : colors.textPrimary,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                          color: isSelected
+                              ? colors.accentPrimary
+                              : colors.textPrimary,
+                          fontWeight:
+                              isSelected ? FontWeight.bold : FontWeight.normal,
                           fontSize: 14,
                         ),
                       ),
                       trailing: isSelected
-                          ? Icon(Icons.check_rounded, color: colors.accentPrimary, size: 20)
+                          ? Icon(Icons.check_rounded,
+                              color: colors.accentPrimary, size: 20)
                           : null,
                       onTap: () {
                         onModeSelected(mode);

@@ -319,7 +319,7 @@ class ErrorLogService {
   /// has no package metadata and runs before/without plugin access in the
   /// background isolate).
   String exportDiagnosticReport(
-    [List<ErrorLogRecord>? logs, String? appVersion]) {
+      [List<ErrorLogRecord>? logs, String? appVersion]) {
     final targetLogs = logs ?? _logsNotifier.value;
     final buffer = StringBuffer();
     final nowFormatted =

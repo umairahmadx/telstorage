@@ -112,7 +112,9 @@ void main() {
         throwsA(
           predicate((e) =>
               e is TelegramPermissionException &&
-              e.toString().contains('Bot needs admin permission to pin messages')),
+              e
+                  .toString()
+                  .contains('Bot needs admin permission to pin messages')),
         ),
       );
 

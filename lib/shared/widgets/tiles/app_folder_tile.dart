@@ -103,8 +103,7 @@ class AppFolderTile extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
               ),
               alignment: Alignment.center,
-              child: Icon(AppIcons.folder,
-                  color: colors.fileFolder, size: 24),
+              child: Icon(AppIcons.folder, color: colors.fileFolder, size: 24),
             ),
             const SizedBox(width: 14),
             Expanded(

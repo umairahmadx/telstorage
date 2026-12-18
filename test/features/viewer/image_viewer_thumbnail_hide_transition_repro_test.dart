@@ -71,7 +71,8 @@ void main() {
   });
 
   group('Thumbnail to Full-Resolution Transition Tests', () {
-    testWidgets('TC-TRANSITION-REPRO: Thumbnail is unmounted/hidden once full-resolution image finishes loading',
+    testWidgets(
+        'TC-TRANSITION-REPRO: Thumbnail is unmounted/hidden once full-resolution image finishes loading',
         (tester) async {
       final file = FileRecord(
         fileId: 'img_test_transition',
@@ -115,14 +116,18 @@ void main() {
 
       // The full resolution image must be present
       expect(find.byType(Image), findsOneWidget,
-          reason: 'Only the full-resolution Image should be mounted once loaded; thumbnail should be hidden');
+          reason:
+              'Only the full-resolution Image should be mounted once loaded; thumbnail should be hidden');
 
       // The placeholder thumbnail icon must not be in the tree
       expect(find.byIcon(Icons.image_outlined), findsNothing,
-          reason: 'Placeholder thumbnail icon should be hidden/unmounted when full-resolution is ready');
+          reason:
+              'Placeholder thumbnail icon should be hidden/unmounted when full-resolution is ready');
     });
 
-    test('TC-CACHE-0-BYTE-REPRO: getCachedImageFile rejects and cleans 0-byte corrupt file', () async {
+    test(
+        'TC-CACHE-0-BYTE-REPRO: getCachedImageFile rejects and cleans 0-byte corrupt file',
+        () async {
       final file = FileRecord(
         fileId: 'corrupted_zero_byte',
         name: 'corrupted.jpg',
@@ -142,11 +147,14 @@ void main() {
       expect(cacheTarget.existsSync(), isTrue);
       expect(cacheTarget.lengthSync(), equals(0));
 
-      final cached = await ImageViewerCacheService.instance.getCachedImageFile(file);
+      final cached =
+          await ImageViewerCacheService.instance.getCachedImageFile(file);
 
       // Must reject 0-byte files and delete them so full resolution can be fetched
-      expect(cached, isNull, reason: '0-byte files must not be returned as valid cache hits');
-      expect(cacheTarget.existsSync(), isFalse, reason: '0-byte corrupt file should be automatically purged');
+      expect(cached, isNull,
+          reason: '0-byte files must not be returned as valid cache hits');
+      expect(cacheTarget.existsSync(), isFalse,
+          reason: '0-byte corrupt file should be automatically purged');
     });
   });
 }

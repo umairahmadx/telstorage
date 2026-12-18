@@ -119,7 +119,8 @@ void main() {
     expect(
       viewer.params.textSelectionParams?.calcSelectionHandleOffset,
       isNotNull,
-      reason: 'The Material glyph carries its tip on the box top edge, so pdfrx '
+      reason:
+          'The Material glyph carries its tip on the box top edge, so pdfrx '
           'needs the offset that puts it back on the anchored corner.',
     );
   });

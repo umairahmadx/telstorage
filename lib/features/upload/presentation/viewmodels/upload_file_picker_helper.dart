@@ -39,7 +39,8 @@ abstract final class UploadFilePickerHelper {
 
     try {
       final selectedFiles = await DeviceFilePickerSheet.show(context);
-      if (!context.mounted || selectedFiles == null || selectedFiles.isEmpty) return;
+      if (!context.mounted || selectedFiles == null || selectedFiles.isEmpty)
+        return;
 
       final List<UploadTask> tasks = [];
       const uuid = Uuid();
@@ -58,7 +59,8 @@ abstract final class UploadFilePickerHelper {
           name: name,
           size: size,
           folderId: folderId,
-          isTemporaryCacheFile: false, // Strict: Never delete permanent device files
+          isTemporaryCacheFile:
+              false, // Strict: Never delete permanent device files
         ));
       }
 
@@ -70,7 +72,8 @@ abstract final class UploadFilePickerHelper {
             .navigateTo(AppDestination.transferUploads);
       }
     } catch (e) {
-      AppLogger.e('Failed to pick files from device: $e', tag: 'UploadFilePicker');
+      AppLogger.e('Failed to pick files from device: $e',
+          tag: 'UploadFilePicker');
       if (context.mounted) {
         final colors = Theme.of(context).extension<AppColorsExtension>();
         ScaffoldMessenger.of(context).showSnackBar(
@@ -124,7 +127,9 @@ abstract final class UploadFilePickerHelper {
 
       // Mobile: open our custom media picker
       final selectedAssets = await DeviceMediaPickerSheet.show(context);
-      if (selectedAssets == null || selectedAssets.isEmpty || !context.mounted) {
+      if (selectedAssets == null ||
+          selectedAssets.isEmpty ||
+          !context.mounted) {
         return;
       }
 

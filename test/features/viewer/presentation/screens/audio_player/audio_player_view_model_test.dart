@@ -81,7 +81,8 @@ void main() {
       expect(viewModel.repeatMode, equals(AudioRepeatMode.off));
     });
 
-    test('TC-AVM-04: skipForward and skipBackward compute bounded timestamps', () {
+    test('TC-AVM-04: skipForward and skipBackward compute bounded timestamps',
+        () {
       viewModel.setMockDurationForTesting(const Duration(seconds: 120));
       viewModel.setMockPositionForTesting(const Duration(seconds: 40));
 

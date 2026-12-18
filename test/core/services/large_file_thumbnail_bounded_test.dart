@@ -26,7 +26,8 @@ void main() {
   });
 
   group('Bounded Streaming Thumbnail Generation', () {
-    test('ThumbnailHelper.readHeaderBytes reads only up to maxBytes from disk', () async {
+    test('ThumbnailHelper.readHeaderBytes reads only up to maxBytes from disk',
+        () async {
       final largeFilePath = '${tempDir.path}/sample_log.txt';
       final file = File(largeFilePath);
 
@@ -34,18 +35,23 @@ void main() {
       final largeContent = 'A' * (100 * 1024);
       await file.writeAsString(largeContent);
 
-      final headerBytes = await ThumbnailHelper.readHeaderBytes(largeFilePath, 4096);
+      final headerBytes =
+          await ThumbnailHelper.readHeaderBytes(largeFilePath, 4096);
       expect(headerBytes, isNotNull);
       expect(headerBytes!.length, equals(4096));
       expect(utf8.decode(headerBytes), equals('A' * 4096));
     });
 
-    test('ThumbnailGenerator.generate with text file only reads 4KB header bytes', () async {
+    test(
+        'ThumbnailGenerator.generate with text file only reads 4KB header bytes',
+        () async {
       final codeFilePath = '${tempDir.path}/large_script.dart';
       final file = File(codeFilePath);
 
       // Create a 500 KB script file
-      final scriptLines = List.generate(5000, (i) => 'void function$i() { print($i); }').join('\n');
+      final scriptLines =
+          List.generate(5000, (i) => 'void function$i() { print($i); }')
+              .join('\n');
       await file.writeAsString(scriptLines);
 
       final result = await ThumbnailGenerator.generate(
@@ -59,7 +65,9 @@ void main() {
       expect(result.bytes.length, lessThanOrEqualTo(50 * 1024));
     });
 
-    test('ThumbnailGenerator.generate for SVG scales properly and renders without error', () async {
+    test(
+        'ThumbnailGenerator.generate for SVG scales properly and renders without error',
+        () async {
       const svgContent = '''
 <svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">
   <circle cx="50" cy="50" r="40" fill="#00AAFF" />
@@ -79,7 +87,9 @@ void main() {
       expect(result.bytes.length, lessThanOrEqualTo(50 * 1024));
     });
 
-    test('ThumbnailGenerator.generate skips reading files > 50MB for non-video formats', () async {
+    test(
+        'ThumbnailGenerator.generate skips reading files > 50MB for non-video formats',
+        () async {
       final oversizedPath = '${tempDir.path}/huge_archive.zip';
       final file = File(oversizedPath);
 

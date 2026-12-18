@@ -10,7 +10,8 @@ import 'package:flutter/foundation.dart';
 import '../utils/app_logger.dart';
 
 /// Delegate signature for system host lookup.
-typedef HostLookupDelegate = Future<List<InternetAddress>> Function(String host);
+typedef HostLookupDelegate = Future<List<InternetAddress>> Function(
+    String host);
 
 /// Delegate signature for DNS-over-HTTPS lookup.
 typedef DohLookupDelegate = Future<InternetAddress?> Function(String host);
@@ -68,7 +69,8 @@ class TelegramDnsResolver {
     // 2. Standard system DNS lookup
     try {
       final lookup = lookupDelegate ?? InternetAddress.lookup;
-      final results = await lookup(hostname).timeout(const Duration(seconds: 3));
+      final results =
+          await lookup(hostname).timeout(const Duration(seconds: 3));
       if (results.isNotEmpty) {
         final address = results.first;
         _cache[hostname] = (address, now.add(cacheTtl));
@@ -119,8 +121,10 @@ class TelegramDnsResolver {
     final client = HttpClient()..badCertificateCallback = (_, __, ___) => true;
     try {
       // Primary: Cloudflare DoH
-      final cfUri = Uri.parse('https://1.1.1.1/dns-query?name=$hostname&type=A');
-      final req = await client.getUrl(cfUri).timeout(const Duration(seconds: 4));
+      final cfUri =
+          Uri.parse('https://1.1.1.1/dns-query?name=$hostname&type=A');
+      final req =
+          await client.getUrl(cfUri).timeout(const Duration(seconds: 4));
       req.headers.set('Accept', 'application/dns-json');
       final resp = await req.close().timeout(const Duration(seconds: 4));
 
@@ -138,16 +142,21 @@ class TelegramDnsResolver {
         }
       }
     } catch (e) {
-      AppLogger.d('Cloudflare DoH query failed: $e', tag: 'TelegramDnsResolver');
+      AppLogger.d('Cloudflare DoH query failed: $e',
+          tag: 'TelegramDnsResolver');
     } finally {
       client.close(force: true);
     }
 
     // Secondary: Google DoH
-    final googleClient = HttpClient()..badCertificateCallback = (_, __, ___) => true;
+    final googleClient = HttpClient()
+      ..badCertificateCallback = (_, __, ___) => true;
     try {
-      final googleUri = Uri.parse('https://dns.google/resolve?name=$hostname&type=A');
-      final req = await googleClient.getUrl(googleUri).timeout(const Duration(seconds: 4));
+      final googleUri =
+          Uri.parse('https://dns.google/resolve?name=$hostname&type=A');
+      final req = await googleClient
+          .getUrl(googleUri)
+          .timeout(const Duration(seconds: 4));
       final resp = await req.close().timeout(const Duration(seconds: 4));
 
       if (resp.statusCode == 200) {

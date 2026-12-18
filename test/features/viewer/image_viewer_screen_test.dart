@@ -26,7 +26,8 @@ void main() {
   late ThemeData testTheme;
 
   setUp(() async {
-    tempDir = await Directory.systemTemp.createTemp('image_viewer_widget_test_');
+    tempDir =
+        await Directory.systemTemp.createTemp('image_viewer_widget_test_');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
       const MethodChannel('plugins.flutter.io/path_provider'),
@@ -156,7 +157,9 @@ void main() {
 
       // Initially visible
       expect(
-        tester.widget<ImageViewerTopBar>(find.byType(ImageViewerTopBar)).isVisible,
+        tester
+            .widget<ImageViewerTopBar>(find.byType(ImageViewerTopBar))
+            .isVisible,
         isTrue,
       );
 
@@ -167,7 +170,9 @@ void main() {
 
       // Toolbars should now be toggled to hidden
       expect(
-        tester.widget<ImageViewerTopBar>(find.byType(ImageViewerTopBar)).isVisible,
+        tester
+            .widget<ImageViewerTopBar>(find.byType(ImageViewerTopBar))
+            .isVisible,
         isFalse,
       );
 
@@ -177,7 +182,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        tester.widget<ImageViewerTopBar>(find.byType(ImageViewerTopBar)).isVisible,
+        tester
+            .widget<ImageViewerTopBar>(find.byType(ImageViewerTopBar))
+            .isVisible,
         isTrue,
       );
     });
@@ -216,7 +223,8 @@ void main() {
       expect(find.text('Open Viewer'), findsOneWidget);
     });
 
-    testWidgets('TC-05: Bottom bar renders Download and Share buttons side-by-side without labels',
+    testWidgets(
+        'TC-05: Bottom bar renders Download and Share buttons side-by-side without labels',
         (tester) async {
       await tester.pumpWidget(buildTestViewer(initialIndex: 0));
       await tester.pump();
@@ -229,7 +237,8 @@ void main() {
       expect(bottomBar, findsOneWidget);
 
       expect(
-        find.descendant(of: bottomBar, matching: find.byIcon(AppIcons.download)),
+        find.descendant(
+            of: bottomBar, matching: find.byIcon(AppIcons.download)),
         findsOneWidget,
       );
       expect(
@@ -238,7 +247,8 @@ void main() {
       );
     });
 
-    testWidgets('TC-06: PageView pages have horizontal padding creating image gutter',
+    testWidgets(
+        'TC-06: PageView pages have horizontal padding creating image gutter',
         (tester) async {
       await tester.pumpWidget(buildTestViewer(initialIndex: 0));
       await tester.pump();
@@ -251,10 +261,12 @@ void main() {
       expect(paddingFinder, findsWidgets);
 
       final paddingWidget = tester.widget<Padding>(paddingFinder.first);
-      expect(paddingWidget.padding, const EdgeInsets.symmetric(horizontal: 8.0));
+      expect(
+          paddingWidget.padding, const EdgeInsets.symmetric(horizontal: 8.0));
     });
 
-    testWidgets('TC-07: ImageZoomPage does not render bottom status pill or text',
+    testWidgets(
+        'TC-07: ImageZoomPage does not render bottom status pill or text',
         (tester) async {
       await tester.pumpWidget(buildTestViewer(initialIndex: 0));
       await tester.pump();
@@ -265,7 +277,8 @@ void main() {
       expect(find.text('Ready'), findsNothing);
     });
 
-    testWidgets('TC-08: Gentle horizontal drag (<50% page width) commits page advance',
+    testWidgets(
+        'TC-08: Gentle horizontal drag (<50% page width) commits page advance',
         (tester) async {
       await tester.pumpWidget(buildTestViewer(initialIndex: 0));
       await tester.pump();
@@ -282,7 +295,8 @@ void main() {
       expect(find.text('2 of 3'), findsOneWidget);
     });
 
-    testWidgets('TC-09: Diagonal swipe with horizontal dominance triggers page change',
+    testWidgets(
+        'TC-09: Diagonal swipe with horizontal dominance triggers page change',
         (tester) async {
       await tester.pumpWidget(buildTestViewer(initialIndex: 0));
       await tester.pump();
@@ -333,7 +347,8 @@ void main() {
       expect(find.text('Open Viewer'), findsOneWidget);
     });
 
-    testWidgets('TC-11: Renders PhotoViewGallery with custom child ImageZoomPage',
+    testWidgets(
+        'TC-11: Renders PhotoViewGallery with custom child ImageZoomPage',
         (tester) async {
       await tester.pumpWidget(buildTestViewer(initialIndex: 0));
       await tester.pump();
@@ -365,7 +380,9 @@ void main() {
 
       // Initially at normal scale, toolbars visible
       expect(
-        tester.widget<ImageViewerTopBar>(find.byType(ImageViewerTopBar)).isVisible,
+        tester
+            .widget<ImageViewerTopBar>(find.byType(ImageViewerTopBar))
+            .isVisible,
         isTrue,
       );
 
@@ -378,7 +395,9 @@ void main() {
 
       // Toolbars should be hidden in zoomed mode
       expect(
-        tester.widget<ImageViewerTopBar>(find.byType(ImageViewerTopBar)).isVisible,
+        tester
+            .widget<ImageViewerTopBar>(find.byType(ImageViewerTopBar))
+            .isVisible,
         isFalse,
       );
 
@@ -420,7 +439,8 @@ void main() {
           reason: 'Expected active image to return to 1.0x scale');
     });
 
-    testWidgets('TC-14: Normal and sub-1.0x scale does not lock horizontal swiping',
+    testWidgets(
+        'TC-14: Normal and sub-1.0x scale does not lock horizontal swiping',
         (tester) async {
       await tester.pumpWidget(buildTestViewer(initialIndex: 0));
       await tester.pump();
@@ -441,4 +461,3 @@ void main() {
     });
   });
 }
-

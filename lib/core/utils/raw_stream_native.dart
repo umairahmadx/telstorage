@@ -65,9 +65,8 @@ Future<Uint8List> readDiskSlice(
       return Uint8List(0);
     }
 
-    final bytesToRead = (offset + length > fileLength)
-        ? (fileLength - offset)
-        : length;
+    final bytesToRead =
+        (offset + length > fileLength) ? (fileLength - offset) : length;
 
     await raf.setPosition(offset);
     final bytes = await raf.read(bytesToRead);

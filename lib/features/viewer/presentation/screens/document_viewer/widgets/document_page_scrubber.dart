@@ -24,8 +24,7 @@ class DocumentPageScrubber extends StatelessWidget {
   });
 
   void _showJumpDialog(BuildContext context) {
-    final controller =
-        TextEditingController(text: '${viewModel.currentPage}');
+    final controller = TextEditingController(text: '${viewModel.currentPage}');
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -70,8 +69,8 @@ class DocumentPageScrubber extends StatelessWidget {
         height: 52,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: BoxDecoration(
-          color: (colors?.bgSurface ?? AppColors.grey900)
-              .withValues(alpha: 0.90),
+          color:
+              (colors?.bgSurface ?? AppColors.grey900).withValues(alpha: 0.90),
           borderRadius: BorderRadius.circular(26),
           border: Border.all(
             color: (colors?.borderSubtle ?? AppColors.grey800)

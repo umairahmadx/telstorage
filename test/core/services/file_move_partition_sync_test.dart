@@ -201,7 +201,8 @@ void main() {
         totalFiles: 1,
         metadataMessageId: 200,
         folders: [
-          Folder(id: 'folder_videos', name: 'Videos', createdAt: DateTime.now()),
+          Folder(
+              id: 'folder_videos', name: 'Videos', createdAt: DateTime.now()),
         ],
         folderPartitionsMap: {
           AppConstants.rootFolderPartitionId: 301,
@@ -275,6 +276,7 @@ class _MockTestMetadataService extends MetadataService {
 }
 
 class _FakeFileManagerService extends Fake implements FileManagerService {}
+
 class _FakeMetadataService extends Fake implements MetadataService {}
 
 class _MockSyncQueueService extends SyncQueueService {
@@ -283,5 +285,3 @@ class _MockSyncQueueService extends SyncQueueService {
   @override
   Future<void> processQueue({bool force = false}) async {}
 }
-
-

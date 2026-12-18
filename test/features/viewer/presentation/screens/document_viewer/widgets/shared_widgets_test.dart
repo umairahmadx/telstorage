@@ -29,7 +29,8 @@ void main() {
     viewModel = DocumentViewerViewModel(file: testFile);
   });
 
-  testWidgets('DocumentTopBar displays filename and back button', (tester) async {
+  testWidgets('DocumentTopBar displays filename and back button',
+      (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.dark(),
@@ -47,7 +48,8 @@ void main() {
     expect(find.byIcon(Icons.arrow_back), findsOneWidget);
   });
 
-  testWidgets('DocumentPageScrubber renders page count correctly', (tester) async {
+  testWidgets('DocumentPageScrubber renders page count correctly',
+      (tester) async {
     viewModel.setPage(3, total: 10);
     await tester.pumpWidget(
       MaterialApp(

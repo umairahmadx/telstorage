@@ -135,11 +135,13 @@ class VideoGestureOverlayState extends State<VideoGestureOverlay> {
           },
           onHorizontalDragStart: (_) => widget.viewModel.onDragStart(),
           onHorizontalDragUpdate: (details) {
-            widget.viewModel.onDragUpdate(details.primaryDelta ?? 0.0, screenWidth);
+            widget.viewModel
+                .onDragUpdate(details.primaryDelta ?? 0.0, screenWidth);
           },
           onHorizontalDragEnd: (_) => widget.viewModel.onDragEnd(),
           onHorizontalDragCancel: () => widget.viewModel.onDragEnd(),
-          onVerticalDragUpdate: (details) => _onVerticalDragUpdate(details, screenWidth),
+          onVerticalDragUpdate: (details) =>
+              _onVerticalDragUpdate(details, screenWidth),
         ),
 
         // Volume HUD (Swipe on Right -> Displays on Opposite LEFT Side)
@@ -188,7 +190,8 @@ class VideoGestureOverlayState extends State<VideoGestureOverlay> {
               decoration: BoxDecoration(
                 color: colors.bgSurface.withValues(alpha: 0.88),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: colors.borderSubtle.withValues(alpha: 0.60)),
+                border: Border.all(
+                    color: colors.borderSubtle.withValues(alpha: 0.60)),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,

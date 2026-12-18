@@ -11,7 +11,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Downloads Recent Uploads Top-10 Tests', () {
-    test('TC-01: TransferState properly holds uploadJobs and updates via copyWith', () {
+    test(
+        'TC-01: TransferState properly holds uploadJobs and updates via copyWith',
+        () {
       final mock15Files = List.generate(
         15,
         (i) => FileRecord(
@@ -33,7 +35,9 @@ void main() {
       expect(state.uploadJobs.last.name, equals('file_9.png'));
     });
 
-    test('TC-02: Upload filter logic takes at most 10 items even if input list is larger', () {
+    test(
+        'TC-02: Upload filter logic takes at most 10 items even if input list is larger',
+        () {
       final mock25Files = List.generate(
         25,
         (i) => FileRecord(
@@ -49,19 +53,24 @@ void main() {
       );
 
       const query = '';
-      final uploadFiles = mock25Files.where((f) {
-        if (query.isNotEmpty && !f.name.toLowerCase().contains(query)) {
-          return false;
-        }
-        return true;
-      }).take(10).toList();
+      final uploadFiles = mock25Files
+          .where((f) {
+            if (query.isNotEmpty && !f.name.toLowerCase().contains(query)) {
+              return false;
+            }
+            return true;
+          })
+          .take(10)
+          .toList();
 
       expect(uploadFiles.length, equals(10));
       expect(uploadFiles.first.fileId, equals('file_0'));
       expect(uploadFiles.last.fileId, equals('file_9'));
     });
 
-    test('TC-03: Search query filtering correctly filters and still respects 10 item cap', () {
+    test(
+        'TC-03: Search query filtering correctly filters and still respects 10 item cap',
+        () {
       final mockFiles = List.generate(
         30,
         (i) => FileRecord(
@@ -77,12 +86,15 @@ void main() {
       );
 
       const query = 'photo';
-      final filteredUploads = mockFiles.where((f) {
-        if (query.isNotEmpty && !f.name.toLowerCase().contains(query)) {
-          return false;
-        }
-        return true;
-      }).take(10).toList();
+      final filteredUploads = mockFiles
+          .where((f) {
+            if (query.isNotEmpty && !f.name.toLowerCase().contains(query)) {
+              return false;
+            }
+            return true;
+          })
+          .take(10)
+          .toList();
 
       expect(filteredUploads.length, equals(10));
       for (final f in filteredUploads) {

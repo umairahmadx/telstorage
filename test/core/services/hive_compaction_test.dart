@@ -41,7 +41,9 @@ void main() {
   });
 
   group('HiveService Compaction Tests', () {
-    test('TC-01: compactBox compacts open box with overwritten entries without errors', () async {
+    test(
+        'TC-01: compactBox compacts open box with overwritten entries without errors',
+        () async {
       final box = await Hive.openBox<String>('test_compact_box');
 
       // Write 500 keys, then overwrite them multiple times to generate stale append-only entries
@@ -68,7 +70,8 @@ void main() {
       await box.close();
     });
 
-    test('TC-02: compactBox safely ignores unopened box without throwing', () async {
+    test('TC-02: compactBox safely ignores unopened box without throwing',
+        () async {
       expect(Hive.isBoxOpen('non_existent_unopened_box'), isFalse);
       // Should not throw
       await hiveService.compactBox('non_existent_unopened_box');

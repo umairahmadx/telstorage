@@ -161,7 +161,8 @@ class MetadataSyncCoordinator {
       if (!hasPending) return;
 
       // Extract snapshots of pending changes
-      final additions = List<Map<String, dynamic>>.from(_pendingAdditions.values);
+      final additions =
+          List<Map<String, dynamic>>.from(_pendingAdditions.values);
       final removals = List<_PendingRemoval>.from(_pendingRemovals.values);
       final updates = List<_PendingUpdate>.from(_pendingUpdates.values);
 
@@ -210,10 +211,13 @@ class MetadataSyncCoordinator {
 
       // 2. Process Updates (Moves / Renames)
       for (final upd in updates) {
-        final newFolderId = upd.ref.folderId ?? AppConstants.rootFolderPartitionId;
+        final newFolderId =
+            upd.ref.folderId ?? AppConstants.rootFolderPartitionId;
         final prevFolderId = upd.folderChanged
             ? (upd.oldFolderId ?? AppConstants.rootFolderPartitionId)
-            : (upd.oldFolderId ?? upd.ref.folderId ?? AppConstants.rootFolderPartitionId);
+            : (upd.oldFolderId ??
+                upd.ref.folderId ??
+                AppConstants.rootFolderPartitionId);
 
         if (prevFolderId != newFolderId) {
           affectedFolders.add(prevFolderId);

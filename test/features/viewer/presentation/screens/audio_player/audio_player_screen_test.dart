@@ -36,7 +36,8 @@ void main() {
   );
 
   group('AudioPlayerScreen.isAudioRecord Unit Tests', () {
-    test('TC-APS-01: accurately distinguishes audio from other file formats', () {
+    test('TC-APS-01: accurately distinguishes audio from other file formats',
+        () {
       expect(AudioPlayerScreen.isAudioRecord(audioTrack), isTrue);
 
       final m4aFile = FileRecord(
@@ -68,7 +69,8 @@ void main() {
   });
 
   group('AudioPlayerScreen Widget Tests', () {
-    testWidgets('TC-APS-02: renders track name, format badge, and transport controls',
+    testWidgets(
+        'TC-APS-02: renders track name, format badge, and transport controls',
         (tester) async {
       final viewModel = AudioPlayerViewModel();
       viewModel.setMockPlaylistForTesting([audioTrack], 0);

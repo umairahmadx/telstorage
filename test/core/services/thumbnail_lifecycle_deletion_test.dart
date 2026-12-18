@@ -129,7 +129,8 @@ void main() {
       const fileId = 'test_file_789';
       final dummyBytes = Uint8List.fromList([1, 2, 3, 4, 5]);
 
-      final cachedJpg = await ThumbnailHelper.cacheThumbnail(fileId, dummyBytes);
+      final cachedJpg =
+          await ThumbnailHelper.cacheThumbnail(fileId, dummyBytes);
       expect(cachedJpg.endsWith('$fileId.jpg'), isTrue);
       expect(File(cachedJpg).existsSync(), isTrue);
 
@@ -142,7 +143,8 @@ void main() {
       expect(await ThumbnailHelper.cachedThumbnailPath(fileId), isNull);
     });
 
-    test('ThumbnailRepository evicts from memory and deletes disk file', () async {
+    test('ThumbnailRepository evicts from memory and deletes disk file',
+        () async {
       final repo = ThumbnailRepository(telegram);
       const fileId = 'repo_file_001';
       final dummyBytes = Uint8List.fromList([10, 20, 30]);
@@ -159,7 +161,9 @@ void main() {
       expect(await ThumbnailHelper.cachedThumbnailPath(fileId), isNull);
     });
 
-    test('FileManager deletes chunk messages, metadata message, and thumbnail message', () async {
+    test(
+        'FileManager deletes chunk messages, metadata message, and thumbnail message',
+        () async {
       const fileId = 'del_file_999';
       final fileMeta = {
         'file_id': fileId,
@@ -200,7 +204,7 @@ void main() {
       expect(telegram.deletedMessageIds, contains(101)); // Chunk 0
       expect(telegram.deletedMessageIds, contains(102)); // Chunk 1
       expect(telegram.deletedMessageIds, contains(100)); // Metadata message
-      expect(telegram.deletedMessageIds, contains(50));  // Thumbnail message!
+      expect(telegram.deletedMessageIds, contains(50)); // Thumbnail message!
     });
   });
 }

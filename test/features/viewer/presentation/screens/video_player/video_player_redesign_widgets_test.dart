@@ -38,7 +38,9 @@ void main() {
   }
 
   group('VideoPlayer Redesign UI Widgets', () {
-    testWidgets('TC-BAR-01: VideoBottomActionBar renders icon-only buttons and fires callbacks', (tester) async {
+    testWidgets(
+        'TC-BAR-01: VideoBottomActionBar renders icon-only buttons and fires callbacks',
+        (tester) async {
       var audioSubtitlesTapped = false;
       var speedTapped = false;
       var aspectToggled = false;
@@ -84,7 +86,9 @@ void main() {
       expect(cacheInspectorTapped, isTrue);
     });
 
-    testWidgets('TC-SPD-01: VideoSpeedDialog renders readout, steppers, and preset chips', (tester) async {
+    testWidgets(
+        'TC-SPD-01: VideoSpeedDialog renders readout, steppers, and preset chips',
+        (tester) async {
       double selectedSpeed = 1.0;
 
       await tester.pumpWidget(
@@ -116,7 +120,9 @@ void main() {
       expect(selectedSpeed, equals(1.55));
     });
 
-    testWidgets('TC-CHK-01: VideoChunkInspectorSheet renders cached, queued, and metric summary', (tester) async {
+    testWidgets(
+        'TC-CHK-01: VideoChunkInspectorSheet renders cached, queued, and metric summary',
+        (tester) async {
       final vm = VideoPlayerViewModel();
       vm.setMockDurationForTesting(const Duration(minutes: 10));
       vm.setMockCachedChunksForTesting({0, 1, 2});
@@ -135,7 +141,9 @@ void main() {
       vm.dispose();
     });
 
-    testWidgets('TC-GST-01: VideoGestureOverlay supports horizontal scrub and vertical drag with opposite-side HUDs', (tester) async {
+    testWidgets(
+        'TC-GST-01: VideoGestureOverlay supports horizontal scrub and vertical drag with opposite-side HUDs',
+        (tester) async {
       final vm = VideoPlayerViewModel();
       vm.setMockDurationForTesting(const Duration(minutes: 10));
       vm.setMockPositionForTesting(const Duration(minutes: 2));
@@ -161,14 +169,17 @@ void main() {
 
       // Brightness HUD MUST appear on the opposite (RIGHT) side of the screen
       final brightnessIconFinder = find.byWidgetPredicate(
-        (w) => w is Icon && (w.icon == Icons.brightness_high_rounded ||
-            w.icon == Icons.brightness_medium_rounded ||
-            w.icon == Icons.brightness_low_rounded),
+        (w) =>
+            w is Icon &&
+            (w.icon == Icons.brightness_high_rounded ||
+                w.icon == Icons.brightness_medium_rounded ||
+                w.icon == Icons.brightness_low_rounded),
       );
       expect(brightnessIconFinder, findsOneWidget);
       final brightnessCenter = tester.getCenter(brightnessIconFinder);
       expect(brightnessCenter.dx, greaterThan(screenMidX),
-          reason: 'Brightness HUD should appear on the RIGHT side when swiping on the left');
+          reason:
+              'Brightness HUD should appear on the RIGHT side when swiping on the left');
 
       await tester.pump(const Duration(seconds: 2)); // wait for fade out
 
@@ -179,21 +190,26 @@ void main() {
 
       // Volume HUD MUST appear on the opposite (LEFT) side of the screen
       final volumeIconFinder = find.byWidgetPredicate(
-        (w) => w is Icon && (w.icon == Icons.volume_up_rounded ||
-            w.icon == Icons.volume_down_rounded ||
-            w.icon == Icons.volume_mute_rounded),
+        (w) =>
+            w is Icon &&
+            (w.icon == Icons.volume_up_rounded ||
+                w.icon == Icons.volume_down_rounded ||
+                w.icon == Icons.volume_mute_rounded),
       );
       expect(volumeIconFinder, findsOneWidget);
       final volumeCenter = tester.getCenter(volumeIconFinder);
       expect(volumeCenter.dx, lessThan(screenMidX),
-          reason: 'Volume HUD should appear on the LEFT side when swiping on the right');
+          reason:
+              'Volume HUD should appear on the LEFT side when swiping on the right');
 
       await tester.pump(const Duration(seconds: 2));
 
       vm.dispose();
     });
 
-    testWidgets('TC-SUB-01: VideoAudioSubtitleSheet renders audio and subtitle sections', (tester) async {
+    testWidgets(
+        'TC-SUB-01: VideoAudioSubtitleSheet renders audio and subtitle sections',
+        (tester) async {
       await tester.pumpWidget(
         wrapWithTheme(
           VideoAudioSubtitleSheet(

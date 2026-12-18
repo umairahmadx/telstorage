@@ -20,8 +20,7 @@ void main() {
       TelegramRateLimiter.instance.reset();
     });
 
-    test(
-        'TC-01: HTTP 400 "message can\'t be deleted" returns without throwing',
+    test('TC-01: HTTP 400 "message can\'t be deleted" returns without throwing',
         () async {
       int requestCount = 0;
       final dio = Dio();

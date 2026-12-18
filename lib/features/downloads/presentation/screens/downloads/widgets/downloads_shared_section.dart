@@ -181,8 +181,7 @@ class DownloadsSharedSection extends StatelessWidget {
                           icon: Icon(Icons.link_off_rounded,
                               color: colors.error, size: 20),
                           tooltip: 'Delete Link',
-                          onPressed: () =>
-                              onDeleteShareLink(job.fileId, name),
+                          onPressed: () => onDeleteShareLink(job.fileId, name),
                         ),
                       ],
                     )
@@ -194,8 +193,7 @@ class DownloadsSharedSection extends StatelessWidget {
                           icon: Icon(Icons.cancel_outlined,
                               color: colors.error, size: 20),
                           tooltip: 'Cancel Share',
-                          onPressed: () =>
-                              onDeleteShareLink(job.fileId, name),
+                          onPressed: () => onDeleteShareLink(job.fileId, name),
                         ),
                       ],
                     ),

@@ -81,7 +81,8 @@ void main() {
       expect(ImageViewerCacheService.isImageRecord(videoFile), isFalse);
     });
 
-    test('TC-02: getCacheTargetFile resolves path under image_cache partition', () async {
+    test('TC-02: getCacheTargetFile resolves path under image_cache partition',
+        () async {
       final service = ImageViewerCacheService.instance;
       final file = FileRecord(
         fileId: 'test_file_123',
@@ -100,7 +101,9 @@ void main() {
       expect(targetFile.parent.existsSync(), isTrue);
     });
 
-    test('TC-03: getCachedImageFile touches lastModified timestamp on cache hit (LRU Touch)', () async {
+    test(
+        'TC-03: getCachedImageFile touches lastModified timestamp on cache hit (LRU Touch)',
+        () async {
       final service = ImageViewerCacheService.instance;
       final file = FileRecord(
         fileId: 'lru_file_456',
@@ -123,7 +126,11 @@ void main() {
       await targetFile.writeAsBytes([1, 2, 3, 4], flush: true);
       targetFile.setLastModifiedSync(pastTime);
 
-      expect(targetFile.lastModifiedSync().isBefore(DateTime.now().subtract(const Duration(minutes: 90))), isTrue);
+      expect(
+          targetFile
+              .lastModifiedSync()
+              .isBefore(DateTime.now().subtract(const Duration(minutes: 90))),
+          isTrue);
 
       // Now query getCachedImageFile
       final hitFile = await service.getCachedImageFile(file);

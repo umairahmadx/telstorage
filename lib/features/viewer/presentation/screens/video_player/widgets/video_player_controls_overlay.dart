@@ -106,7 +106,8 @@ class VideoPlayerControlsOverlay extends StatelessWidget {
                     height: 32,
                     child: CircularProgressIndicator(
                       strokeWidth: 3,
-                      valueColor: AlwaysStoppedAnimation<Color>(colors.accentPrimary),
+                      valueColor:
+                          AlwaysStoppedAnimation<Color>(colors.accentPrimary),
                     ),
                   )
                 : Icon(

@@ -40,6 +40,7 @@ class PdfViewerAdapter extends StatefulWidget {
   @override
   State<PdfViewerAdapter> createState() => PdfViewerAdapterState();
 }
+
 class PdfViewerAdapterState extends State<PdfViewerAdapter> {
   final PdfViewerController _controller = PdfViewerController();
 
@@ -282,9 +283,9 @@ class PdfViewerAdapterState extends State<PdfViewerAdapter> {
       children: [
         PdfSelectionColorScope(
           child: PdfViewer.file(
-          widget.file.path,
-          controller: _controller,
-          params: PdfViewerParams(
+            widget.file.path,
+            controller: _controller,
+            params: PdfViewerParams(
               backgroundColor: AppColors.black,
               pageDropShadow: null,
               scrollPhysics: const ClampingScrollPhysics(),
@@ -302,8 +303,8 @@ class PdfViewerAdapterState extends State<PdfViewerAdapter> {
                 _scheduleSavePosition();
               },
               maxScale: 8.0,
-              calculateInitialZoom:
-                  (doc, controller, fitScale, coverScale) => fitScale,
+              calculateInitialZoom: (doc, controller, fitScale, coverScale) =>
+                  fitScale,
               onGeneralTap: _onGeneralTap,
               textSelectionParams: PdfTextSelectionParams(
                 showContextMenuAutomatically: true,
@@ -340,31 +341,32 @@ class PdfViewerAdapterState extends State<PdfViewerAdapter> {
                           child: Container(
                             width: thumbSize.width,
                             height: thumbSize.height,
-                          decoration: BoxDecoration(
-                            color: AppColors.black.withValues(alpha: 0.76),
-                            borderRadius: BorderRadius.circular(15),
-                            border: Border.all(
-                              color: AppColors.white.withValues(alpha: 0.20),
-                              width: 1,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.black.withValues(alpha: 0.35),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
+                            decoration: BoxDecoration(
+                              color: AppColors.black.withValues(alpha: 0.76),
+                              borderRadius: BorderRadius.circular(15),
+                              border: Border.all(
+                                color: AppColors.white.withValues(alpha: 0.20),
+                                width: 1,
                               ),
-                            ],
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            '$page/$total',
-                            style: const TextStyle(
-                              color: AppColors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.3,
+                              boxShadow: [
+                                BoxShadow(
+                                  color:
+                                      AppColors.black.withValues(alpha: 0.35),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
                             ),
-                          ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              '$page/$total',
+                              style: const TextStyle(
+                                color: AppColors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.3,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -391,8 +393,8 @@ class PdfViewerAdapterState extends State<PdfViewerAdapter> {
                   _scheduleSavePosition();
                 }
               },
+            ),
           ),
-        ),
         ),
         if (widget.isSearchOpen)
           Positioned(
@@ -431,4 +433,3 @@ class PdfViewerAdapterState extends State<PdfViewerAdapter> {
     );
   }
 }
-

@@ -75,7 +75,6 @@ class AppRouter {
       case errorLogs:
         return _pageRoute(const ErrorLogsScreen(), routeSettings);
 
-
       default:
         return _pageRoute(const FallbackRedirectorScreen(), routeSettings);
     }

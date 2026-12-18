@@ -201,8 +201,7 @@ class StorageReconciler {
           !localFileIds.contains(f.fileId) &&
           !protectedFileIds.contains(f.fileId));
       appMeta.folders.removeWhere((f) =>
-          !localFolderIds.contains(f.id) &&
-          !protectedFolderIds.contains(f.id));
+          !localFolderIds.contains(f.id) && !protectedFolderIds.contains(f.id));
 
       await _metadata.update(appMeta);
 

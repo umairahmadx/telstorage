@@ -17,7 +17,8 @@ import 'telegram_rate_limiter.dart';
 import 'video_chunk_cache_manager.dart';
 
 /// Callback signature for mocking chunk streams during testing.
-typedef StreamFetcher = Stream<List<int>> Function(String fileId, int chunkIndex);
+typedef StreamFetcher = Stream<List<int>> Function(
+    String fileId, int chunkIndex);
 
 /// Engine responsible for streaming incoming network packets directly to HTTP client
 /// response sockets while concurrently appending them to local disk cache.
@@ -75,13 +76,16 @@ class VideoStreamPipeliner {
 
     if (cachedChunk != null && cachedChunk.existsSync()) {
       final fileSize = cachedChunk.lengthSync();
-      final expectedSize = _resolveExpectedChunkSize(record, chunkIndex, chunkMap);
+      final expectedSize =
+          _resolveExpectedChunkSize(record, chunkIndex, chunkMap);
       if (fileSize < expectedSize) {
         AppLogger.w(
           'Cached chunk $chunkIndex for ${record.fileId} incomplete ($fileSize < $expectedSize bytes). Purging corrupt chunk.',
           tag: 'VideoStreamPipeliner',
         );
-        try { cachedChunk.deleteSync(); } catch (_) {}
+        try {
+          cachedChunk.deleteSync();
+        } catch (_) {}
       } else {
         final boundedStart = sliceStart.clamp(0, fileSize);
         final boundedEnd = sliceEnd.clamp(boundedStart, fileSize);
@@ -120,7 +124,8 @@ class VideoStreamPipeliner {
         });
       }
 
-      InFlightChunkTask? inFlightTask = InFlightChunkRegistry.instance.get(record.fileId, chunkIndex);
+      InFlightChunkTask? inFlightTask =
+          InFlightChunkRegistry.instance.get(record.fileId, chunkIndex);
       if (inFlightTask != null && !inFlightTask.isFinished) {
         AppLogger.i(
           '[PIPELINE_DEDUP_WAIT] Awaiting active in-flight chunk download for ${record.fileId} chunk $chunkIndex',
@@ -131,7 +136,9 @@ class VideoStreamPipeliner {
           completedFile = await inFlightTask.completionFuture;
         } catch (_) {}
 
-        final cached = completedFile ?? await VideoChunkCacheManager.instance.getCachedChunk(record.fileId, chunkIndex);
+        final cached = completedFile ??
+            await VideoChunkCacheManager.instance
+                .getCachedChunk(record.fileId, chunkIndex);
         if (cached != null && cached.existsSync()) {
           final fileSize = cached.lengthSync();
           final boundedStart = sliceStart.clamp(0, fileSize);
@@ -152,12 +159,14 @@ class VideoStreamPipeliner {
       final bool isTaskOwner;
       if (_streamFetcherForTesting != null) {
         networkStream = _streamFetcherForTesting!(record.fileId, chunkIndex);
-        inFlightTask = InFlightChunkRegistry.instance.register(record.fileId, chunkIndex, cancelToken: token);
+        inFlightTask = InFlightChunkRegistry.instance
+            .register(record.fileId, chunkIndex, cancelToken: token);
         isTaskOwner = true;
       } else {
         final remoteFileId = _resolveChunkFileId(record, chunkIndex, chunkMap);
         if (remoteFileId == null || remoteFileId.isEmpty) {
-          throw StateError('Cannot resolve Telegram fileId for ${record.fileId} chunk $chunkIndex');
+          throw StateError(
+              'Cannot resolve Telegram fileId for ${record.fileId} chunk $chunkIndex');
         }
         AppLogger.i(
           '[PIPELINE_NET_START] Streaming chunk $chunkIndex for ${record.fileId} '
@@ -169,15 +178,19 @@ class VideoStreamPipeliner {
           priority: priority,
           cancelToken: token,
         );
-        inFlightTask = InFlightChunkRegistry.instance.register(record.fileId, chunkIndex, cancelToken: token);
+        inFlightTask = InFlightChunkRegistry.instance
+            .register(record.fileId, chunkIndex, cancelToken: token);
         isTaskOwner = true;
       }
 
       // 3. Setup temporary disk cache sink for concurrent caching
-      final chunkDir = await VideoChunkCacheManager.instance.getChunkDir(record.fileId);
+      final chunkDir =
+          await VideoChunkCacheManager.instance.getChunkDir(record.fileId);
       final targetFile = File('${chunkDir.path}/chunk_$chunkIndex.part');
-      final uniqueSuffix = '${DateTime.now().microsecondsSinceEpoch}_$chunkIndex';
-      tmpFile = File('${chunkDir.path}/chunk_${chunkIndex}_$uniqueSuffix.part.tmp');
+      final uniqueSuffix =
+          '${DateTime.now().microsecondsSinceEpoch}_$chunkIndex';
+      tmpFile =
+          File('${chunkDir.path}/chunk_${chunkIndex}_$uniqueSuffix.part.tmp');
 
       try {
         fileSink = tmpFile.openWrite();
@@ -250,7 +263,8 @@ class VideoStreamPipeliner {
             inFlightTask?.fail(err, st);
           }
           if (!completer.isCompleted) {
-            if (token.isCancelled || (err is DioException && err.type == DioExceptionType.cancel)) {
+            if (token.isCancelled ||
+                (err is DioException && err.type == DioExceptionType.cancel)) {
               completer.complete(totalWritten);
             } else {
               completer.completeError(err, st);
@@ -280,72 +294,74 @@ class VideoStreamPipeliner {
         }
       }
 
-        // Close and commit disk cache file if fully received and not cancelled
-        if (fileSink != null) {
-          try {
-            await fileSink.flush();
-            await fileSink.close();
-            fileSink = null;
+      // Close and commit disk cache file if fully received and not cancelled
+      if (fileSink != null) {
+        try {
+          await fileSink.flush();
+          await fileSink.close();
+          fileSink = null;
 
-            final expectedSize = _resolveExpectedChunkSize(record, chunkIndex, chunkMap);
-            final isFullyCached = isStreamComplete ||
-                (tmpFile.existsSync() && tmpFile.lengthSync() >= expectedSize);
+          final expectedSize =
+              _resolveExpectedChunkSize(record, chunkIndex, chunkMap);
+          final isFullyCached = isStreamComplete ||
+              (tmpFile.existsSync() && tmpFile.lengthSync() >= expectedSize);
 
-            if (token.isCancelled || !isFullyCached) {
-              if (tmpFile.existsSync()) {
-                try {
-                  tmpFile.deleteSync();
-                } catch (_) {}
-              }
-            } else if (tmpFile.existsSync() && tmpFile.lengthSync() > 0) {
-              if (targetFile.existsSync() && targetFile.lengthSync() > 0) {
-                try {
-                  tmpFile.deleteSync();
-                } catch (_) {}
-              } else {
-                await tmpFile.rename(targetFile.path);
-                try {
-                  targetFile.setLastModifiedSync(DateTime.now());
-                } catch (_) {}
-                if (isTaskOwner) {
-                  inFlightTask.complete(targetFile);
-                }
-                AppLogger.i(
-                  '[PIPELINE_COMMIT] Chunk $chunkIndex for ${record.fileId} committed to disk '
-                  '(${targetFile.lengthSync()} bytes)',
-                  tag: 'VideoStreamPipeliner',
-                );
-                VideoChunkCacheManager.instance.chunkChangeNotifier.value++;
-                AppCacheManager.instance.notifyCacheChanged();
-                unawaited(VideoChunkCacheManager.instance.evictOldestIfNeeded(
-                  activeFileId: record.fileId,
-                ));
-              }
+          if (token.isCancelled || !isFullyCached) {
+            if (tmpFile.existsSync()) {
+              try {
+                tmpFile.deleteSync();
+              } catch (_) {}
             }
-          } catch (e) {
-            AppLogger.w('Failed to commit cached chunk to disk: $e',
-                tag: 'VideoStreamPipeliner');
+          } else if (tmpFile.existsSync() && tmpFile.lengthSync() > 0) {
+            if (targetFile.existsSync() && targetFile.lengthSync() > 0) {
+              try {
+                tmpFile.deleteSync();
+              } catch (_) {}
+            } else {
+              await tmpFile.rename(targetFile.path);
+              try {
+                targetFile.setLastModifiedSync(DateTime.now());
+              } catch (_) {}
+              if (isTaskOwner) {
+                inFlightTask.complete(targetFile);
+              }
+              AppLogger.i(
+                '[PIPELINE_COMMIT] Chunk $chunkIndex for ${record.fileId} committed to disk '
+                '(${targetFile.lengthSync()} bytes)',
+                tag: 'VideoStreamPipeliner',
+              );
+              VideoChunkCacheManager.instance.chunkChangeNotifier.value++;
+              AppCacheManager.instance.notifyCacheChanged();
+              unawaited(VideoChunkCacheManager.instance.evictOldestIfNeeded(
+                activeFileId: record.fileId,
+              ));
+            }
           }
+        } catch (e) {
+          AppLogger.w('Failed to commit cached chunk to disk: $e',
+              tag: 'VideoStreamPipeliner');
         }
+      }
 
+      return totalWritten;
+    } catch (e) {
+      if (fileSink != null) {
+        try {
+          await fileSink.close();
+        } catch (_) {}
+      }
+      if (tmpFile != null && tmpFile.existsSync()) {
+        try {
+          tmpFile.deleteSync();
+        } catch (_) {}
+      }
+      if (token.isCancelled ||
+          (e is DioException && e.type == DioExceptionType.cancel)) {
         return totalWritten;
-      } catch (e) {
-        if (fileSink != null) {
-          try {
-            await fileSink.close();
-          } catch (_) {}
-        }
-        if (tmpFile != null && tmpFile.existsSync()) {
-          try {
-            tmpFile.deleteSync();
-          } catch (_) {}
-        }
-        if (token.isCancelled || (e is DioException && e.type == DioExceptionType.cancel)) {
-          return totalWritten;
-        }
-        rethrow;
-      } finally {
-        final tokens = _activeTokens[record.fileId];
+      }
+      rethrow;
+    } finally {
+      final tokens = _activeTokens[record.fileId];
       if (tokens != null) {
         tokens.remove(token);
         if (tokens.isEmpty) _activeTokens.remove(record.fileId);
@@ -360,15 +376,21 @@ class VideoStreamPipeliner {
     Map<int, ChunkInfo>? chunkMap,
   ) {
     if (chunkMap != null && chunkMap.isNotEmpty) {
-      final isZeroBased = chunkMap.containsKey(0) && !chunkMap.containsKey(chunkMap.length);
+      final isZeroBased =
+          chunkMap.containsKey(0) && !chunkMap.containsKey(chunkMap.length);
       final key = isZeroBased ? chunkIndex : (chunkIndex + 1);
       final target = chunkMap[key];
-      if (target != null && target.fileId != null && target.fileId!.isNotEmpty) {
+      if (target != null &&
+          target.fileId != null &&
+          target.fileId!.isNotEmpty) {
         return target.fileId;
       }
     }
 
-    if (record.chunkCount == 1 && chunkIndex == 0 && record.fileId.isNotEmpty && !record.fileId.contains('-')) {
+    if (record.chunkCount == 1 &&
+        chunkIndex == 0 &&
+        record.fileId.isNotEmpty &&
+        !record.fileId.contains('-')) {
       return record.fileId;
     }
 
@@ -382,7 +404,8 @@ class VideoStreamPipeliner {
     Map<int, ChunkInfo>? chunkMap,
   ) {
     if (chunkMap != null && chunkMap.isNotEmpty) {
-      final isZeroBased = chunkMap.containsKey(0) && !chunkMap.containsKey(chunkMap.length);
+      final isZeroBased =
+          chunkMap.containsKey(0) && !chunkMap.containsKey(chunkMap.length);
       final key = isZeroBased ? chunkIndex : (chunkIndex + 1);
       final target = chunkMap[key];
       if (target != null && target.sizeMb > 0) {
@@ -408,5 +431,6 @@ class VideoStreamPipeliner {
     FileRecord record,
     int chunkIndex,
     Map<int, ChunkInfo>? chunkMap,
-  ) => _resolveChunkFileId(record, chunkIndex, chunkMap);
+  ) =>
+      _resolveChunkFileId(record, chunkIndex, chunkMap);
 }

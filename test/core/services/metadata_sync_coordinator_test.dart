@@ -102,7 +102,9 @@ void main() {
   });
 
   group('MetadataSyncCoordinator Tests', () {
-    test('TC-01: Rapid consecutive additions coalesce into 1 partition write and 1 metadata update upon flush', () async {
+    test(
+        'TC-01: Rapid consecutive additions coalesce into 1 partition write and 1 metadata update upon flush',
+        () async {
       final file1 = {
         'file_id': 'f1',
         'name': 'file1.txt',
@@ -151,10 +153,15 @@ void main() {
       expect(mockPartitionService.saveCallCount, equals(1));
       expect(mockMetadataService.currentMeta.totalFiles, equals(3));
       expect(mockMetadataService.currentMeta.storageUsedMb, equals(10.0));
-      expect(mockPartitionService.partitions[AppConstants.rootFolderPartitionId]?.length, equals(3));
+      expect(
+          mockPartitionService
+              .partitions[AppConstants.rootFolderPartitionId]?.length,
+          equals(3));
     });
 
-    test('TC-02: Debounce timer automatically triggers flush after duration expires', () async {
+    test(
+        'TC-02: Debounce timer automatically triggers flush after duration expires',
+        () async {
       final file1 = {
         'file_id': 'f_auto',
         'name': 'auto.txt',
@@ -177,7 +184,9 @@ void main() {
       expect(mockMetadataService.currentMeta.totalFiles, equals(1));
     });
 
-    test('TC-03: Removals and additions across different folders batch into respective partitions', () async {
+    test(
+        'TC-03: Removals and additions across different folders batch into respective partitions',
+        () async {
       // Pre-populate partition 'work_folder' with an existing file
       final existingWorkRef = FileRef(
         fileId: 'work_old',
@@ -217,12 +226,15 @@ void main() {
       expect(mockPartitionService.removeCallCount, equals(1));
       expect(mockPartitionService.saveCallCount, equals(1));
       expect(mockPartitionService.partitions['work_folder']?.isEmpty, isTrue);
-      expect(mockPartitionService.partitions['photos_folder']?.length, equals(1));
+      expect(
+          mockPartitionService.partitions['photos_folder']?.length, equals(1));
       expect(mockMetadataService.currentMeta.totalFiles, equals(1));
       expect(mockMetadataService.currentMeta.storageUsedMb, equals(6.0));
     });
 
-    test('TC-04: Adding and removing the same file before flush cancels out (net-zero remote traffic)', () async {
+    test(
+        'TC-04: Adding and removing the same file before flush cancels out (net-zero remote traffic)',
+        () async {
       final transientFile = {
         'file_id': 'transient_01',
         'name': 'transient.tmp',
@@ -252,7 +264,9 @@ void main() {
       expect(mockPartitionService.removeCallCount, equals(0));
     });
 
-    test('TC-05: Updates (moves/renames) are coalesced into destination and source partitions', () async {
+    test(
+        'TC-05: Updates (moves/renames) are coalesced into destination and source partitions',
+        () async {
       final movedRef = FileRef(
         fileId: 'moved_file_01',
         metaFileId: 'meta_moved',
@@ -274,7 +288,8 @@ void main() {
       expect(mockMetadataService.updateCallCount, equals(1));
       expect(mockPartitionService.removeCallCount, equals(1));
       expect(mockPartitionService.saveCallCount, equals(1));
-      expect(mockPartitionService.partitions['dest_folder']?.first.fileId, equals('moved_file_01'));
+      expect(mockPartitionService.partitions['dest_folder']?.first.fileId,
+          equals('moved_file_01'));
     });
   });
 }

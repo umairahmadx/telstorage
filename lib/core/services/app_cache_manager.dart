@@ -234,7 +234,8 @@ class AppCacheManager {
           }
         }
       }
-      tempBytes += await VideoChunkCacheManager.instance.getTotalVideoCacheBytes();
+      tempBytes +=
+          await VideoChunkCacheManager.instance.getTotalVideoCacheBytes();
 
       return CachePartitionStats(
         thumbnailBytes: thumbBytes,
@@ -410,7 +411,8 @@ class AppCacheManager {
       }
 
       // Also evict video chunks respecting the configured ceiling
-      await VideoChunkCacheManager.instance.evictOldestIfNeeded(maxSizeBytes: maxBytes);
+      await VideoChunkCacheManager.instance
+          .evictOldestIfNeeded(maxSizeBytes: maxBytes);
     } catch (e) {
       AppLogger.w('enforceCacheLimit warning: $e', tag: 'AppCacheManager');
     }

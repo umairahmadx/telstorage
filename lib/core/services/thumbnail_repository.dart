@@ -65,7 +65,8 @@ class ThumbnailRepository {
 
   /// Whether thumbnail downloading is currently in offline cooldown.
   bool get isOfflineCooldown =>
-      _offlineCooldownUntil != null && DateTime.now().isBefore(_offlineCooldownUntil!);
+      _offlineCooldownUntil != null &&
+      DateTime.now().isBefore(_offlineCooldownUntil!);
 
   /// Cooldown duration when a network/host lookup failure occurs (30 seconds).
   static const Duration offlineCooldownDuration = Duration(seconds: 30);
@@ -316,4 +317,3 @@ class ThumbnailRepository {
     }
   }
 }
-

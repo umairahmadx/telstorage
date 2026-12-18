@@ -19,7 +19,8 @@ class VideoChunkInspectorSheet extends StatefulWidget {
   });
 
   /// Displays the chunk inspector sheet.
-  static void show(BuildContext context, {required VideoPlayerViewModel viewModel}) {
+  static void show(BuildContext context,
+      {required VideoPlayerViewModel viewModel}) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -29,7 +30,8 @@ class VideoChunkInspectorSheet extends StatefulWidget {
   }
 
   @override
-  State<VideoChunkInspectorSheet> createState() => _VideoChunkInspectorSheetState();
+  State<VideoChunkInspectorSheet> createState() =>
+      _VideoChunkInspectorSheetState();
 }
 
 class _VideoChunkInspectorSheetState extends State<VideoChunkInspectorSheet> {
@@ -45,7 +47,8 @@ class _VideoChunkInspectorSheetState extends State<VideoChunkInspectorSheet> {
 
   @override
   void dispose() {
-    VideoChunkCacheManager.instance.chunkChangeNotifier.removeListener(_onUpdate);
+    VideoChunkCacheManager.instance.chunkChangeNotifier
+        .removeListener(_onUpdate);
     try {
       VideoStreamServer.instance.prefetchCoordinator.prefetchProgressNotifier
           .removeListener(_onUpdate);
@@ -65,11 +68,13 @@ class _VideoChunkInspectorSheetState extends State<VideoChunkInspectorSheet> {
     final totalChunks = vm.totalChunks;
     final cached = vm.cachedChunks;
     final inFlight = file != null
-        ? VideoStreamServer.instance.prefetchCoordinator.getInFlightFractions(file.fileId)
+        ? VideoStreamServer.instance.prefetchCoordinator
+            .getInFlightFractions(file.fileId)
         : const <int, double>{};
 
     final cachedCount = cached.length;
-    final percent = totalChunks > 0 ? (cachedCount / totalChunks * 100).toInt() : 0;
+    final percent =
+        totalChunks > 0 ? (cachedCount / totalChunks * 100).toInt() : 0;
     final cachedMbStr = vm.cachedMb.toStringAsFixed(1);
     final totalMbStr = vm.totalMb.toStringAsFixed(1);
 
@@ -93,7 +98,8 @@ class _VideoChunkInspectorSheetState extends State<VideoChunkInspectorSheet> {
               padding: const EdgeInsets.fromLTRB(20, 16, 16, 12),
               child: Row(
                 children: [
-                  Icon(Icons.cloud_sync_rounded, color: colors.accentPrimary, size: 22),
+                  Icon(Icons.cloud_sync_rounded,
+                      color: colors.accentPrimary, size: 22),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -112,13 +118,15 @@ class _VideoChunkInspectorSheetState extends State<VideoChunkInspectorSheet> {
                             file.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: colors.textSecondary, fontSize: 12),
+                            style: TextStyle(
+                                color: colors.textSecondary, fontSize: 12),
                           ),
                       ],
                     ),
                   ),
                   IconButton(
-                    icon: Icon(Icons.close_rounded, color: colors.textSecondary, size: 20),
+                    icon: Icon(Icons.close_rounded,
+                        color: colors.textSecondary, size: 20),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
@@ -134,7 +142,8 @@ class _VideoChunkInspectorSheetState extends State<VideoChunkInspectorSheet> {
                 decoration: BoxDecoration(
                   color: colors.bgPrimary.withValues(alpha: 0.60),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: colors.borderSubtle.withValues(alpha: 0.50)),
+                  border: Border.all(
+                      color: colors.borderSubtle.withValues(alpha: 0.50)),
                 ),
                 child: Column(
                   children: [
@@ -143,7 +152,8 @@ class _VideoChunkInspectorSheetState extends State<VideoChunkInspectorSheet> {
                       children: [
                         Text(
                           'Cached Chunks',
-                          style: TextStyle(color: colors.textSecondary, fontSize: 13),
+                          style: TextStyle(
+                              color: colors.textSecondary, fontSize: 13),
                         ),
                         Text(
                           '$cachedCount of $totalChunks ($percent%)',
@@ -159,9 +169,12 @@ class _VideoChunkInspectorSheetState extends State<VideoChunkInspectorSheet> {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(4),
                       child: LinearProgressIndicator(
-                        value: totalChunks > 0 ? (cachedCount / totalChunks) : 0.0,
-                        backgroundColor: colors.borderSubtle.withValues(alpha: 0.30),
-                        valueColor: AlwaysStoppedAnimation<Color>(colors.accentPrimary),
+                        value:
+                            totalChunks > 0 ? (cachedCount / totalChunks) : 0.0,
+                        backgroundColor:
+                            colors.borderSubtle.withValues(alpha: 0.30),
+                        valueColor:
+                            AlwaysStoppedAnimation<Color>(colors.accentPrimary),
                         minHeight: 6,
                       ),
                     ),
@@ -171,7 +184,8 @@ class _VideoChunkInspectorSheetState extends State<VideoChunkInspectorSheet> {
                       children: [
                         Text(
                           'Downloaded Data',
-                          style: TextStyle(color: colors.textSecondary, fontSize: 12),
+                          style: TextStyle(
+                              color: colors.textSecondary, fontSize: 12),
                         ),
                         Text(
                           '$cachedMbStr / $totalMbStr MB',
@@ -230,7 +244,8 @@ class _VideoChunkInspectorSheetState extends State<VideoChunkInspectorSheet> {
 
                   return Container(
                     margin: const EdgeInsets.only(bottom: 6),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
                     decoration: BoxDecoration(
                       color: isCached
                           ? colors.accentPrimary.withValues(alpha: 0.10)
@@ -290,8 +305,10 @@ class _VideoChunkInspectorSheetState extends State<VideoChunkInspectorSheet> {
                                   borderRadius: BorderRadius.circular(3),
                                   child: LinearProgressIndicator(
                                     value: downloadFraction,
-                                    backgroundColor: colors.borderSubtle.withValues(alpha: 0.30),
-                                    valueColor: AlwaysStoppedAnimation<Color>(colors.fileVideo),
+                                    backgroundColor: colors.borderSubtle
+                                        .withValues(alpha: 0.30),
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                        colors.fileVideo),
                                     minHeight: 4,
                                   ),
                                 ),
@@ -303,7 +320,9 @@ class _VideoChunkInspectorSheetState extends State<VideoChunkInspectorSheet> {
                                   color: colors.fileVideo,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 12,
-                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ],
                                 ),
                               ),
                             ],
@@ -311,7 +330,8 @@ class _VideoChunkInspectorSheetState extends State<VideoChunkInspectorSheet> {
                         else
                           Text(
                             'Queued',
-                            style: TextStyle(color: colors.textTertiary, fontSize: 12),
+                            style: TextStyle(
+                                color: colors.textTertiary, fontSize: 12),
                           ),
                       ],
                     ),

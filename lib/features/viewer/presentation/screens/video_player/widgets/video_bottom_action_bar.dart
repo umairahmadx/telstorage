@@ -91,7 +91,8 @@ class VideoBottomActionBar extends StatelessWidget {
     required AppColorsExtension colors,
   }) {
     final borderRadius = BorderRadius.circular(20);
-    final speedStr = '${playbackSpeed == 1.0 ? '1.0' : playbackSpeed.toString()}x';
+    final speedStr =
+        '${playbackSpeed == 1.0 ? '1.0' : playbackSpeed.toString()}x';
 
     return Tooltip(
       message: 'Speed ($speedStr)',
@@ -152,9 +153,12 @@ class VideoBottomActionBar extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  isComplete ? Icons.check_circle_outline_rounded : Icons.cloud_sync_outlined,
+                  isComplete
+                      ? Icons.check_circle_outline_rounded
+                      : Icons.cloud_sync_outlined,
                   size: 18,
-                  color: isComplete ? colors.accentPrimary : colors.textSecondary,
+                  color:
+                      isComplete ? colors.accentPrimary : colors.textSecondary,
                 ),
                 const SizedBox(width: 5),
                 Text(
@@ -162,7 +166,9 @@ class VideoBottomActionBar extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: isComplete ? colors.accentPrimary : colors.textSecondary,
+                    color: isComplete
+                        ? colors.accentPrimary
+                        : colors.textSecondary,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),

@@ -26,7 +26,8 @@ void main() {
   });
 
   group('RawStreamChunker In-Memory Slicing Tests', () {
-    test('TC-01: Empty 0-byte payload yields 1 empty part and correct naming', () async {
+    test('TC-01: Empty 0-byte payload yields 1 empty part and correct naming',
+        () async {
       final chunker = RawStreamChunker(
         filename: 'empty.txt',
         fileSize: 0,
@@ -41,7 +42,8 @@ void main() {
       expect(part1, isEmpty);
     });
 
-    test('TC-02: Small payload smaller than chunk size yields 1 single part', () async {
+    test('TC-02: Small payload smaller than chunk size yields 1 single part',
+        () async {
       final data = Uint8List.fromList(List.generate(500, (i) => i % 256));
       final chunker = RawStreamChunker(
         filename: 'document.pdf',
@@ -57,10 +59,13 @@ void main() {
       expect(part1, equals(data));
     });
 
-    test('TC-03: Multi-part payload partitions accurately into .001, .002 parts', () async {
+    test(
+        'TC-03: Multi-part payload partitions accurately into .001, .002 parts',
+        () async {
       const chunkSize = 1000;
       const totalBytes = 2500;
-      final data = Uint8List.fromList(List.generate(totalBytes, (i) => (i * 7) % 256));
+      final data =
+          Uint8List.fromList(List.generate(totalBytes, (i) => (i * 7) % 256));
 
       final chunker = RawStreamChunker(
         filename: 'movie.mp4',
@@ -89,13 +94,17 @@ void main() {
       reconstructed.setRange(2000, 2500, part3);
 
       expect(reconstructed, equals(data));
-      expect(sha256.convert(reconstructed).toString(), sha256.convert(data).toString());
+      expect(sha256.convert(reconstructed).toString(),
+          sha256.convert(data).toString());
     });
 
-    test('TC-04: Exact multiple of chunk size does not create extra empty trailing part', () async {
+    test(
+        'TC-04: Exact multiple of chunk size does not create extra empty trailing part',
+        () async {
       const chunkSize = 512;
       const totalBytes = 1024; // Exactly 2 * chunkSize
-      final data = Uint8List.fromList(List.generate(totalBytes, (i) => i % 256));
+      final data =
+          Uint8List.fromList(List.generate(totalBytes, (i) => i % 256));
 
       final chunker = RawStreamChunker(
         filename: 'archive.tar',
@@ -130,10 +139,13 @@ void main() {
   });
 
   group('RawStreamChunker Disk Streaming & Hashing Tests', () {
-    test('TC-06: Streams directly from disk file without loading entire file into memory', () async {
+    test(
+        'TC-06: Streams directly from disk file without loading entire file into memory',
+        () async {
       final filePath = p.join(tempDir.path, 'large_sample.bin');
       const totalBytes = 5 * 1024; // 5 KB
-      final fileData = Uint8List.fromList(List.generate(totalBytes, (i) => (i * 13) % 256));
+      final fileData =
+          Uint8List.fromList(List.generate(totalBytes, (i) => (i * 13) % 256));
       await File(filePath).writeAsBytes(fileData);
 
       const chunkSize = 2048; // 2 KB chunks -> 3 parts (2048, 2048, 1024)

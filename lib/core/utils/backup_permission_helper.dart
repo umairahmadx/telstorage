@@ -27,7 +27,8 @@ abstract final class BackupPermissionHelper {
     var granted = true;
     try {
       if (rule.isDirectory) {
-        granted = await StoragePermissionHelper.ensureStoragePermission(context);
+        granted =
+            await StoragePermissionHelper.ensureStoragePermission(context);
       } else {
         granted = await DeviceMediaScanner.requestPermission();
       }

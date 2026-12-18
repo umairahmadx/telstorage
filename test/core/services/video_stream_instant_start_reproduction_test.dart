@@ -40,7 +40,9 @@ void main() {
     } catch (_) {}
   });
 
-  test('REPRODUCTION (RED): Video playback start (bytes=0-) must stream initial packets immediately and NOT block on full chunk prewarm', () async {
+  test(
+      'REPRODUCTION (RED): Video playback start (bytes=0-) must stream initial packets immediately and NOT block on full chunk prewarm',
+      () async {
     const partSize = 20 * 1024 * 1024; // 20 MB
     server.setPartSizeForTesting(partSize);
 
@@ -62,8 +64,18 @@ void main() {
     server.setFileRecordProviderForTesting((fileId) async => testRecord);
 
     final chunkMap = {
-      1: ChunkInfo(index: 1, messageId: 6029, fileId: 'target_chunk_0', sizeMb: 20.0, partName: 'part1'),
-      2: ChunkInfo(index: 2, messageId: 6031, fileId: 'target_chunk_1', sizeMb: 20.0, partName: 'part2'),
+      1: ChunkInfo(
+          index: 1,
+          messageId: 6029,
+          fileId: 'target_chunk_0',
+          sizeMb: 20.0,
+          partName: 'part1'),
+      2: ChunkInfo(
+          index: 2,
+          messageId: 6031,
+          fileId: 'target_chunk_1',
+          sizeMb: 20.0,
+          partName: 'part2'),
     };
     server.seedMetadata(testRecord.fileId, chunkMap);
 
@@ -72,7 +84,8 @@ void main() {
     final prewarmChunk1Completer = Completer<Uint8List>();
     final prewarmedTargets = <int>[];
 
-    server.prefetchCoordinator.setDownloaderForTesting((record, chunkIdx, priority) {
+    server.prefetchCoordinator
+        .setDownloaderForTesting((record, chunkIdx, priority) {
       prewarmedTargets.add(chunkIdx);
       // Mirror production line 384: prewarm registers in InFlightChunkRegistry
       InFlightChunkRegistry.instance.register(record.fileId, chunkIdx);
@@ -91,7 +104,8 @@ void main() {
 
     final client = HttpClient();
     try {
-      final request = await client.getUrl(Uri.parse(server.getStreamUrl(testRecord.fileId)));
+      final request = await client
+          .getUrl(Uri.parse(server.getStreamUrl(testRecord.fileId)));
       request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-');
 
       // The pipeliner should start streaming immediately and emit packet
@@ -105,8 +119,10 @@ void main() {
 
       // We expect the HTTP response to deliver the first packet in < 500ms
       // WITHOUT waiting for prewarmChunk0Completer (which simulates the 15-second 20MB download)
-      final response = await responseFuture.timeout(const Duration(milliseconds: 500));
-      final receivedFirstChunk = await response.first.timeout(const Duration(milliseconds: 500));
+      final response =
+          await responseFuture.timeout(const Duration(milliseconds: 500));
+      final receivedFirstChunk =
+          await response.first.timeout(const Duration(milliseconds: 500));
 
       expect(receivedFirstChunk, isNotEmpty);
       expect(receivedFirstChunk[0], equals(0xDE));

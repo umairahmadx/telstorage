@@ -106,8 +106,10 @@ void main() {
 
     ServiceLocator.instance.setInitializedForTesting(true);
     ServiceLocator.instance.setDownloadServiceForTesting(mockDownload);
-    ServiceLocator.instance.setDownloadQueueForTesting(_MockDownloadQueueService(mockDownload, 'mock_box'));
-    ServiceLocator.instance.setThumbnailRepositoryForTesting(ThumbnailRepository(mockTelegram));
+    ServiceLocator.instance.setDownloadQueueForTesting(
+        _MockDownloadQueueService(mockDownload, 'mock_box'));
+    ServiceLocator.instance
+        .setThumbnailRepositoryForTesting(ThumbnailRepository(mockTelegram));
 
     testTheme = ThemeData(
       brightness: Brightness.dark,
@@ -170,9 +172,11 @@ void main() {
 
       // Assert that on initial open, ONLY the active image img_02 is requested
       expect(mockDownload.requestedFileIds.contains('img_01'), isFalse,
-          reason: 'Previous image img_01 must NOT be requested immediately on open');
+          reason:
+              'Previous image img_01 must NOT be requested immediately on open');
       expect(mockDownload.requestedFileIds.contains('img_03'), isFalse,
-          reason: 'Next image img_03 must NOT be requested immediately on open');
+          reason:
+              'Next image img_03 must NOT be requested immediately on open');
       expect(mockDownload.requestedFileIds, ['img_02'],
           reason: 'Only the active image img_02 should be downloaded on open');
 
@@ -181,7 +185,8 @@ void main() {
 
       // After resting 2 seconds, adjacent prefetching should be triggered
       expect(mockDownload.requestedFileIds.contains('img_03'), isTrue,
-          reason: 'Next image img_03 should be prefetched after 2s resting debounce');
+          reason:
+              'Next image img_03 should be prefetched after 2s resting debounce');
     },
   );
 }

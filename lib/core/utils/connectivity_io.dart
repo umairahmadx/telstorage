@@ -48,8 +48,7 @@ class Connectivity {
       for (final interface in interfaces) {
         final name = interface.name.toLowerCase();
         final isWifi = name.startsWith('wlan') || name.startsWith('wl');
-        final isEthernet =
-            name.startsWith('eth') || name.startsWith('en');
+        final isEthernet = name.startsWith('eth') || name.startsWith('en');
         if ((isWifi || isEthernet) && interface.addresses.isNotEmpty) {
           return true;
         }

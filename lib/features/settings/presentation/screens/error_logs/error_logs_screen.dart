@@ -346,8 +346,8 @@ class _ErrorLogsScreenState extends State<ErrorLogsScreen> {
     }
 
     final appVersion = await _resolveAppVersion();
-    final report = ErrorLogService.instance
-        .exportDiagnosticReport(logsToCopy, appVersion);
+    final report =
+        ErrorLogService.instance.exportDiagnosticReport(logsToCopy, appVersion);
     await Clipboard.setData(ClipboardData(text: report));
 
     if (isSelection) {

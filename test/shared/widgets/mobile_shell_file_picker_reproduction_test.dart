@@ -51,7 +51,8 @@ class MockThrowingFilePicker extends FilePicker {
     String? dialogTitle,
     bool lockParentWindow = false,
     String? initialDirectory,
-  }) async => null;
+  }) async =>
+      null;
 
   @override
   Future<String?> saveFile({
@@ -62,7 +63,8 @@ class MockThrowingFilePicker extends FilePicker {
     List<String>? allowedExtensions,
     Uint8List? bytes,
     bool lockParentWindow = false,
-  }) async => null;
+  }) async =>
+      null;
 }
 
 class FakeBrowserBloc extends Cubit<BrowserState> implements BrowserBloc {

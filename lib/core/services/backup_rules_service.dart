@@ -51,8 +51,10 @@ class BackupRulesService {
   /// read keeps a transient startup order from crashing the UI.
   bool get isReady {
     try {
-      final rules = _rulesBox ?? Hive.box<BackupRule>(AppConstants.backupRulesBox);
-      final state = _stateBox ?? Hive.box<bool>(AppConstants.autoBackupStateBox);
+      final rules =
+          _rulesBox ?? Hive.box<BackupRule>(AppConstants.backupRulesBox);
+      final state =
+          _stateBox ?? Hive.box<bool>(AppConstants.autoBackupStateBox);
       return rules.isOpen && state.isOpen;
     } catch (_) {
       return false;

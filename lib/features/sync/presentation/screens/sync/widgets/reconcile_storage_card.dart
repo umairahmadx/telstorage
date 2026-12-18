@@ -37,8 +37,8 @@ class _ReconcileStorageCardState extends State<ReconcileStorageCard> {
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: Text('Reconcile & Clean?',
-              style: TextStyle(
-                  color: c.textPrimary, fontWeight: FontWeight.bold)),
+              style:
+                  TextStyle(color: c.textPrimary, fontWeight: FontWeight.bold)),
           content: Text(
             'This will scan your Telegram channel, detect any orphaned chunk messages or leftover files that are no longer in your app library, and permanently delete them.\n\nFiles currently in your app will NOT be affected.',
             style: TextStyle(color: c.textSecondary, fontSize: 14, height: 1.5),
@@ -105,8 +105,8 @@ class _ReconcileStorageCardState extends State<ReconcileStorageCard> {
         if (!report.hasCleaned) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: const Text(
-                  'Everything is clean — no orphaned files found!'),
+              content:
+                  const Text('Everything is clean — no orphaned files found!'),
               backgroundColor: colors.success,
               duration: const Duration(seconds: 3),
             ),
@@ -201,8 +201,7 @@ class _ReconcileStorageCardState extends State<ReconcileStorageCard> {
               child: LinearProgressIndicator(
                 value: _progress > 0 ? _progress.clamp(0.0, 1.0) : null,
                 backgroundColor: colors.bgSurfaceInset,
-                valueColor:
-                    AlwaysStoppedAnimation<Color>(colors.accentPrimary),
+                valueColor: AlwaysStoppedAnimation<Color>(colors.accentPrimary),
                 minHeight: 4,
               ),
             ),
@@ -217,16 +216,14 @@ class _ReconcileStorageCardState extends State<ReconcileStorageCard> {
           if (!_isRunning && report != null && report.hasCleaned) ...[
             const SizedBox(height: 14),
             Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: colors.success.withValues(alpha: 0.10),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
                 children: [
-                  Icon(AppIcons.statusDone,
-                      color: colors.success, size: 18),
+                  Icon(AppIcons.statusDone, color: colors.success, size: 18),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -257,8 +254,8 @@ class _ReconcileStorageCardState extends State<ReconcileStorageCard> {
                       height: 16,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                            colors.accentPrimary),
+                        valueColor:
+                            AlwaysStoppedAnimation<Color>(colors.accentPrimary),
                       ),
                     )
                   : Icon(AppIcons.delete,
@@ -273,9 +270,8 @@ class _ReconcileStorageCardState extends State<ReconcileStorageCard> {
               ),
               style: OutlinedButton.styleFrom(
                 side: BorderSide(
-                    color: _isRunning
-                        ? colors.textTertiary
-                        : colors.accentPrimary,
+                    color:
+                        _isRunning ? colors.textTertiary : colors.accentPrimary,
                     width: 1.5),
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 shape: RoundedRectangleBorder(

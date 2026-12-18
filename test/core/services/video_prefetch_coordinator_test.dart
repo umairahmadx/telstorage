@@ -74,7 +74,9 @@ void main() {
   });
 
   group('VideoPrefetchCoordinator Unit Tests', () {
-    test('TC-VPC-01: Sequential sliding window pre-buffers chunks N+1 and N+2 in background', () async {
+    test(
+        'TC-VPC-01: Sequential sliding window pre-buffers chunks N+1 and N+2 in background',
+        () async {
       final record = createTestRecord();
       final chunkMap = createChunkMap(10);
       final downloadedChunks = <int>[];
@@ -89,11 +91,14 @@ void main() {
       // User starts watching chunk 0
       coordinator.onChunkRequested(record, 0, chunkMap: chunkMap);
 
-      await coordinator.waitForWorkerForTesting(record.fileId)?.timeout(const Duration(seconds: 3));
+      await coordinator
+          .waitForWorkerForTesting(record.fileId)
+          ?.timeout(const Duration(seconds: 3));
 
       // Should prefetch chunks 1 and 2
       expect(downloadedChunks, equals([1, 2]));
-      expect(priorities, equals([RequestPriority.background, RequestPriority.background]));
+      expect(priorities,
+          equals([RequestPriority.background, RequestPriority.background]));
 
       // Verify chunks were saved into cache
       final cached1 = await cacheManager.getCachedChunk(record.fileId, 1);
@@ -102,7 +107,8 @@ void main() {
       expect(cached2, isNotNull);
     });
 
-    test('TC-VPC-02: Cache hit avoidance skips chunks already in disk cache', () async {
+    test('TC-VPC-02: Cache hit avoidance skips chunks already in disk cache',
+        () async {
       final record = createTestRecord();
       final chunkMap = createChunkMap(10);
 
@@ -119,11 +125,15 @@ void main() {
       // User starts chunk 0. Window is [1, 2], chunk 1 is cached -> should only download chunk 2
       coordinator.onChunkRequested(record, 0, chunkMap: chunkMap);
 
-      await coordinator.waitForWorkerForTesting(record.fileId)?.timeout(const Duration(seconds: 3));
+      await coordinator
+          .waitForWorkerForTesting(record.fileId)
+          ?.timeout(const Duration(seconds: 3));
       expect(downloadedChunks, equals([2]));
     });
 
-    test('TC-VPC-03: Seek cancels old prefetch queue and re-anchors to new target', () async {
+    test(
+        'TC-VPC-03: Seek cancels old prefetch queue and re-anchors to new target',
+        () async {
       final record = createTestRecord();
       final chunkMap = createChunkMap(10);
       final downloadedChunks = <int>[];
@@ -151,7 +161,9 @@ void main() {
       chunk1CanProceed.complete();
 
       // Wait for new worker (session re-anchored on chunk 7) to complete
-      await coordinator.waitForWorkerForTesting(record.fileId)?.timeout(const Duration(seconds: 3));
+      await coordinator
+          .waitForWorkerForTesting(record.fileId)
+          ?.timeout(const Duration(seconds: 3));
 
       // Chunks 8 and 9 must be pre-buffered
       expect(downloadedChunks, contains(8));
@@ -160,7 +172,8 @@ void main() {
       expect(downloadedChunks, isNot(contains(2)));
     });
 
-    test('TC-VPC-04: End-of-file boundary clamps lookahead to chunkCount - 1', () async {
+    test('TC-VPC-04: End-of-file boundary clamps lookahead to chunkCount - 1',
+        () async {
       final record = createTestRecord(chunkCount: 3); // Chunks 0, 1, 2
       final chunkMap = createChunkMap(3);
       final downloadedChunks = <int>[];
@@ -173,14 +186,18 @@ void main() {
       // Playing chunk 1 of 3 (indices 0, 1, 2). Only chunk 2 exists ahead.
       coordinator.onChunkRequested(record, 1, chunkMap: chunkMap);
 
-      await coordinator.waitForWorkerForTesting(record.fileId)?.timeout(const Duration(seconds: 3));
+      await coordinator
+          .waitForWorkerForTesting(record.fileId)
+          ?.timeout(const Duration(seconds: 3));
 
       expect(downloadedChunks, equals([2]));
 
       // Playing chunk 2 (last chunk) -> nothing ahead
       downloadedChunks.clear();
       coordinator.onChunkRequested(record, 2, chunkMap: chunkMap);
-      await coordinator.waitForWorkerForTesting(record.fileId)?.timeout(const Duration(seconds: 3));
+      await coordinator
+          .waitForWorkerForTesting(record.fileId)
+          ?.timeout(const Duration(seconds: 3));
       expect(downloadedChunks, isEmpty);
     });
 
@@ -209,7 +226,9 @@ void main() {
       expect(downloadedChunks.contains(2), isFalse);
     });
 
-    test('TC-VPC-06: in-flight chunk progress tracking updates bytes, fractions, and notifies listeners', () {
+    test(
+        'TC-VPC-06: in-flight chunk progress tracking updates bytes, fractions, and notifies listeners',
+        () {
       const fileId = 'in_flight_test_vid';
       var notificationCount = 0;
       coordinator.prefetchProgressNotifier.addListener(() {
@@ -221,7 +240,8 @@ void main() {
       expect(coordinator.getInFlightFractions(fileId), isEmpty);
 
       // Set 10 MB of 20 MB for chunk 1
-      coordinator.setMockInFlightProgressForTesting(fileId, 1, 10 * 1024 * 1024, 20 * 1024 * 1024);
+      coordinator.setMockInFlightProgressForTesting(
+          fileId, 1, 10 * 1024 * 1024, 20 * 1024 * 1024);
 
       expect(notificationCount, equals(1));
       expect(coordinator.getInFlightBytes(fileId), equals(10 * 1024 * 1024));

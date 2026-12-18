@@ -20,7 +20,8 @@ class InFlightChunkTask {
   final CancelToken cancelToken;
 
   final Completer<File?> _completionCompleter = Completer<File?>();
-  final StreamController<List<int>> _streamController = StreamController<List<int>>.broadcast();
+  final StreamController<List<int>> _streamController =
+      StreamController<List<int>>.broadcast();
   int _bytesReceived = 0;
   bool _isDisposed = false;
 
@@ -148,7 +149,8 @@ class InFlightChunkRegistry {
   /// Cancels all in-flight chunk tasks for [fileId].
   void cancelForFile(String fileId) {
     final prefix = '$fileId:';
-    final matchingKeys = _tasks.keys.where((k) => k.startsWith(prefix)).toList();
+    final matchingKeys =
+        _tasks.keys.where((k) => k.startsWith(prefix)).toList();
     for (final k in matchingKeys) {
       final task = _tasks.remove(k);
       task?.cancel('Cancelled for file $fileId');

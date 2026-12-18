@@ -94,7 +94,8 @@ void main() {
   });
 
   group('HomeCubit Local-First & Network Decoupling Tests', () {
-    test('TC-01: refreshLocalData emits local Hive cache synchronously in Phase 1',
+    test(
+        'TC-01: refreshLocalData emits local Hive cache synchronously in Phase 1',
         () async {
       final cubit = HomeCubit();
 

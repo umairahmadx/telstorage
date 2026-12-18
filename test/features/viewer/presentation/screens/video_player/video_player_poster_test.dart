@@ -36,7 +36,9 @@ void main() {
   }
 
   group('Video Player Poster & Pre-Mount Tests', () {
-    testWidgets('TC-VPP-01: VideoPlayerScreen displays ThumbnailWidget, timeline, and controls immediately on open', (tester) async {
+    testWidgets(
+        'TC-VPP-01: VideoPlayerScreen displays ThumbnailWidget, timeline, and controls immediately on open',
+        (tester) async {
       final viewModel = VideoPlayerViewModel();
 
       await tester.pumpWidget(
@@ -55,7 +57,8 @@ void main() {
 
       // Verify Hero widget wraps the thumbnail with matching heroPrefix
       final heroFinder = find.byWidgetPredicate(
-        (widget) => widget is Hero && widget.tag == 'browser_video_hero_vid_poster_1',
+        (widget) =>
+            widget is Hero && widget.tag == 'browser_video_hero_vid_poster_1',
       );
       expect(heroFinder, findsOneWidget);
 

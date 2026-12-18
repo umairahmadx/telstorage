@@ -37,7 +37,8 @@ void main() {
         name: 'contract.docx',
         metadataMessageId: 3,
         sizeMb: 0.5,
-        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        mimeType:
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         uploadedAt: DateTime.now(),
         chunkCount: 1,
         sha256Hash: 'h',

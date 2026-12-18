@@ -58,7 +58,8 @@ class FakeDownloadService implements DownloadServiceContract {
       final file = File(explicitTargetPath);
       await file.parent.create(recursive: true);
       await file.writeAsBytes(bytes);
-      return SaveResult(savedPath: explicitTargetPath, message: 'OK', success: true);
+      return SaveResult(
+          savedPath: explicitTargetPath, message: 'OK', success: true);
     }
     return saveAndOpen(bytes, record.name, subpath: subpath, policy: policy);
   }
@@ -70,8 +71,7 @@ void main() {
   late Directory tempTestDir;
 
   setUp(() async {
-    tempTestDir =
-        Directory.systemTemp.createTempSync('web_share_folder_test_');
+    tempTestDir = Directory.systemTemp.createTempSync('web_share_folder_test_');
     Hive.init(tempTestDir.path);
   });
 
@@ -175,7 +175,8 @@ void main() {
     test(
         'TC-03: WebShareSettingsService correctly applies vanity slug formatting',
         () async {
-      final box = await Hive.openBox('test_settings_box_${DateTime.now().millisecondsSinceEpoch}');
+      final box = await Hive.openBox(
+          'test_settings_box_${DateTime.now().millisecondsSinceEpoch}');
       try {
         final settingsService = WebShareSettingsService(
           apiClient: WebShareApiClient(),

@@ -155,7 +155,8 @@ void main() {
       expect(completedBatchLog.status, equals('completed'));
     });
 
-    test('TC-03: processQueue(force: true) resets backoff and executes immediately',
+    test(
+        'TC-03: processQueue(force: true) resets backoff and executes immediately',
         () async {
       await pendingBox.put(
         'add-force',
@@ -173,10 +174,12 @@ void main() {
       await syncQueue.processQueue(force: true);
 
       expect(pendingBox.length, equals(0));
-      expect(mockMeta.addBatchCalls, equals(1)); // Processed via unified batch API
+      expect(
+          mockMeta.addBatchCalls, equals(1)); // Processed via unified batch API
     });
 
-    test('TC-04: Concurrent calls to processQueue do not double-process actions',
+    test(
+        'TC-04: Concurrent calls to processQueue do not double-process actions',
         () async {
       await pendingBox.put(
         'add-concurrent',
@@ -184,7 +187,11 @@ void main() {
           id: 'add-concurrent',
           actionType: AppConstants.actionAddFileMeta,
           payload: {
-            'fileMeta': {'file_id': 'f_conc', 'name': 'conc.txt', 'size_mb': 1.0}
+            'fileMeta': {
+              'file_id': 'f_conc',
+              'name': 'conc.txt',
+              'size_mb': 1.0
+            }
           },
           timestamp: DateTime.now(),
         ),

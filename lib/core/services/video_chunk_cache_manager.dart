@@ -75,7 +75,8 @@ class VideoChunkCacheManager {
         return chunkFile;
       }
     } catch (e) {
-      AppLogger.w('Failed to get cached chunk: $e', tag: 'VideoChunkCacheManager');
+      AppLogger.w('Failed to get cached chunk: $e',
+          tag: 'VideoChunkCacheManager');
     }
     return null;
   }
@@ -89,7 +90,8 @@ class VideoChunkCacheManager {
     }
 
     final uniqueSuffix = '${DateTime.now().microsecondsSinceEpoch}_$chunkIndex';
-    final tmpFile = File('${dir.path}/chunk_${chunkIndex}_$uniqueSuffix.part.tmp');
+    final tmpFile =
+        File('${dir.path}/chunk_${chunkIndex}_$uniqueSuffix.part.tmp');
 
     await tmpFile.writeAsBytes(bytes, flush: true);
     if (targetFile.existsSync() && targetFile.lengthSync() > 0) {
@@ -159,7 +161,8 @@ class VideoChunkCacheManager {
       AppLogger.i('Video cache cleared${fileId != null ? " for $fileId" : ""}',
           tag: 'VideoChunkCacheManager');
     } catch (e) {
-      AppLogger.e('Error clearing video cache: $e', tag: 'VideoChunkCacheManager');
+      AppLogger.e('Error clearing video cache: $e',
+          tag: 'VideoChunkCacheManager');
     }
   }
 
@@ -203,7 +206,8 @@ class VideoChunkCacheManager {
       final otherVideoChunks = <File>[];
       final activeVideoChunks = <File>[];
       int currentTotal = 0;
-      final safeActiveId = activeFileId != null ? sanitizeFileId(activeFileId) : null;
+      final safeActiveId =
+          activeFileId != null ? sanitizeFileId(activeFileId) : null;
 
       for (final entity in base.listSync(recursive: true, followLinks: false)) {
         if (entity is File && entity.path.endsWith('.part')) {
@@ -250,7 +254,8 @@ class VideoChunkCacheManager {
         }
       }
     } catch (e) {
-      AppLogger.e('Error evicting video cache: $e', tag: 'VideoChunkCacheManager');
+      AppLogger.e('Error evicting video cache: $e',
+          tag: 'VideoChunkCacheManager');
     }
   }
 }

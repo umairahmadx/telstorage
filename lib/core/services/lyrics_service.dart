@@ -29,15 +29,18 @@ class LyricsService {
   final Dio _dio;
   Directory? _cacheDirOverride;
 
-  LyricsService({Dio? dio}) : _dio = dio ?? Dio(
-    BaseOptions(
-      connectTimeout: const Duration(seconds: 6),
-      receiveTimeout: const Duration(seconds: 6),
-      headers: {
-        'User-Agent': 'TelStorage Music Player v1.0 (https://github.com/umairahmadx/telstorage)',
-      },
-    ),
-  );
+  LyricsService({Dio? dio})
+      : _dio = dio ??
+            Dio(
+              BaseOptions(
+                connectTimeout: const Duration(seconds: 6),
+                receiveTimeout: const Duration(seconds: 6),
+                headers: {
+                  'User-Agent':
+                      'TelStorage Music Player v1.0 (https://github.com/umairahmadx/telstorage)',
+                },
+              ),
+            );
 
   static final LyricsService instance = LyricsService();
 
@@ -69,7 +72,8 @@ class LyricsService {
       final artist = parts.first.trim();
       final track = parts.sublist(1).join(' - ').trim();
       if (artist.isNotEmpty && track.isNotEmpty) {
-        return CleanedAudioMeta(trackName: _sanitize(track), artistName: _sanitize(artist));
+        return CleanedAudioMeta(
+            trackName: _sanitize(track), artistName: _sanitize(artist));
       }
     }
 
@@ -97,13 +101,15 @@ class LyricsService {
   Future<String?> getCachedLyrics(String identifier) async {
     try {
       final dir = await _getLyricsCacheDir();
-      final sanitizedId = identifier.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
+      final sanitizedId =
+          identifier.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
       final file = File('${dir.path}/$sanitizedId.lrc');
       if (file.existsSync()) {
         return await file.readAsString();
       }
     } catch (e) {
-      AppLogger.w('Failed to read cached lyrics for $identifier: $e', tag: 'LyricsService');
+      AppLogger.w('Failed to read cached lyrics for $identifier: $e',
+          tag: 'LyricsService');
     }
     return null;
   }
@@ -112,11 +118,13 @@ class LyricsService {
   Future<void> cacheLyrics(String identifier, String lrcContent) async {
     try {
       final dir = await _getLyricsCacheDir();
-      final sanitizedId = identifier.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
+      final sanitizedId =
+          identifier.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
       final file = File('${dir.path}/$sanitizedId.lrc');
       await file.writeAsString(lrcContent, flush: true);
     } catch (e) {
-      AppLogger.w('Failed to write cached lyrics for $identifier: $e', tag: 'LyricsService');
+      AppLogger.w('Failed to write cached lyrics for $identifier: $e',
+          tag: 'LyricsService');
     }
   }
 
@@ -163,7 +171,11 @@ class LyricsService {
           // Fallback to search endpoint
           response = await _dio.get(
             'https://lrclib.net/api/search',
-            queryParameters: {'q': meta.artistName != null ? '${meta.artistName} ${meta.trackName}' : meta.trackName},
+            queryParameters: {
+              'q': meta.artistName != null
+                  ? '${meta.artistName} ${meta.trackName}'
+                  : meta.trackName
+            },
           );
         } else {
           rethrow;
@@ -173,7 +185,8 @@ class LyricsService {
       String? lrcText;
       if (response.data is Map<String, dynamic>) {
         final data = response.data as Map<String, dynamic>;
-        lrcText = (data['syncedLyrics'] as String?) ?? (data['plainLyrics'] as String?);
+        lrcText = (data['syncedLyrics'] as String?) ??
+            (data['plainLyrics'] as String?);
       } else if (response.data is List && (response.data as List).isNotEmpty) {
         // From search results list, find first with syncedLyrics or plainLyrics
         for (final item in response.data as List) {
@@ -198,7 +211,8 @@ class LyricsService {
         return LyricLine.parsePlain(lrcText);
       }
     } catch (e) {
-      AppLogger.w('Failed to fetch online lyrics for ${meta.trackName}: $e', tag: 'LyricsService');
+      AppLogger.w('Failed to fetch online lyrics for ${meta.trackName}: $e',
+          tag: 'LyricsService');
     }
 
     return const [];
@@ -212,7 +226,9 @@ class LyricsService {
         allowedExtensions: ['lrc', 'txt'],
       );
 
-      if (result != null && result.files.isNotEmpty && result.files.single.path != null) {
+      if (result != null &&
+          result.files.isNotEmpty &&
+          result.files.single.path != null) {
         final file = File(result.files.single.path!);
         if (file.existsSync()) {
           final content = await file.readAsString();

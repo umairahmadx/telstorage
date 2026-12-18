@@ -68,8 +68,10 @@ class AudioPlayerScreen extends StatefulWidget {
   /// Checks if a given FileRecord represents a playable audio file.
   static bool isAudioRecord(FileRecord file) {
     if (file.isAudio) return true;
-    final ext = file.name.contains('.') ? file.name.split('.').last.toLowerCase() : '';
-    return const {'mp3', 'm4a', 'aac', 'flac', 'ogg', 'oga', 'opus', 'wav'}.contains(ext);
+    final ext =
+        file.name.contains('.') ? file.name.split('.').last.toLowerCase() : '';
+    return const {'mp3', 'm4a', 'aac', 'flac', 'ogg', 'oga', 'opus', 'wav'}
+        .contains(ext);
   }
 
   @override
@@ -214,7 +216,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       IconButton(
-                        icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 30),
+                        icon: const Icon(Icons.keyboard_arrow_down_rounded,
+                            size: 30),
                         color: colors.textPrimary,
                         onPressed: () => Navigator.of(context).pop(),
                       ),
@@ -232,7 +235,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                           const SizedBox(height: 2),
                           Text(
                             'Track ${_viewModel.currentIndex + 1} of ${_viewModel.playlist.length}',
-                            style: TextStyle(fontSize: 12, color: colors.textSecondary),
+                            style: TextStyle(
+                                fontSize: 12, color: colors.textSecondary),
                           ),
                         ],
                       ),
@@ -281,7 +285,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
                           color: colors.accentPrimary.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(6),
@@ -300,7 +305,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       const SizedBox(width: 8),
                       Text(
                         '•  ${track.formattedSize}',
-                        style: TextStyle(fontSize: 12, color: colors.textSecondary),
+                        style: TextStyle(
+                            fontSize: 12, color: colors.textSecondary),
                       ),
                     ],
                   ),
@@ -328,7 +334,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                     onSkipForward: () => _viewModel.skipForward(),
                     canPrevious: _viewModel.currentIndex > 0 ||
                         _viewModel.repeatMode == AudioRepeatMode.all,
-                    canNext: _viewModel.currentIndex < _viewModel.playlist.length - 1 ||
+                    canNext: _viewModel.currentIndex <
+                            _viewModel.playlist.length - 1 ||
                         _viewModel.repeatMode == AudioRepeatMode.all,
                   ),
 
@@ -369,11 +376,14 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                           ),
                         ),
                         backgroundColor: colors.bgSurfaceInset,
-                        onPressed: () => AudioSpeedSheet.show(context, _viewModel),
+                        onPressed: () =>
+                            AudioSpeedSheet.show(context, _viewModel),
                       ),
                       IconButton(
-                        icon: Icon(AppIcons.playlist, color: colors.textPrimary),
-                        onPressed: () => AudioPlaylistSheet.show(context, _viewModel),
+                        icon:
+                            Icon(AppIcons.playlist, color: colors.textPrimary),
+                        onPressed: () =>
+                            AudioPlaylistSheet.show(context, _viewModel),
                       ),
                     ],
                   ),

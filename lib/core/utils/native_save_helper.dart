@@ -70,7 +70,8 @@ String resolveSafeFilename(String filename) {
       .replaceAll(RegExp(r'_+'), '_')
       .replaceAll(RegExp(r'_\.'), '.');
 
-  while (clean.startsWith('_') || clean.startsWith(' ') || clean.startsWith('.')) {
+  while (
+      clean.startsWith('_') || clean.startsWith(' ') || clean.startsWith('.')) {
     clean = clean.substring(1).trim();
   }
   while (clean.endsWith('_') || clean.endsWith(' ') || clean.endsWith('.')) {
@@ -149,8 +150,7 @@ Future<String> resolveTargetFilePath(String filename, {String? subpath}) async {
 /// Checks if a file with the given name physically exists at destination.
 Future<bool> doesTargetFileExist(String filename, {String? subpath}) async {
   try {
-    final targetPath =
-        await resolveTargetFilePath(filename, subpath: subpath);
+    final targetPath = await resolveTargetFilePath(filename, subpath: subpath);
     return File(targetPath).existsSync();
   } catch (_) {
     return false;
@@ -281,17 +281,22 @@ Future<NativeSaveResult> finalizeStagedFile(
 }) async {
   try {
     if (!tempFile.existsSync()) {
-      return const NativeSaveResult(success: false, message: 'Temporary staging file not found.');
+      return const NativeSaveResult(
+          success: false, message: 'Temporary staging file not found.');
     }
     var safeFilename = resolveSafeFilename(filename);
     final safeSubpath = resolveSafeSubpath(subpath, safeFilename);
 
     if (policy == DownloadConflictPolicy.keepBoth) {
-      safeFilename = await resolveNonCollidingFilename(safeFilename, subpath: safeSubpath);
+      safeFilename =
+          await resolveNonCollidingFilename(safeFilename, subpath: safeSubpath);
     } else if (policy == DownloadConflictPolicy.skip) {
       if (await doesTargetFileExist(safeFilename, subpath: safeSubpath)) {
-        try { await tempFile.delete(); } catch (_) {}
-        final existingPath = await resolveTargetFilePath(safeFilename, subpath: safeSubpath);
+        try {
+          await tempFile.delete();
+        } catch (_) {}
+        final existingPath =
+            await resolveTargetFilePath(safeFilename, subpath: safeSubpath);
         return NativeSaveResult(
           success: true,
           savedPath: existingPath,
@@ -300,21 +305,27 @@ Future<NativeSaveResult> finalizeStagedFile(
       }
     }
 
-    final targetPath = await resolveTargetFilePath(safeFilename, subpath: safeSubpath);
+    final targetPath =
+        await resolveTargetFilePath(safeFilename, subpath: safeSubpath);
     final targetFile = File(targetPath);
 
     if (targetFile.existsSync()) {
-      try { await targetFile.delete(); } catch (_) {}
+      try {
+        await targetFile.delete();
+      } catch (_) {}
     }
 
     try {
       await tempFile.rename(targetFile.path);
     } catch (_) {
       await tempFile.copy(targetFile.path);
-      try { if (tempFile.existsSync()) await tempFile.delete(); } catch (_) {}
+      try {
+        if (tempFile.existsSync()) await tempFile.delete();
+      } catch (_) {}
     }
 
-    AppLogger.i('Streamed file finalized: ${targetFile.path}', tag: 'SaveHelper');
+    AppLogger.i('Streamed file finalized: ${targetFile.path}',
+        tag: 'SaveHelper');
     final isPublic = targetFile.path.contains('/Download');
     return NativeSaveResult(
       success: true,
@@ -325,7 +336,9 @@ Future<NativeSaveResult> finalizeStagedFile(
     );
   } catch (e) {
     if (tempFile.existsSync()) {
-      try { await tempFile.delete(); } catch (_) {}
+      try {
+        await tempFile.delete();
+      } catch (_) {}
     }
     return NativeSaveResult(success: false, message: '❌ Save failed: $e');
   }
@@ -343,8 +356,8 @@ Future<NativeSaveResult> saveNative(
   final safeSubpath = resolveSafeSubpath(subpath, safeFilename);
 
   if (policy == DownloadConflictPolicy.keepBoth) {
-    safeFilename = await resolveNonCollidingFilename(safeFilename,
-        subpath: safeSubpath);
+    safeFilename =
+        await resolveNonCollidingFilename(safeFilename, subpath: safeSubpath);
   } else if (policy == DownloadConflictPolicy.skip) {
     if (await doesTargetFileExist(safeFilename, subpath: safeSubpath)) {
       final existingPath =
@@ -361,8 +374,7 @@ Future<NativeSaveResult> saveNative(
     return _saveAndroid(bytes, safeFilename,
         subpath: safeSubpath, policy: policy);
   } else if (Platform.isIOS) {
-    return _saveIos(bytes, safeFilename,
-        subpath: safeSubpath, policy: policy);
+    return _saveIos(bytes, safeFilename, subpath: safeSubpath, policy: policy);
   } else {
     return _saveDesktop(bytes, safeFilename,
         subpath: safeSubpath, policy: policy);

@@ -39,7 +39,9 @@ void main() {
   });
 
   group('VideoStreamServer Concurrency & Lifecycle Tests', () {
-    test('TC-VSS-C01: concurrent requests share a single in-flight metadata download', () async {
+    test(
+        'TC-VSS-C01: concurrent requests share a single in-flight metadata download',
+        () async {
       final chunkBytes = Uint8List.fromList(List.generate(64, (i) => i));
       final testRecord = FileRecord(
         fileId: 'stream_vid_conc_1',
@@ -69,8 +71,10 @@ void main() {
         ],
       });
 
-      final fakeTelegram = _SlowFakeTelegramService(delay: const Duration(milliseconds: 60));
-      fakeTelegram.files['meta_conc_id'] = Uint8List.fromList(utf8.encode(metadataJson));
+      final fakeTelegram =
+          _SlowFakeTelegramService(delay: const Duration(milliseconds: 60));
+      fakeTelegram.files['meta_conc_id'] =
+          Uint8List.fromList(utf8.encode(metadataJson));
       fakeTelegram.files['tg_chunk_conc_001'] = chunkBytes;
 
       ServiceLocator.instance.setTelegramForTesting(fakeTelegram);
@@ -105,7 +109,9 @@ void main() {
       }
     });
 
-    test('TC-VSS-C02: failed metadata fetch is evicted from in-flight map allowing retry', () async {
+    test(
+        'TC-VSS-C02: failed metadata fetch is evicted from in-flight map allowing retry',
+        () async {
       final chunkBytes = Uint8List.fromList(List.generate(32, (i) => i));
       final testRecord = FileRecord(
         fileId: 'stream_vid_retry_1',
@@ -170,7 +176,9 @@ void main() {
       }
     });
 
-    test('TC-VSS-C03: reference-counted registration prevents premature unregistration across consumers', () async {
+    test(
+        'TC-VSS-C03: reference-counted registration prevents premature unregistration across consumers',
+        () async {
       final sampleVideoData = Uint8List.fromList(List.generate(40, (i) => i));
       final testRecord = FileRecord(
         fileId: 'stream_vid_refcount_1',
@@ -183,7 +191,8 @@ void main() {
         sha256Hash: 'dummy_refcount',
       );
 
-      server.setChunkFetcherForTesting((fileId, chunkIndex, chunkCount) async => sampleVideoData);
+      server.setChunkFetcherForTesting(
+          (fileId, chunkIndex, chunkCount) async => sampleVideoData);
 
       // Two players register the same file
       server.registerFile(testRecord);
@@ -216,7 +225,9 @@ void main() {
       }
     });
 
-    test('TC-VSS-C04: VideoPlayerViewModel cleans up registration on initialization failure', () async {
+    test(
+        'TC-VSS-C04: VideoPlayerViewModel cleans up registration on initialization failure',
+        () async {
       final failingRecord = FileRecord(
         fileId: 'stream_vid_fail_vm_1',
         name: 'fail.mp4',
@@ -250,7 +261,9 @@ void main() {
       }
     });
 
-    test('TC-VSS-C05: overlapping initialize() calls safely handle race condition', () async {
+    test(
+        'TC-VSS-C05: overlapping initialize() calls safely handle race condition',
+        () async {
       final record1 = FileRecord(
         fileId: 'stream_vid_race_1',
         name: 'race1.mp4',

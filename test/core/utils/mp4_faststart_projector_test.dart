@@ -82,7 +82,8 @@ void main() {
   });
 
   group('Mp4FastStartProjector Unit Tests', () {
-    test('TC-FS-01: Non-MP4 file returns null (no projection needed)', () async {
+    test('TC-FS-01: Non-MP4 file returns null (no projection needed)',
+        () async {
       final textFile = File(p.join(tempDir.path, 'document.txt'));
       await textFile.writeAsString('Hello, world! This is a plain text file.');
 
@@ -94,7 +95,8 @@ void main() {
       expect(projector, isNull);
     });
 
-    test('TC-FS-02: Already FastStart MP4 (moov before mdat) returns null', () async {
+    test('TC-FS-02: Already FastStart MP4 (moov before mdat) returns null',
+        () async {
       final ftyp = _createBox('ftyp', Uint8List.fromList([1, 2, 3, 4]));
       final moov = _createMoovBoxWithStco([100, 200]);
       final mdat = _createBox('mdat', Uint8List(500));
@@ -111,11 +113,18 @@ void main() {
       expect(projector, isNull);
     });
 
-    test('TC-FS-03: MP4 with moov at end patches stco offsets and projects virtually', () async {
+    test(
+        'TC-FS-03: MP4 with moov at end patches stco offsets and projects virtually',
+        () async {
       final ftyp = _createBox('ftyp', Uint8List.fromList([1, 2, 3, 4]));
-      final mdat = _createBox('mdat', Uint8List.fromList(List.generate(200, (i) => i % 256)));
+      final mdat = _createBox(
+          'mdat', Uint8List.fromList(List.generate(200, (i) => i % 256)));
       // Original offsets pointing into mdat (mdat starts right after ftyp at ftyp.length)
-      final originalOffsets = [ftyp.length, ftyp.length + 50, ftyp.length + 100];
+      final originalOffsets = [
+        ftyp.length,
+        ftyp.length + 50,
+        ftyp.length + 100
+      ];
       final moov = _createMoovBoxWithStco(originalOffsets);
 
       // Construct MP4 with moov AT THE END: ftyp + mdat + moov
@@ -132,14 +141,16 @@ void main() {
       expect(projector!.virtualSize, equals(originalMp4.length));
 
       // Virtual layout should be: ftyp (ftyp.length) + patchedMoov (moov.length) + mdat (mdat.length)
-      final fullVirtualBytes = await projector.readSlice(0, projector.virtualSize);
+      final fullVirtualBytes =
+          await projector.readSlice(0, projector.virtualSize);
       expect(fullVirtualBytes.length, equals(originalMp4.length));
 
       // Check ftyp at start
       expect(fullVirtualBytes.sublist(0, ftyp.length), equals(ftyp));
 
       // Check that moov is now at offset ftyp.length
-      final moovInVirtual = fullVirtualBytes.sublist(ftyp.length, ftyp.length + moov.length);
+      final moovInVirtual =
+          fullVirtualBytes.sublist(ftyp.length, ftyp.length + moov.length);
       final moovType = String.fromCharCodes(moovInVirtual.sublist(4, 8));
       expect(moovType, equals('moov'));
 
@@ -163,9 +174,11 @@ void main() {
       }
     });
 
-    test('TC-FS-04: MP4 with co64 (64-bit offsets) patches correctly', () async {
+    test('TC-FS-04: MP4 with co64 (64-bit offsets) patches correctly',
+        () async {
       final ftyp = _createBox('ftyp', Uint8List.fromList([1, 2, 3, 4]));
-      final mdat = _createBox('mdat', Uint8List.fromList(List.generate(300, (i) => i % 256)));
+      final mdat = _createBox(
+          'mdat', Uint8List.fromList(List.generate(300, (i) => i % 256)));
       final originalOffsets = [ftyp.length + 10, ftyp.length + 100];
       final moov = _createMoovBoxWithCo64(originalOffsets);
 
@@ -181,7 +194,8 @@ void main() {
       expect(projector, isNotNull);
 
       final virtualBytes = await projector!.readSlice(0, projector.virtualSize);
-      final moovInVirtual = virtualBytes.sublist(ftyp.length, ftyp.length + moov.length);
+      final moovInVirtual =
+          virtualBytes.sublist(ftyp.length, ftyp.length + moov.length);
       final co64Idx = _findSublist(moovInVirtual, 'co64'.codeUnits);
       expect(co64Idx, isNonNegative);
 
@@ -192,9 +206,11 @@ void main() {
       }
     });
 
-    test('TC-FS-05: RawStreamChunker integrates with Mp4FastStartProjector', () async {
+    test('TC-FS-05: RawStreamChunker integrates with Mp4FastStartProjector',
+        () async {
       final ftyp = _createBox('ftyp', Uint8List.fromList([1, 2, 3, 4]));
-      final mdat = _createBox('mdat', Uint8List.fromList(List.generate(500, (i) => (i * 3) % 256)));
+      final mdat = _createBox(
+          'mdat', Uint8List.fromList(List.generate(500, (i) => (i * 3) % 256)));
       final moov = _createMoovBoxWithStco([ftyp.length]);
 
       final originalMp4 = Uint8List.fromList([...ftyp, ...mdat, ...moov]);
@@ -215,7 +231,9 @@ void main() {
       final part1 = await chunker.readPart(1);
       expect(part1.length, equals(100));
       expect(String.fromCharCodes(part1.sublist(4, 8)), equals('ftyp'));
-      expect(String.fromCharCodes(part1.sublist(ftyp.length + 4, ftyp.length + 8)), equals('moov'));
+      expect(
+          String.fromCharCodes(part1.sublist(ftyp.length + 4, ftyp.length + 8)),
+          equals('moov'));
 
       // Reconstruct all parts and verify total size matches original
       final allParts = <int>[];

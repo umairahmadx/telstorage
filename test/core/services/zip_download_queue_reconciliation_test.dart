@@ -55,9 +55,11 @@ class _MockDownloadService implements DownloadServiceContract {
       final file = File(explicitTargetPath);
       await file.parent.create(recursive: true);
       await file.writeAsBytes(bytes);
-      return SaveResult(savedPath: explicitTargetPath, message: 'OK', success: true);
+      return SaveResult(
+          savedPath: explicitTargetPath, message: 'OK', success: true);
     }
-    return SaveResult(savedPath: '/mock/${record.name}', message: 'OK', success: true);
+    return SaveResult(
+        savedPath: '/mock/${record.name}', message: 'OK', success: true);
   }
 
   @override
@@ -120,8 +122,8 @@ void main() {
   final now = DateTime(2026, 8, 27);
 
   setUpAll(() async {
-    tempHiveDir = await Directory.systemTemp
-        .createTemp('zip_reconciliation_test_hive_');
+    tempHiveDir =
+        await Directory.systemTemp.createTemp('zip_reconciliation_test_hive_');
     Hive.init(tempHiveDir.path);
     if (!Hive.isAdapterRegistered(2)) {
       Hive.registerAdapter(DownloadJobAdapter());
@@ -139,8 +141,7 @@ void main() {
 
   setUp(() async {
     TransferQueueService.instance.clear();
-    downloadsBox =
-        await Hive.openBox<DownloadJob>(AppConstants.downloadsBox);
+    downloadsBox = await Hive.openBox<DownloadJob>(AppConstants.downloadsBox);
     await downloadsBox.clear();
 
     final dummyTelegram = TelegramService();
@@ -158,7 +159,8 @@ void main() {
   });
 
   group('ZIP & Download Queue Reconciliation & Mutual Exclusion Tests', () {
-    test('Test 1: Premature display prevention — in-progress download is excluded from completed',
+    test(
+        'Test 1: Premature display prevention — in-progress download is excluded from completed',
         () {
       final activeJob = DownloadJob(
         fileId: 'file_in_progress_1',
@@ -354,7 +356,8 @@ void main() {
         customDownload: (file) async {
           // Cancel during download
           final active = TransferQueueService.instance.tasks;
-          final matching = active.where((t) => t.id.startsWith('zip_folder_cancel_1_'));
+          final matching =
+              active.where((t) => t.id.startsWith('zip_folder_cancel_1_'));
           if (matching.isNotEmpty) {
             TransferQueueService.instance.cancelTask(matching.first.id);
           }
@@ -371,8 +374,9 @@ void main() {
       expect(result, isNull);
 
       final allJobs = downloadQueueService.allJobs;
-      final matchingJob =
-          allJobs.where((j) => j.fileId.startsWith('zip_folder_cancel_1_')).firstOrNull;
+      final matchingJob = allJobs
+          .where((j) => j.fileId.startsWith('zip_folder_cancel_1_'))
+          .firstOrNull;
 
       expect(matchingJob, isNotNull);
       expect(matchingJob!.status, equals('cancelled'));
@@ -383,7 +387,8 @@ void main() {
       expect(task.isActive, isFalse);
     });
 
-    test('Test 5: Hive completion write failure resilience — keeps task visible as failed',
+    test(
+        'Test 5: Hive completion write failure resilience — keeps task visible as failed',
         () async {
       final failingQueue = _FailingDownloadQueueService(
         DownloadService(TelegramService()),
@@ -431,7 +436,8 @@ void main() {
       expect(tasks.first.error, contains('Failed to save download record'));
     });
 
-    test('Test 6: Start-write failure guard — aborts immediately and marks task failed',
+    test(
+        'Test 6: Start-write failure guard — aborts immediately and marks task failed',
         () async {
       final failingQueue = _FailingDownloadQueueService(
         DownloadService(TelegramService()),
@@ -482,9 +488,9 @@ void main() {
     test('Test 7: Safe deletion & resilient cleanup in deleteJobAndLocalFile',
         () async {
       // Sub-case A: Normal deletion of existing physical file and Hive job
-      final tempTestFile =
-          File('${tempHiveDir.path}/test_del_${DateTime.now().millisecondsSinceEpoch}.zip')
-            ..writeAsStringSync('dummy zip content');
+      final tempTestFile = File(
+          '${tempHiveDir.path}/test_del_${DateTime.now().millisecondsSinceEpoch}.zip')
+        ..writeAsStringSync('dummy zip content');
 
       final job = DownloadJob(
         fileId: 'job_to_delete_1',
@@ -524,7 +530,8 @@ void main() {
       await downloadQueueService.deleteJobAndLocalFile('job_missing_file_2');
 
       expect(downloadsBox.containsKey('job_missing_file_2'), isFalse,
-          reason: 'Hive record must be cleanly removed even when local file is missing/fails');
+          reason:
+              'Hive record must be cleanly removed even when local file is missing/fails');
     });
   });
 }

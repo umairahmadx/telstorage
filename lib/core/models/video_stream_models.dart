@@ -46,7 +46,12 @@ class ByteRange {
     if (rawStart.isNotEmpty && rawEnd.isNotEmpty) {
       final start = int.tryParse(rawStart);
       final end = int.tryParse(rawEnd);
-      if (start == null || end == null || start < 0 || end < 0 || start > end || start >= totalSize) {
+      if (start == null ||
+          end == null ||
+          start < 0 ||
+          end < 0 ||
+          start > end ||
+          start >= totalSize) {
         return null;
       }
       return ByteRange(start, min(end, totalSize - 1));
@@ -171,10 +176,12 @@ class ChunkMetadataParser {
         throw Exception('Chunk ${chunk.index} has empty fileId for $fileId');
       }
       if (chunk.sizeMb <= 0) {
-        throw Exception('Chunk ${chunk.index} has invalid non-positive size for $fileId');
+        throw Exception(
+            'Chunk ${chunk.index} has invalid non-positive size for $fileId');
       }
       if (chunkMap.containsKey(chunk.index)) {
-        throw Exception('Duplicate chunk index ${chunk.index} in metadata for $fileId');
+        throw Exception(
+            'Duplicate chunk index ${chunk.index} in metadata for $fileId');
       }
       chunkMap[chunk.index] = chunk;
     }

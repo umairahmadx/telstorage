@@ -65,11 +65,16 @@ class FakeStorageRepository implements StorageRepositoryContract {
       const Success(null);
   @override
   Future<Result<void>> enqueueDownload(FileRecord file,
-          {String? subpath, DownloadConflictPolicy policy = DownloadConflictPolicy.overwrite}) async =>
+          {String? subpath,
+          DownloadConflictPolicy policy =
+              DownloadConflictPolicy.overwrite}) async =>
       const Success(null);
   @override
   Future<Result<void>> enqueueWebShare(FileRecord file,
-          {String? password, int? expiryDays, int? maxDownloads, String? vanitySlug}) async =>
+          {String? password,
+          int? expiryDays,
+          int? maxDownloads,
+          String? vanitySlug}) async =>
       const Success(null);
   @override
   Future<void> moveFile(String fileId, String? newFolderId) async {}
@@ -119,8 +124,7 @@ void main() {
       //   └── sub_b/
       //       └── sub_nested/
       //           └── file_nested.txt
-      File('${tempTestDir.path}/file_root.txt')
-          .writeAsStringSync('Hello Root');
+      File('${tempTestDir.path}/file_root.txt').writeAsStringSync('Hello Root');
       final subA = Directory('${tempTestDir.path}/sub_a')..createSync();
       File('${subA.path}/file_a.txt').writeAsStringSync('Hello A');
       final subB = Directory('${tempTestDir.path}/sub_b')..createSync();
@@ -148,10 +152,10 @@ void main() {
       // Verify subfolders
       final rootSubfolders = repository.getFolders(rootFolder.id);
       expect(rootSubfolders.length, equals(2));
-      expect(rootSubfolders.map((f) => f.name), containsAll(['sub_a', 'sub_b']));
+      expect(
+          rootSubfolders.map((f) => f.name), containsAll(['sub_a', 'sub_b']));
 
-      final subBFolder =
-          rootSubfolders.firstWhere((f) => f.name == 'sub_b');
+      final subBFolder = rootSubfolders.firstWhere((f) => f.name == 'sub_b');
       final nestedFolders = repository.getFolders(subBFolder.id);
       expect(nestedFolders.length, equals(1));
       expect(nestedFolders.first.name, equals('sub_nested'));
@@ -205,8 +209,7 @@ void main() {
       expect(originalFile.readAsStringSync(), equals('Original photo bytes'));
     });
 
-    test(
-        'TC-04: Throws FolderInaccessibleException when path does not exist',
+    test('TC-04: Throws FolderInaccessibleException when path does not exist',
         () async {
       expect(
         () => UploadFolderHelper.scanAndQueueFolder(
@@ -219,8 +222,7 @@ void main() {
       );
     });
 
-    test(
-        'TC-05: Returns 0 files and creates 1 folder for an empty directory',
+    test('TC-05: Returns 0 files and creates 1 folder for an empty directory',
         () async {
       final emptyDir = Directory('${tempTestDir.path}/empty_dir')..createSync();
 
@@ -261,7 +263,10 @@ void main() {
       expect(result.queuedTasks.length, equals(4));
 
       final names = result.queuedTasks.map((t) => t.name).toList();
-      expect(names, containsAll(['photo1.jpg', 'photo2.png', 'notes.txt', 'summary.pdf']));
+      expect(
+          names,
+          containsAll(
+              ['photo1.jpg', 'photo2.png', 'notes.txt', 'summary.pdf']));
     });
   });
 }

@@ -10,7 +10,8 @@ import 'package:telstorage/core/services/web_share_api_client.dart';
 void main() {
   group('WebShareApiClient.resolveImageMediaType Magic-Byte Resolution', () {
     test('TC-01: JPEG magic bytes resolve to image/jpeg and thumbnail.jpg', () {
-      final jpegBytes = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]);
+      final jpegBytes =
+          Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]);
       final result = WebShareApiClient.resolveImageMediaType(jpegBytes);
 
       expect(result.mediaType.type, equals('image'));
@@ -28,7 +29,8 @@ void main() {
       expect(result.filename, equals('thumbnail.png'));
     });
 
-    test('TC-03: WebP magic bytes resolve to image/webp and thumbnail.webp', () {
+    test('TC-03: WebP magic bytes resolve to image/webp and thumbnail.webp',
+        () {
       final webpBytes = Uint8List.fromList([
         0x52, 0x49, 0x46, 0x46, // 'RIFF'
         0x20, 0x00, 0x00, 0x00, // file length
@@ -43,7 +45,8 @@ void main() {
     });
 
     test('TC-04: Arbitrary/unknown bytes fallback safely to image/jpeg', () {
-      final randomBytes = Uint8List.fromList([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+      final randomBytes =
+          Uint8List.fromList([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
       final result = WebShareApiClient.resolveImageMediaType(randomBytes);
 
       expect(result.mediaType.type, equals('image'));
@@ -51,7 +54,9 @@ void main() {
       expect(result.filename, equals('thumbnail.jpg'));
     });
 
-    test('TC-05: Empty buffer safely returns fallback without throwing RangeError', () {
+    test(
+        'TC-05: Empty buffer safely returns fallback without throwing RangeError',
+        () {
       final emptyBytes = Uint8List(0);
       final result = WebShareApiClient.resolveImageMediaType(emptyBytes);
 
@@ -60,7 +65,8 @@ void main() {
       expect(result.filename, equals('thumbnail.jpg'));
     });
 
-    test('TC-06: Truncated 1-byte or 2-byte buffer safely returns fallback', () {
+    test('TC-06: Truncated 1-byte or 2-byte buffer safely returns fallback',
+        () {
       final shortBytes = Uint8List.fromList([0xFF, 0xD8]);
       final result = WebShareApiClient.resolveImageMediaType(shortBytes);
 

@@ -66,8 +66,10 @@ class _AudioProgressBarState extends State<AudioProgressBar> {
           ? Duration(milliseconds: (totalMs * _dragProgress).round())
           : widget.position,
     );
-    final remainingMs = totalMs - (_isDragging ? (totalMs * _dragProgress).round() : currentMs);
-    final remainingStr = '-${_formatDuration(Duration(milliseconds: remainingMs.clamp(0, totalMs)))}';
+    final remainingMs =
+        totalMs - (_isDragging ? (totalMs * _dragProgress).round() : currentMs);
+    final remainingStr =
+        '-${_formatDuration(Duration(milliseconds: remainingMs.clamp(0, totalMs)))}';
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -77,7 +79,8 @@ class _AudioProgressBarState extends State<AudioProgressBar> {
           onHorizontalDragStart: (details) {
             final box = context.findRenderObject() as RenderBox?;
             if (box != null && box.hasSize && box.size.width > 0) {
-              final frac = (details.localPosition.dx / box.size.width).clamp(0.0, 1.0);
+              final frac =
+                  (details.localPosition.dx / box.size.width).clamp(0.0, 1.0);
               setState(() {
                 _isDragging = true;
                 _dragProgress = frac;
@@ -87,7 +90,8 @@ class _AudioProgressBarState extends State<AudioProgressBar> {
           onHorizontalDragUpdate: (details) {
             final box = context.findRenderObject() as RenderBox?;
             if (box != null && box.hasSize && box.size.width > 0) {
-              final frac = (details.localPosition.dx / box.size.width).clamp(0.0, 1.0);
+              final frac =
+                  (details.localPosition.dx / box.size.width).clamp(0.0, 1.0);
               setState(() {
                 _dragProgress = frac;
               });
@@ -104,7 +108,8 @@ class _AudioProgressBarState extends State<AudioProgressBar> {
           onTapDown: (details) {
             final box = context.findRenderObject() as RenderBox?;
             if (box != null && box.hasSize && box.size.width > 0) {
-              final frac = (details.localPosition.dx / box.size.width).clamp(0.0, 1.0);
+              final frac =
+                  (details.localPosition.dx / box.size.width).clamp(0.0, 1.0);
               _handleSeek(frac);
             }
           },
@@ -199,7 +204,8 @@ class _ProgressBarPainter extends CustomPainter {
     if (totalMs > 0 && mergedBuffered.isNotEmpty) {
       final bufferPaint = Paint()..color = bufferColor;
       for (final range in mergedBuffered) {
-        final startFrac = (range.start.inMilliseconds / totalMs).clamp(0.0, 1.0);
+        final startFrac =
+            (range.start.inMilliseconds / totalMs).clamp(0.0, 1.0);
         final endFrac = (range.end.inMilliseconds / totalMs).clamp(0.0, 1.0);
         final left = startFrac * size.width;
         final width = (endFrac - startFrac) * size.width;

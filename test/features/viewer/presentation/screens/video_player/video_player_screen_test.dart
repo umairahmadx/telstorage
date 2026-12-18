@@ -33,7 +33,9 @@ void main() {
   }
 
   group('Video Player UI Widget Tests', () {
-    testWidgets('TC-VUI-01: VideoPlayerTopBar displays title, counter and handles callbacks', (tester) async {
+    testWidgets(
+        'TC-VUI-01: VideoPlayerTopBar displays title, counter and handles callbacks',
+        (tester) async {
       var backPressed = false;
       var savePressed = false;
 
@@ -64,7 +66,9 @@ void main() {
       expect(savePressed, isTrue);
     });
 
-    testWidgets('TC-VUI-02: VideoPlayerControlsOverlay renders play, skip buttons and dispatches events', (tester) async {
+    testWidgets(
+        'TC-VUI-02: VideoPlayerControlsOverlay renders play, skip buttons and dispatches events',
+        (tester) async {
       var playToggle = false;
       var skipFwd = false;
       var skipBwd = false;
@@ -97,7 +101,9 @@ void main() {
       expect(skipFwd, isTrue);
     });
 
-    testWidgets('TC-VUI-03: VideoProgressBar formats timestamps and triggers seek', (tester) async {
+    testWidgets(
+        'TC-VUI-03: VideoProgressBar formats timestamps and triggers seek',
+        (tester) async {
       Duration? seekTarget;
 
       await tester.pumpWidget(

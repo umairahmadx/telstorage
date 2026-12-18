@@ -15,7 +15,8 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
   });
 
-  testWidgets('AppSortFilterSheet renders background container with bgSurface color and rounded top corners',
+  testWidgets(
+      'AppSortFilterSheet renders background container with bgSurface color and rounded top corners',
       (tester) async {
     final theme = AppTheme.dark();
     final colors = theme.extension<AppColorsExtension>()!;
@@ -40,16 +41,19 @@ void main() {
       if (widget is Container && widget.decoration is BoxDecoration) {
         final dec = widget.decoration as BoxDecoration;
         return dec.color == colors.bgSurface &&
-            dec.borderRadius == const BorderRadius.vertical(top: Radius.circular(24));
+            dec.borderRadius ==
+                const BorderRadius.vertical(top: Radius.circular(24));
       }
       return false;
     });
 
     expect(containerFinder, findsOneWidget,
-        reason: 'AppSortFilterSheet must have a Container decorated with bgSurface and top rounded corners');
+        reason:
+            'AppSortFilterSheet must have a Container decorated with bgSurface and top rounded corners');
   });
 
-  testWidgets('AppSortFilterSheet triggers sort callback and dismisses modal bottom sheet',
+  testWidgets(
+      'AppSortFilterSheet triggers sort callback and dismisses modal bottom sheet',
       (tester) async {
     BrowserSortOption? selectedSort;
 
@@ -93,7 +97,8 @@ void main() {
     expect(find.text('Sort & Group'), findsNothing);
   });
 
-  testWidgets('AppSortFilterSheet triggers group callback and dismisses modal bottom sheet',
+  testWidgets(
+      'AppSortFilterSheet triggers group callback and dismisses modal bottom sheet',
       (tester) async {
     BrowserGroupOption? selectedGroup;
 

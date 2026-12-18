@@ -49,7 +49,8 @@ void main() {
           reason: 'Tapping thumbnail must trigger onOpen callback');
     });
 
-    testWidgets('Renders fallback icon for generic file and triggers onOpen on tap',
+    testWidgets(
+        'Renders fallback icon for generic file and triggers onOpen on tap',
         (tester) async {
       bool opened = false;
       const testDocPath = 'documents/notes.txt';

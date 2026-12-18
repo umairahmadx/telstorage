@@ -33,7 +33,9 @@ void main() {
   }
 
   group('Video Player Features & Options Reproduction Tests', () {
-    testWidgets('TC-VPF-01: VideoPlayerTopBar renders Rotate, Share, and More Options buttons', (tester) async {
+    testWidgets(
+        'TC-VPF-01: VideoPlayerTopBar renders Rotate, Share, and More Options buttons',
+        (tester) async {
       var rotateTapped = false;
       var shareTapped = false;
       var moreTapped = false;

@@ -32,7 +32,9 @@ void main() {
       expect(TransferTask.formatStorage(1536), equals('1.50 GB'));
     });
 
-    test('TC-02: formattedTransferredAndTotal adapts units based on total file size', () {
+    test(
+        'TC-02: formattedTransferredAndTotal adapts units based on total file size',
+        () {
       // Small file: 250 KB total, 50% transferred
       final smallTask = TransferTask(
         id: 'small_1',
@@ -42,7 +44,8 @@ void main() {
         progress: 0.5,
         addedAt: DateTime.now(),
       );
-      expect(smallTask.formattedTransferredAndTotal, equals('125.0 / 250.0 KB'));
+      expect(
+          smallTask.formattedTransferredAndTotal, equals('125.0 / 250.0 KB'));
 
       // Medium file: 60 MB total, 25% transferred
       final medTask = TransferTask(
@@ -88,7 +91,8 @@ void main() {
   });
 
   group('TransferTask Progress Formatting Tests', () {
-    test('TC-03b: formattedProgress formats percentages with 1 decimal place', () {
+    test('TC-03b: formattedProgress formats percentages with 1 decimal place',
+        () {
       final task0 = TransferTask(
         id: 't0',
         name: 'test.bin',
@@ -186,8 +190,7 @@ void main() {
       expect(stageTextWidget.maxLines, equals(2));
     });
 
-    testWidgets(
-        'TC-05: Displays waiting stage and adaptive size when pending',
+    testWidgets('TC-05: Displays waiting stage and adaptive size when pending',
         (tester) async {
       final task = TransferTask(
         id: 'task_widget_2',

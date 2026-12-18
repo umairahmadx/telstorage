@@ -14,8 +14,7 @@ import 'package:telstorage/core/theme/app_theme.dart';
 import 'package:telstorage/features/downloads/presentation/screens/downloads/viewmodel/downloads_view_model.dart';
 import 'package:telstorage/features/downloads/presentation/screens/downloads/widgets/downloads_shared_section.dart';
 
-class _FakeTransferCubit extends Cubit<TransferState>
-    implements TransferCubit {
+class _FakeTransferCubit extends Cubit<TransferState> implements TransferCubit {
   _FakeTransferCubit() : super(TransferState());
 
   @override

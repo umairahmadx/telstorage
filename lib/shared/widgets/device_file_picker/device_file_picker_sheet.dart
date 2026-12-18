@@ -18,6 +18,8 @@ import 'device_file_filter_tabs.dart';
 import 'device_file_thumbnail.dart';
 import 'device_picker_bottom_bar.dart';
 
+part 'device_file_picker_sheet_list.dart';
+
 /// Modal bottom sheet for browsing local device storage and picking files directly
 /// without intermediate cache copying.
 class DeviceFilePickerSheet extends StatefulWidget {
@@ -114,7 +116,10 @@ class _DeviceFilePickerSheetState extends State<DeviceFilePickerSheet> {
       rawList.sort((a, b) {
         if (a is Directory && b is! Directory) return -1;
         if (a is! Directory && b is Directory) return 1;
-        return p.basename(a.path).toLowerCase().compareTo(p.basename(b.path).toLowerCase());
+        return p
+            .basename(a.path)
+            .toLowerCase()
+            .compareTo(p.basename(b.path).toLowerCase());
       });
 
       if (mounted) {
@@ -152,8 +157,7 @@ class _DeviceFilePickerSheetState extends State<DeviceFilePickerSheet> {
   void _toggleSelectAll(List<FileSystemEntity> displayedFiles) {
     HapticFeedback.lightImpact();
     setState(() {
-      final displayedFilePaths =
-          displayedFiles.map((e) => e.path).toSet();
+      final displayedFilePaths = displayedFiles.map((e) => e.path).toSet();
       final allDisplayedSelected =
           displayedFilePaths.every(_selectedFilePaths.contains);
 
@@ -180,17 +184,24 @@ class _DeviceFilePickerSheetState extends State<DeviceFilePickerSheet> {
     if (bytes <= 0) return '0 B';
     const s = ['B', 'KB', 'MB', 'GB', 'TB'];
     var d = bytes.toDouble(), i = 0;
-    while (d >= 1024 && i < s.length - 1) { d /= 1024; i++; }
+    while (d >= 1024 && i < s.length - 1) {
+      d /= 1024;
+      i++;
+    }
     return '${d.toStringAsFixed(1)} ${s[i]}';
   }
 
   IconData _iconForFile(String filename) {
     final ext = p.extension(filename).toLowerCase();
     if (ext == '.pdf') return AppIcons.filePdf;
-    if (const {'.mp4', '.mkv', '.mov', '.webm', '.avi'}.contains(ext)) return AppIcons.fileVideo;
-    if (const {'.mp3', '.m4a', '.flac', '.wav', '.ogg', '.aac'}.contains(ext)) return AppIcons.fileAudio;
-    if (const {'.jpg', '.jpeg', '.png', '.gif', '.webp'}.contains(ext)) return AppIcons.fileImage;
-    if (const {'.zip', '.rar', '.7z', '.tar', '.gz'}.contains(ext)) return AppIcons.fileArchive;
+    if (const {'.mp4', '.mkv', '.mov', '.webm', '.avi'}.contains(ext))
+      return AppIcons.fileVideo;
+    if (const {'.mp3', '.m4a', '.flac', '.wav', '.ogg', '.aac'}.contains(ext))
+      return AppIcons.fileAudio;
+    if (const {'.jpg', '.jpeg', '.png', '.gif', '.webp'}.contains(ext))
+      return AppIcons.fileImage;
+    if (const {'.zip', '.rar', '.7z', '.tar', '.gz'}.contains(ext))
+      return AppIcons.fileArchive;
     return AppIcons.fileGeneric;
   }
 
@@ -213,8 +224,7 @@ class _DeviceFilePickerSheetState extends State<DeviceFilePickerSheet> {
       return true;
     }).toList();
 
-    final visibleFiles =
-        visibleEntities.whereType<File>().toList();
+    final visibleFiles = visibleEntities.whereType<File>().toList();
 
     return PopScope(
       canPop: !_canGoBack,
@@ -263,236 +273,111 @@ class _DeviceFilePickerSheetState extends State<DeviceFilePickerSheet> {
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                  child: Container(
-                    height: 38,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: colors?.bgSurfaceInset ?? Colors.white10,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          AppIcons.search,
-                          size: 16,
-                          color: colors?.textSecondary ?? Colors.white54,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: _searchController,
-                            style: TextStyle(
-                              color: colors?.textPrimary ?? Colors.white,
-                              fontSize: 13,
-                            ),
-                            decoration: InputDecoration(
-                              hintText: 'Search files in folder...',
-                              hintStyle: TextStyle(
-                                color: colors?.textTertiary ?? Colors.white38,
+                    child: Container(
+                      height: 38,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: colors?.bgSurfaceInset ?? Colors.white10,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            AppIcons.search,
+                            size: 16,
+                            color: colors?.textSecondary ?? Colors.white54,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: _searchController,
+                              style: TextStyle(
+                                color: colors?.textPrimary ?? Colors.white,
                                 fontSize: 13,
                               ),
-                              border: InputBorder.none,
-                              isDense: true,
-                              contentPadding: EdgeInsets.zero,
-                            ),
-                            onChanged: (val) {
-                              setState(() => _searchQuery = val);
-                            },
-                          ),
-                        ),
-                        if (_searchQuery.isNotEmpty)
-                          GestureDetector(
-                            onTap: () {
-                              _searchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                            child: Icon(
-                              AppIcons.close,
-                              size: 14,
-                              color: colors?.textSecondary,
+                              decoration: InputDecoration(
+                                hintText: 'Search files in folder...',
+                                hintStyle: TextStyle(
+                                  color: colors?.textTertiary ?? Colors.white38,
+                                  fontSize: 13,
+                                ),
+                                border: InputBorder.none,
+                                isDense: true,
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                              onChanged: (val) {
+                                setState(() => _searchQuery = val);
+                              },
                             ),
                           ),
-                      ],
+                          if (_searchQuery.isNotEmpty)
+                            GestureDetector(
+                              onTap: () {
+                                _searchController.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                              child: Icon(
+                                AppIcons.close,
+                                size: 14,
+                                color: colors?.textSecondary,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Material(
-                  color: Colors.transparent,
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: IconButton(
-                    icon: Icon(AppIcons.close, color: colors?.textSecondary),
-                    onPressed: () => Navigator.pop(context),
+                  const SizedBox(width: 8),
+                  Material(
+                    color: Colors.transparent,
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: IconButton(
+                      icon: Icon(AppIcons.close, color: colors?.textSecondary),
+                      onPressed: () => Navigator.pop(context),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          // Breadcrumb Navigation
-          DeviceFileBreadcrumbs(
-            currentPath: _currentDir.path,
-            rootPath: _rootDirectory,
-            onNavigate: (path) => _navigateTo(Directory(path)),
-          ),
-          const SizedBox(height: 6),
-          // Category Filter Tabs
-          DeviceFileFilterTabs(
-            activeFilter: _activeFilter,
-            onFilterChanged: (filter) {
-              setState(() => _activeFilter = filter);
-            },
-          ),
-          const SizedBox(height: 6),
-          const Divider(height: 1, thickness: 1),
-          // File & Directory List
-          Expanded(
-            child: _buildEntityList(visibleEntities, colors),
-          ),
-          // Batch Action Bottom Bar
-          DevicePickerBottomBar(
-            selectedCount: _selectedFilePaths.length,
-            totalBytes: _calculateSelectedBytes(),
-            isAllSelected: visibleFiles.isNotEmpty &&
-                visibleFiles.every((f) => _selectedFilePaths.contains(f.path)),
-            onToggleSelectAll: () => _toggleSelectAll(visibleFiles),
-            onSubmit: () {
-              final selectedFiles = _selectedFilePaths
-                  .map((p) => File(p))
-                  .where((f) => f.existsSync())
-                  .toList();
-              Navigator.pop(context, selectedFiles);
-            },
-          ),
-        ],
+            // Breadcrumb Navigation
+            DeviceFileBreadcrumbs(
+              currentPath: _currentDir.path,
+              rootPath: _rootDirectory,
+              onNavigate: (path) => _navigateTo(Directory(path)),
+            ),
+            const SizedBox(height: 6),
+            // Category Filter Tabs
+            DeviceFileFilterTabs(
+              activeFilter: _activeFilter,
+              onFilterChanged: (filter) {
+                setState(() => _activeFilter = filter);
+              },
+            ),
+            const SizedBox(height: 6),
+            const Divider(height: 1, thickness: 1),
+            // File & Directory List
+            Expanded(
+              child: _buildEntityList(visibleEntities, colors),
+            ),
+            // Batch Action Bottom Bar
+            DevicePickerBottomBar(
+              selectedCount: _selectedFilePaths.length,
+              totalBytes: _calculateSelectedBytes(),
+              isAllSelected: visibleFiles.isNotEmpty &&
+                  visibleFiles
+                      .every((f) => _selectedFilePaths.contains(f.path)),
+              onToggleSelectAll: () => _toggleSelectAll(visibleFiles),
+              onSubmit: () {
+                final selectedFiles = _selectedFilePaths
+                    .map((p) => File(p))
+                    .where((f) => f.existsSync())
+                    .toList();
+                Navigator.pop(context, selectedFiles);
+              },
+            ),
+          ],
+        ),
       ),
-    ),
-  );
-  }
-
-  Widget _buildEntityList(
-      List<FileSystemEntity> entities, AppColorsExtension? colors) {
-    if (_isLoading) {
-      return Center(
-        child: CircularProgressIndicator(color: colors?.brandPrimary),
-      );
-    }
-
-    if (_errorMessage != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            _errorMessage!,
-            style: TextStyle(color: colors?.error ?? Colors.red),
-            textAlign: TextAlign.center,
-          ),
-        ),
-      );
-    }
-
-    if (entities.isEmpty) {
-      return Center(
-        child: Text(
-          'No files found',
-          style: TextStyle(color: colors?.textTertiary ?? Colors.white38),
-        ),
-      );
-    }
-
-    return ListView.builder(
-      itemCount: entities.length,
-      itemBuilder: (ctx, index) {
-        final entity = entities[index];
-        final isDir = entity is Directory;
-        final name = p.basename(entity.path);
-
-        if (isDir) {
-          return ListTile(
-            leading: Icon(
-              AppIcons.folder,
-              color: colors?.fileFolder ?? colors?.accentPrimary,
-              size: 26,
-            ),
-            title: Text(
-              name,
-              style: TextStyle(
-                color: colors?.textPrimary ?? Colors.white,
-                fontWeight: FontWeight.w500,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: Icon(
-              AppIcons.chevronRight,
-              color: colors?.textTertiary ?? Colors.white24,
-              size: 18,
-            ),
-            onTap: () => _navigateTo(entity),
-          );
-        }
-
-        final isSelected = _selectedFilePaths.contains(entity.path);
-        int fileSize = 0;
-        try {
-          if (entity is File) fileSize = entity.lengthSync();
-        } catch (_) {}
-
-        return ListTile(
-          leading: DeviceFileThumbnail(
-            filePath: entity.path,
-            fileName: name,
-            icon: _iconForFile(name),
-            iconColor: isSelected
-                ? (colors?.brandPrimary ?? AppColors.primary)
-                : (colors?.textSecondary ?? Colors.white70),
-            onOpen: () =>
-                FileOpenerHelper.openFile(context, filePath: entity.path),
-          ),
-          title: Text(
-            name,
-            style: TextStyle(
-              color: isSelected
-                  ? (colors?.brandPrimary ?? AppColors.primary)
-                  : (colors?.textPrimary ?? Colors.white),
-              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w400,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          subtitle: Text(
-            _formatSize(fileSize),
-            style: TextStyle(
-              color: colors?.textTertiary ?? Colors.white38,
-              fontSize: 12,
-            ),
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                icon: Icon(
-                  Icons.open_in_new_rounded,
-                  size: 18,
-                  color: colors?.textTertiary ?? Colors.white38,
-                ),
-                tooltip: 'Open in system default app',
-                onPressed: () =>
-                    FileOpenerHelper.openFile(context, filePath: entity.path),
-              ),
-              Checkbox(
-                value: isSelected,
-                activeColor: colors?.brandPrimary ?? AppColors.primary,
-                checkColor: AppColors.white,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(4)),
-                onChanged: (_) => _toggleFileSelection(entity.path),
-              ),
-            ],
-          ),
-          onTap: () => _toggleFileSelection(entity.path),
-        );
-      },
     );
   }
 }

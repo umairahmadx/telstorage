@@ -109,7 +109,8 @@ class AudioPlayerControls extends StatelessWidget {
                         height: 28,
                         child: CircularProgressIndicator(
                           strokeWidth: 2.8,
-                          valueColor: AlwaysStoppedAnimation<Color>(colors.bgPrimary),
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(colors.bgPrimary),
                         ),
                       )
                     : Icon(

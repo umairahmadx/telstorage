@@ -65,12 +65,31 @@ class _TextEditorAdapterState extends State<TextEditorAdapter> {
   String _detectLanguage(String filename) {
     final ext = p.extension(filename).toLowerCase().replaceFirst('.', '');
     const map = {
-      'dart': 'dart', 'py': 'python', 'js': 'javascript', 'ts': 'typescript',
-      'json': 'json', 'xml': 'xml', 'html': 'html', 'css': 'css',
-      'yaml': 'yaml', 'yml': 'yaml', 'md': 'markdown', 'sql': 'sql',
-      'sh': 'bash', 'bat': 'batch', 'swift': 'swift', 'kt': 'kotlin',
-      'java': 'java', 'c': 'c', 'cpp': 'cpp', 'h': 'c', 'rs': 'rust',
-      'go': 'go', 'rb': 'ruby', 'php': 'php', 'lua': 'lua',
+      'dart': 'dart',
+      'py': 'python',
+      'js': 'javascript',
+      'ts': 'typescript',
+      'json': 'json',
+      'xml': 'xml',
+      'html': 'html',
+      'css': 'css',
+      'yaml': 'yaml',
+      'yml': 'yaml',
+      'md': 'markdown',
+      'sql': 'sql',
+      'sh': 'bash',
+      'bat': 'batch',
+      'swift': 'swift',
+      'kt': 'kotlin',
+      'java': 'java',
+      'c': 'c',
+      'cpp': 'cpp',
+      'h': 'c',
+      'rs': 'rust',
+      'go': 'go',
+      'rb': 'ruby',
+      'php': 'php',
+      'lua': 'lua',
     };
     return map[ext] ?? 'plaintext';
   }

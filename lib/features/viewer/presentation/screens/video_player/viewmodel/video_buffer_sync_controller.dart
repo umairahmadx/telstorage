@@ -37,7 +37,8 @@ class VideoBufferSyncController {
 
     if (!_isListening) {
       _isListening = true;
-      VideoChunkCacheManager.instance.chunkChangeNotifier.addListener(_onChunkCacheChanged);
+      VideoChunkCacheManager.instance.chunkChangeNotifier
+          .addListener(_onChunkCacheChanged);
       try {
         VideoStreamServer.instance.prefetchCoordinator.prefetchProgressNotifier
             .addListener(_onPrefetchProgressChanged);
@@ -48,7 +49,8 @@ class VideoBufferSyncController {
   Future<void> _onChunkCacheChanged() async {
     final fileId = _activeFileId;
     if (fileId != null) {
-      final indices = await VideoChunkCacheManager.instance.getCachedChunkIndices(fileId);
+      final indices =
+          await VideoChunkCacheManager.instance.getCachedChunkIndices(fileId);
       if (_activeFileId == fileId) {
         _cachedChunks = indices;
       }
@@ -61,8 +63,10 @@ class VideoBufferSyncController {
   }
 
   /// Refreshes cached chunks for [fileId] from disk cache and recomputes merged buffer ranges.
-  Future<void> refresh(String fileId, Duration duration, List<DurationRange> playerBuffered) async {
-    final indices = await VideoChunkCacheManager.instance.getCachedChunkIndices(fileId);
+  Future<void> refresh(String fileId, Duration duration,
+      List<DurationRange> playerBuffered) async {
+    final indices =
+        await VideoChunkCacheManager.instance.getCachedChunkIndices(fileId);
     if (_activeFileId != fileId) return;
     _cachedChunks = indices;
     compute(duration, playerBuffered);
@@ -83,7 +87,8 @@ class VideoBufferSyncController {
   double computeCachedMb(double? sizeMb) {
     final bytes = getInFlightBytes(_activeFileId);
     final total = _cachedChunks.length * 19.0 + (bytes / 1048576);
-    return total.clamp(0.0, (sizeMb != null && sizeMb > 0) ? sizeMb : double.infinity);
+    return total.clamp(
+        0.0, (sizeMb != null && sizeMb > 0) ? sizeMb : double.infinity);
   }
 
   /// Returns in-flight fraction progress for chunks of [fileId].
@@ -91,7 +96,8 @@ class VideoBufferSyncController {
     if (_mockInFlightFractions != null) return _mockInFlightFractions!;
     if (fileId == null) return const {};
     try {
-      return VideoStreamServer.instance.prefetchCoordinator.getInFlightFractions(fileId);
+      return VideoStreamServer.instance.prefetchCoordinator
+          .getInFlightFractions(fileId);
     } catch (_) {
       return const {};
     }
@@ -102,14 +108,16 @@ class VideoBufferSyncController {
     if (_mockInFlightBytes != null) return _mockInFlightBytes!;
     if (fileId == null) return 0;
     try {
-      return VideoStreamServer.instance.prefetchCoordinator.getInFlightBytes(fileId);
+      return VideoStreamServer.instance.prefetchCoordinator
+          .getInFlightBytes(fileId);
     } catch (_) {
       return 0;
     }
   }
 
   /// Sets mock in-flight prefetch progress for unit testing.
-  void setMockInFlightProgress({required Map<int, double> fractions, required int bytes}) {
+  void setMockInFlightProgress(
+      {required Map<int, double> fractions, required int bytes}) {
     _mockInFlightFractions = fractions;
     _mockInFlightBytes = bytes;
   }
@@ -128,7 +136,8 @@ class VideoBufferSyncController {
   /// Disposes listeners.
   void dispose() {
     if (_isListening) {
-      VideoChunkCacheManager.instance.chunkChangeNotifier.removeListener(_onChunkCacheChanged);
+      VideoChunkCacheManager.instance.chunkChangeNotifier
+          .removeListener(_onChunkCacheChanged);
       try {
         VideoStreamServer.instance.prefetchCoordinator.prefetchProgressNotifier
             .removeListener(_onPrefetchProgressChanged);

@@ -68,11 +68,16 @@ class WebShareQueueService {
 
   /// Enqueue a folder to be zipped and shared publicly on storage.to
   Future<void> enqueueFolderShare(FolderRecord folder,
-      {String? password, int? maxDownloads, int? expiryDays, String? vanitySlug}) async {
+      {String? password,
+      int? maxDownloads,
+      int? expiryDays,
+      String? vanitySlug}) async {
     final cleanFolderName = FolderTraversalService.sanitizeSegment(folder.name);
     final zipName = '$cleanFolderName.zip';
-    final allFolders = Hive.box<FolderRecord>(AppConstants.foldersBox).values.toList();
-    final allFiles = Hive.box<FileRecord>(AppConstants.filesBox).values.toList();
+    final allFolders =
+        Hive.box<FolderRecord>(AppConstants.foldersBox).values.toList();
+    final allFiles =
+        Hive.box<FileRecord>(AppConstants.filesBox).values.toList();
     final items = FolderTraversalService.resolveDescendants(
       targetFolderId: folder.id,
       allFolders: allFolders,
@@ -424,16 +429,24 @@ class WebShareQueueService {
 
       // ── Step 5: Apply Security & Vanity Settings ─────────────────────────
       if (current.password != null) {
-        try { await setPassword(current.fileId, current.password!); } catch (_) {}
+        try {
+          await setPassword(current.fileId, current.password!);
+        } catch (_) {}
       }
       if (current.maxDownloads != null) {
-        try { await setMaxDownloads(current.fileId, current.maxDownloads!); } catch (_) {}
+        try {
+          await setMaxDownloads(current.fileId, current.maxDownloads!);
+        } catch (_) {}
       }
       if (current.expiryDays != null) {
-        try { await setExpiry(current.fileId, current.expiryDays!); } catch (_) {}
+        try {
+          await setExpiry(current.fileId, current.expiryDays!);
+        } catch (_) {}
       }
       if (current.vanitySlug != null && current.vanitySlug!.isNotEmpty) {
-        try { await setVanitySlug(current.fileId, current.vanitySlug!); } catch (_) {}
+        try {
+          await setVanitySlug(current.fileId, current.vanitySlug!);
+        } catch (_) {}
       }
 
       DomainEventBus.instance.fire(

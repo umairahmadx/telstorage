@@ -55,7 +55,8 @@ class DownloadDiskWriter {
         await target.parent.create(recursive: true);
       }
       final rand = const Uuid().v4().substring(0, 8);
-      staging = File('${target.path}.tmp_${DateTime.now().microsecondsSinceEpoch}_$rand');
+      staging = File(
+          '${target.path}.tmp_${DateTime.now().microsecondsSinceEpoch}_$rand');
     } else {
       staging = await createStagedTempFile(filename, subpath: subpath);
     }

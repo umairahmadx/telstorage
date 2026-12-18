@@ -62,9 +62,8 @@ class _ShareQrCardState extends State<ShareQrCard> {
       if (bytes == null) throw Exception('Failed to generate QR image');
 
       final dir = await getApplicationDocumentsDirectory();
-      final sanitizedTitle = widget.title
-          .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')
-          .toLowerCase();
+      final sanitizedTitle =
+          widget.title.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_').toLowerCase();
       final filePath =
           '${dir.path}/telstorage_qr_${sanitizedTitle}_${DateTime.now().millisecondsSinceEpoch}.png';
       final file = File(filePath);
@@ -126,7 +125,8 @@ class _ShareQrCardState extends State<ShareQrCard> {
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(tempFile.path)],
-          text: 'Download "${widget.title}" via TelStorage:\n${widget.shareUrl}',
+          text:
+              'Download "${widget.title}" via TelStorage:\n${widget.shareUrl}',
         ),
       );
     } catch (_) {
@@ -214,8 +214,7 @@ class _ShareQrCardState extends State<ShareQrCard> {
                       dataModuleShape: QrDataModuleShape.square,
                       color: AppColors.grey900,
                     ),
-                    embeddedImage:
-                        const AssetImage('assets/images/logo.png'),
+                    embeddedImage: const AssetImage('assets/images/logo.png'),
                     embeddedImageStyle: const QrEmbeddedImageStyle(
                       size: Size(32, 32),
                     ),
@@ -283,8 +282,7 @@ class _ShareQrCardState extends State<ShareQrCard> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(AppIcons.share,
-                          size: 16, color: colors.textPrimary),
+                      Icon(AppIcons.share, size: 16, color: colors.textPrimary),
                       const SizedBox(width: 8),
                       Text(
                         'Share QR',

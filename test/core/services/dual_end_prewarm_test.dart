@@ -28,7 +28,9 @@ void main() {
     } catch (_) {}
   });
 
-  test('prefetch coordinator follows sequential discipline and does not prewarm blindly', () async {
+  test(
+      'prefetch coordinator follows sequential discipline and does not prewarm blindly',
+      () async {
     final coordinator = VideoPrefetchCoordinator();
     final requestedChunks = <int>[];
 

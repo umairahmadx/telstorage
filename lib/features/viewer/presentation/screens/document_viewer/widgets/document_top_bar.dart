@@ -40,7 +40,8 @@ class DocumentTopBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColorsExtension>();
     final isPdf = DocumentViewerCacheService.isPdfRecord(viewModel.currentFile);
-    final isText = DocumentViewerCacheService.isTextRecord(viewModel.currentFile);
+    final isText =
+        DocumentViewerCacheService.isTextRecord(viewModel.currentFile);
 
     return Container(
       color: (colors?.bgSurface ?? AppColors.grey900).withValues(alpha: 0.92),
@@ -138,7 +139,8 @@ class DocumentTopBar extends StatelessWidget implements PreferredSizeWidget {
                     color: viewModel.isEditMode
                         ? AppColors.success
                         : (colors?.textPrimary ?? AppColors.white),
-                    tooltip: viewModel.isEditMode ? 'Done editing' : 'Edit file',
+                    tooltip:
+                        viewModel.isEditMode ? 'Done editing' : 'Edit file',
                     onPressed: () {
                       if (viewModel.isEditMode && viewModel.isDirty) {
                         viewModel.saveChanges();

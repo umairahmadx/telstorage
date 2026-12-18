@@ -66,7 +66,9 @@ class AudioPlaylistSheet extends StatelessWidget {
                   return ListTile(
                     leading: Icon(
                       isCurrent ? AppIcons.play : AppIcons.fileAudio,
-                      color: isCurrent ? colors.accentPrimary : colors.textSecondary,
+                      color: isCurrent
+                          ? colors.accentPrimary
+                          : colors.textSecondary,
                     ),
                     title: Text(
                       item.name,
@@ -74,13 +76,17 @@ class AudioPlaylistSheet extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 14,
-                        fontWeight: isCurrent ? FontWeight.w600 : FontWeight.normal,
-                        color: isCurrent ? colors.accentPrimary : colors.textPrimary,
+                        fontWeight:
+                            isCurrent ? FontWeight.w600 : FontWeight.normal,
+                        color: isCurrent
+                            ? colors.accentPrimary
+                            : colors.textPrimary,
                       ),
                     ),
                     subtitle: Text(
                       item.formattedSize,
-                      style: TextStyle(fontSize: 12, color: colors.textSecondary),
+                      style:
+                          TextStyle(fontSize: 12, color: colors.textSecondary),
                     ),
                     onTap: () {
                       Navigator.of(context).pop();

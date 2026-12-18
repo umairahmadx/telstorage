@@ -14,6 +14,8 @@ import '../../../../../../core/services/video_chunk_cache_manager.dart';
 import '../../../../../../core/services/video_stream_server.dart';
 import '../../../../../../core/utils/app_logger.dart';
 
+part 'audio_player_view_model_test_helpers.dart';
+
 /// Repeat modes for audio playlist playback.
 enum AudioRepeatMode {
   off,
@@ -54,7 +56,9 @@ class AudioPlayerViewModel extends ChangeNotifier {
   List<FileRecord> get playlist => _playlist;
   int get currentIndex => _currentIndex;
   FileRecord? get currentTrack =>
-      (_currentIndex >= 0 && _currentIndex < _playlist.length) ? _playlist[_currentIndex] : null;
+      (_currentIndex >= 0 && _currentIndex < _playlist.length)
+          ? _playlist[_currentIndex]
+          : null;
   Player? get player => _player;
   bool get isInitialized => _isInitialized;
   bool get isPlaying => _isPlaying;
@@ -78,7 +82,8 @@ class AudioPlayerViewModel extends ChangeNotifier {
   /// Initializes the player with a [playlist] and begins streaming [initialIndex].
   Future<void> initialize(List<FileRecord> playlist, int initialIndex) async {
     _playlist = List.unmodifiable(playlist);
-    _currentIndex = initialIndex.clamp(0, playlist.isEmpty ? 0 : playlist.length - 1);
+    _currentIndex =
+        initialIndex.clamp(0, playlist.isEmpty ? 0 : playlist.length - 1);
     if (_playlist.isEmpty) {
       _isInitialized = false;
       notifyListeners();
@@ -121,8 +126,10 @@ class AudioPlayerViewModel extends ChangeNotifier {
       }
       _registration = reg;
 
-      final streamUrl = VideoStreamServer.instance.getStreamUrl(track.fileId, track.name);
-      AppLogger.i('Initializing audio stream: $streamUrl', tag: 'AudioPlayerViewModel');
+      final streamUrl =
+          VideoStreamServer.instance.getStreamUrl(track.fileId, track.name);
+      AppLogger.i('Initializing audio stream: $streamUrl',
+          tag: 'AudioPlayerViewModel');
 
       _cleanupPlayer();
 
@@ -149,7 +156,8 @@ class AudioPlayerViewModel extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       if (gen != _initGeneration) return;
-      AppLogger.e('Failed to initialize audio track: $e', tag: 'AudioPlayerViewModel');
+      AppLogger.e('Failed to initialize audio track: $e',
+          tag: 'AudioPlayerViewModel');
       _registration?.dispose();
       _registration = null;
       _errorMessage = 'Could not load audio: $e';
@@ -205,7 +213,8 @@ class AudioPlayerViewModel extends ChangeNotifier {
     if (_repeatMode == AudioRepeatMode.one) {
       seekTo(Duration.zero);
       play();
-    } else if (_repeatMode == AudioRepeatMode.all || _currentIndex < _playlist.length - 1) {
+    } else if (_repeatMode == AudioRepeatMode.all ||
+        _currentIndex < _playlist.length - 1) {
       nextTrack();
     } else {
       _isPlaying = false;
@@ -250,10 +259,12 @@ class AudioPlayerViewModel extends ChangeNotifier {
   }
 
   /// Fast-forwards playback position by [delta] (defaults to 10 seconds).
-  void skipForward([Duration delta = const Duration(seconds: 10)]) => seekTo(_position + delta);
+  void skipForward([Duration delta = const Duration(seconds: 10)]) =>
+      seekTo(_position + delta);
 
   /// Rewinds playback position by [delta] (defaults to 10 seconds).
-  void skipBackward([Duration delta = const Duration(seconds: 10)]) => seekTo(_position - delta);
+  void skipBackward([Duration delta = const Duration(seconds: 10)]) =>
+      seekTo(_position - delta);
 
   /// Skips to the next track in the playlist.
   Future<void> nextTrack() async {
@@ -314,7 +325,8 @@ class AudioPlayerViewModel extends ChangeNotifier {
 
   Future<void> _refreshCachedChunks(String fileId) async {
     try {
-      final cached = await VideoChunkCacheManager.instance.getCachedChunkIndices(fileId);
+      final cached =
+          await VideoChunkCacheManager.instance.getCachedChunkIndices(fileId);
       _cachedChunks = cached;
       _computeMergedBuffered();
       notifyListeners();
@@ -339,7 +351,10 @@ class AudioPlayerViewModel extends ChangeNotifier {
 
     for (final chunkIdx in _cachedChunks) {
       final start = Duration(milliseconds: (chunkIdx * msPerChunk).round());
-      final end = Duration(milliseconds: ((chunkIdx + 1) * msPerChunk).round().clamp(0, _duration.inMilliseconds));
+      final end = Duration(
+          milliseconds: ((chunkIdx + 1) * msPerChunk)
+              .round()
+              .clamp(0, _duration.inMilliseconds));
       ranges.add(DurationRange(start, end));
     }
 
@@ -462,6 +477,9 @@ class AudioPlayerViewModel extends ChangeNotifier {
     _currentLyricIndex = idx;
   }
 
+  /// Notifies listeners during test-only state setup.
+  void notifyTestListeners() => notifyListeners();
+
   @override
   void dispose() {
     _registration?.dispose();
@@ -469,28 +487,5 @@ class AudioPlayerViewModel extends ChangeNotifier {
     _cleanupPlayer();
     unawaited(WakelockPlus.disable().catchError((_) {}));
     super.dispose();
-  }
-
-  // -- Test Helpers -----------------------------------------------------------
-
-  @visibleForTesting
-  void setMockPositionForTesting(Duration pos) {
-    _position = pos;
-    _updateCurrentLyric();
-    notifyListeners();
-  }
-
-  @visibleForTesting
-  void setMockDurationForTesting(Duration dur) {
-    _duration = dur;
-    notifyListeners();
-  }
-
-  @visibleForTesting
-  void setMockPlaylistForTesting(List<FileRecord> list, [int initialIndex = 0]) {
-    _playlist = List.unmodifiable(list);
-    _currentIndex = initialIndex.clamp(0, list.isEmpty ? 0 : list.length - 1);
-    _isInitialized = true;
-    notifyListeners();
   }
 }

@@ -37,6 +37,7 @@ class AutoBackupScheduler {
 
   /// Workmanager unique name for a foreground background-upload pass.
   static const String backgroundRunTaskName = 'telstorage.autoBackupRun';
+
   /// Deterministic id prefix for backup upload tasks (A10).
   static const String taskIdPrefix = 'backup:';
 

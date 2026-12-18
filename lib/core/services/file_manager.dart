@@ -31,7 +31,8 @@ class FileManagerService {
   final HiveService _hive;
   final MetadataSyncCoordinator? _coordinator;
 
-  FileManagerService(this._meta, this._telegram, this._hive, [this._coordinator]);
+  FileManagerService(this._meta, this._telegram, this._hive,
+      [this._coordinator]);
 
   MetadataService get metadataService => _meta;
 

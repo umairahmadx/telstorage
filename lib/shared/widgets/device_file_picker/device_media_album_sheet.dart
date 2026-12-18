@@ -88,9 +88,8 @@ class DeviceMediaAlbumSheet extends StatelessWidget {
                           color: isSelected
                               ? (colors?.brandPrimary ?? AppColors.primary)
                               : (colors?.textPrimary ?? Colors.white),
-                          fontWeight: isSelected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
+                          fontWeight:
+                              isSelected ? FontWeight.w700 : FontWeight.w500,
                         ),
                       ),
                       subtitle: Text(

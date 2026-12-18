@@ -249,8 +249,9 @@ class TelegramService {
           cancelToken: cancelToken,
         );
         final body = res.data;
-        if (body == null)
+        if (body == null) {
           throw Exception('Empty stream response for file_id $fileId');
+        }
         return body.stream.cast<List<int>>();
       } on DioException {
         rethrow;
@@ -397,8 +398,9 @@ class TelegramService {
         AppLogger.w('Pin failed: $desc', tag: 'TelegramService', error: e);
         rethrow;
       } catch (e) {
-        if (e is TelegramPermissionException || e is TelegramAuthException)
+        if (e is TelegramPermissionException || e is TelegramAuthException) {
           rethrow;
+        }
         AppLogger.w('Pin failed: $e', tag: 'TelegramService', error: e);
         throw Exception('Failed to pin message: $e');
       }

@@ -39,8 +39,9 @@ abstract final class UploadFilePickerHelper {
 
     try {
       final selectedFiles = await DeviceFilePickerSheet.show(context);
-      if (!context.mounted || selectedFiles == null || selectedFiles.isEmpty)
+      if (!context.mounted || selectedFiles == null || selectedFiles.isEmpty) {
         return;
+      }
 
       final List<UploadTask> tasks = [];
       const uuid = Uuid();

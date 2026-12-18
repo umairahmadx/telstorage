@@ -158,7 +158,9 @@ class VideoStreamServer {
     if (lower.endsWith('.m4a') || lower.endsWith('.aac')) return 'audio/mp4';
     if (lower.endsWith('.ogg') ||
         lower.endsWith('.oga') ||
-        lower.endsWith('.opus')) return 'audio/ogg';
+        lower.endsWith('.opus')) {
+      return 'audio/ogg';
+    }
     if (lower.endsWith('.flac')) return 'audio/flac';
     if (lower.endsWith('.wav')) return 'audio/wav';
     if (lower.endsWith('.mov')) return 'video/quicktime';
@@ -213,8 +215,9 @@ class VideoStreamServer {
   /// Resolves the loopback streaming URL for a given file ID and optional filename.
   String getStreamUrl(String fileId, [String? filename]) {
     final port = _activePort;
-    if (port == null)
+    if (port == null) {
       throw StateError('VideoStreamServer must be started before getStreamUrl');
+    }
     final segs = (filename != null && filename.isNotEmpty)
         ? ['stream', fileId, filename]
         : ['stream', fileId];
@@ -468,8 +471,9 @@ class VideoStreamServer {
       }
       return map;
     }).whenComplete(() {
-      if (identical(_inFlightMetadata[key], future))
+      if (identical(_inFlightMetadata[key], future)) {
         _inFlightMetadata.remove(key);
+      }
     });
   }
 

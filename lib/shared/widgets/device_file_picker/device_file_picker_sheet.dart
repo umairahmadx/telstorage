@@ -194,14 +194,18 @@ class _DeviceFilePickerSheetState extends State<DeviceFilePickerSheet> {
   IconData _iconForFile(String filename) {
     final ext = p.extension(filename).toLowerCase();
     if (ext == '.pdf') return AppIcons.filePdf;
-    if (const {'.mp4', '.mkv', '.mov', '.webm', '.avi'}.contains(ext))
+    if (const {'.mp4', '.mkv', '.mov', '.webm', '.avi'}.contains(ext)) {
       return AppIcons.fileVideo;
-    if (const {'.mp3', '.m4a', '.flac', '.wav', '.ogg', '.aac'}.contains(ext))
+    }
+    if (const {'.mp3', '.m4a', '.flac', '.wav', '.ogg', '.aac'}.contains(ext)) {
       return AppIcons.fileAudio;
-    if (const {'.jpg', '.jpeg', '.png', '.gif', '.webp'}.contains(ext))
+    }
+    if (const {'.jpg', '.jpeg', '.png', '.gif', '.webp'}.contains(ext)) {
       return AppIcons.fileImage;
-    if (const {'.zip', '.rar', '.7z', '.tar', '.gz'}.contains(ext))
+    }
+    if (const {'.zip', '.rar', '.7z', '.tar', '.gz'}.contains(ext)) {
       return AppIcons.fileArchive;
+    }
     return AppIcons.fileGeneric;
   }
 

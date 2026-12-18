@@ -13,13 +13,7 @@
 migrate_working_dir/
 Future.md
 TODO.md
-doc/
-/docs/
-docs/
-docs/superpowers/
-/docs/superpowers/
-.commandcode
-.kilo
+/.kilo
 .opencode
 
 # Environment files

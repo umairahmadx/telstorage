@@ -5,6 +5,24 @@ All notable changes to TelStorage are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.2] - 2026-12-18
+
+### Added
+
+- Production Android release signing via repository keystore secrets; signed releases are published as the latest non-prerelease build.
+
+### Changed
+
+- Upgraded Android Gradle Plugin to 9.5.3, Gradle wrapper to 9.9.3, and Kotlin Android plugin to 2.4.21 with AGP 9 compatibility settings and plugin `compileSdk` alignment.
+- Updated GitHub Actions dependencies: `actions/checkout` v7, `actions/setup-java` v6, `actions/setup-python` v7, `actions/cache` v6, `actions/upload-artifact` v7, and `softprops/action-gh-release` v3.
+- Updated `screen_brightness_android` to 2.1.7 for AGP 9 compatibility.
+- Removed unused `docs/superpowers` and `.commandcode` folders and cleaned repository housekeeping references.
+- Bumped application version to `1.2.2+3` and updated user-facing version labels.
+
+### Fixed
+
+- Android AAR metadata compile SDK compatibility for Flutter plugins under AGP 9.
+
 ## [1.2.1] - 2026-12-17
 
 ### Added
@@ -38,5 +56,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In-app diagnostics with persisted logs, uncaught-error capture in UI and WorkManager isolates, and shareable reports.
 - Architecture guardrails, Flutter CI pipeline, Dependabot configuration, and tag-driven release workflow producing signed or debug-signed Android APKs with SHA-256 checksums.
 
+[1.2.2]: https://github.com/umairahmadx/telstorage/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/umairahmadx/telstorage/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/umairahmadx/telstorage/releases/tag/v1.2.0

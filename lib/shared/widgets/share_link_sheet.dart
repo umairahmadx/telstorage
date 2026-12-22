@@ -182,10 +182,15 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
 
   Future<void> _handleCancelProgress() async {
     _progressPollTimer?.cancel();
+    String? deleteError;
     if (ServiceLocator.instance.isInitialized) {
       TransferQueueService.instance.cancelTask(widget.file.fileId);
-      await ServiceLocator.instance.webShareQueue
-          .deleteShare(widget.file.fileId);
+      try {
+        await ServiceLocator.instance.webShareQueue
+            .deleteShare(widget.file.fileId);
+      } catch (e) {
+        deleteError = e.toString();
+      }
     }
     if (!mounted) return;
     setState(() {
@@ -193,6 +198,17 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
       _hasActiveShare = false;
       _effectiveShareUrl = null;
     });
+    if (deleteError != null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+              'Share cancelled, but its record could not be cleared: $deleteError'),
+          backgroundColor:
+              Theme.of(context).extension<AppColorsExtension>()?.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   Future<void> _handleCopyExistingLink(

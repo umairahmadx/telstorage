@@ -17,9 +17,15 @@ import 'package:telstorage/shared/widgets/thumbnail_widget.dart';
 
 class _FakeWebShareQueue extends Fake implements WebShareQueueService {
   WebShareJob? job;
+  bool failDelete = false;
 
   @override
   WebShareJob? getActiveShare(String fileId) => job;
+
+  @override
+  Future<void> deleteShare(String fileId) async {
+    if (failDelete) throw Exception('disk full');
+  }
 }
 
 void main() {
@@ -189,6 +195,53 @@ void main() {
 
       expect(find.text('upload exploded'), findsOneWidget);
       expect(find.text('Cancel Share'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 100));
+    });
+
+    testWidgets(
+        'TC-05: cancel failure exits progress state and surfaces the error',
+        (tester) async {
+      final job = WebShareJob(
+        fileId: testFile.fileId,
+        name: testFile.name,
+        mimeType: testFile.mimeType,
+        sizeMb: testFile.sizeMb,
+        progress: 0.3,
+        status: 'uploading',
+        addedAt: DateTime.now(),
+      );
+      final queue = _FakeWebShareQueue()
+        ..job = job
+        ..failDelete = true;
+      ServiceLocator.instance.setWebShareQueueForTesting(queue);
+      ServiceLocator.instance.setInitializedForTesting(true);
+      addTearDown(
+        () => ServiceLocator.instance.setInitializedForTesting(false),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: ShareLinkSheet(
+              file: testFile,
+              shareUrl: null,
+              onGenerateLink: (_, __, ___, ____) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Cancel Share'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel Share'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.text('Cancel Share'), findsNothing);
+      expect(find.text('Generate Secure Link'), findsOneWidget);
+      expect(find.textContaining('disk full'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(milliseconds: 100));
     });

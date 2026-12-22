@@ -66,6 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Honored the skip conflict policy only when a completed download matches the requested target subpath, allowing restores to a different folder to proceed.
 - Re-sharing a failed or cancelled job now creates a fresh job so cleared password, expiry, download-limit, and vanity settings do not carry over from the previous attempt.
 - Clearing a public share's maximum download limit now persists the unlimited state locally instead of retaining the previous cap.
+- Share-sheet cancellation now exits the progress state and reports record-cleanup errors instead of leaving the spinner stuck with the polling timer stopped.
 - Restored folder-share task status transitions to `sharing` while the folder ZIP uploads.
 - Removed `dart:io` runtime dependencies from Web-reachable audio/video playback, document viewing, sharing, and QR download paths.
 - Formatted all Dart sources under `lib/` and `test/` with the CI Dart formatter and split large files into helpers/extensions to keep every file under the 500-line limit.

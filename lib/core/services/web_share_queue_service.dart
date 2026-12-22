@@ -148,17 +148,6 @@ class WebShareQueueService {
         await _box.put(file.fileId, updated.toMap());
         return;
       }
-      if (!existing.isComplete) {
-        job = existing.copyWith(
-          status: 'queued',
-          progress: 0.0,
-          clearError: true,
-          password: password,
-          maxDownloads: maxDownloads,
-          expiryDays: expiryDays,
-          vanitySlug: vanitySlug,
-        );
-      }
     }
     job ??= WebShareJob(
       fileId: file.fileId,

@@ -245,5 +245,45 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(milliseconds: 100));
     });
+
+    testWidgets(
+        'TC-06: selecting Unlimited downloads clears the max download quota',
+        (tester) async {
+      int? capturedMaxDownloads = 99;
+      final theme = ThemeData.dark().copyWith(
+        extensions: const [AppTheme.darkColorsExtension],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: ShareLinkSheet(
+              file: testFile,
+              shareUrl: null,
+              onGenerateLink: (pwd, expiry, slug, maxDownloads) {
+                capturedMaxDownloads = maxDownloads;
+              },
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Unlimited downloads'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('5 downloads'));
+      await tester.pumpAndSettle();
+      expect(find.text('5 downloads'), findsOneWidget);
+
+      await tester.tap(find.text('5 downloads'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Unlimited downloads'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unlimited downloads'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Generate Secure Link'));
+      await tester.tap(find.text('Generate Secure Link'));
+      await tester.pump();
+      expect(capturedMaxDownloads, isNull);
+    });
   });
 }

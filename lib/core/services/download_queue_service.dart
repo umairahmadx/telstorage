@@ -37,6 +37,7 @@ class DownloadQueueService {
   final Map<String, DownloadConflictPolicy> _inFlightPolicies = {};
   // Track currently downloading futures to manage concurrency limit (max 3)
   final Set<String> _runningFileIds = {};
+  static const _activeStatuses = {'queued', 'downloading', 'paused'};
 
   /// ValueNotifier / ValueListenable to expose the list of jobs
   ValueListenable<Box<DownloadJob>> get listenable => _box.listenable();
@@ -44,12 +45,8 @@ class DownloadQueueService {
   List<DownloadJob> get allJobs =>
       _box.values.toList()..sort((a, b) => b.addedAt.compareTo(a.addedAt));
 
-  List<DownloadJob> get activeJobs => _box.values
-      .where((j) =>
-          j.status == 'queued' ||
-          j.status == 'downloading' ||
-          j.status == 'paused')
-      .toList();
+  List<DownloadJob> get activeJobs =>
+      _box.values.where((j) => _activeStatuses.contains(j.status)).toList();
 
   List<DownloadJob> get completedJobs =>
       _box.values.where((j) => j.status == 'completed').toList();
@@ -76,9 +73,10 @@ class DownloadQueueService {
   /// Checks whether a file with the given record already exists in download history or on disk.
   Future<bool> checkFileConflict(FileRecord file, {String? subpath}) async {
     final existingJob = _box.get(file.fileId);
-    if (existingJob != null && existingJob.isComplete) return true;
-    if (!kIsWeb) return doesTargetFileExist(file.name, subpath: subpath);
-    return false;
+    if (existingJob != null && existingJob.isComplete) {
+      if (kIsWeb || existingJob.subpath == subpath) return true;
+    }
+    return !kIsWeb && await doesTargetFileExist(file.name, subpath: subpath);
   }
 
   /// Clears all completed download job records.
@@ -124,6 +122,7 @@ class DownloadQueueService {
       existingJob.status = 'queued';
       existingJob.progress = 0.0;
       existingJob.error = null;
+      existingJob.subpath = subpath;
       await existingJob.save();
     } else {
       final job = DownloadJob(

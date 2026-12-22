@@ -310,6 +310,69 @@ void main() {
       expect(await queueService.checkFileConflict(file), isTrue);
     });
 
+    test('checkFileConflict scopes completed jobs to their subpath', () async {
+      final file = FileRecord(
+        fileId: 'conflict_subpath_1',
+        name: 'conflict_subpath_${DateTime.now().microsecondsSinceEpoch}.pdf',
+        mimeType: 'application/pdf',
+        sizeMb: 1.0,
+        uploadedAt: DateTime.now(),
+        metadataMessageId: 103,
+        chunkCount: 1,
+        sha256Hash: 'hash3',
+      );
+      await downloadsBox.put(
+        file.fileId,
+        DownloadJob(
+          fileId: file.fileId,
+          name: file.name,
+          mimeType: file.mimeType,
+          sizeMb: file.sizeMb,
+          status: 'completed',
+          progress: 1.0,
+          subpath: 'image',
+          addedAt: DateTime.now(),
+        ),
+      );
+
+      expect(await queueService.checkFileConflict(file), isFalse);
+      expect(
+          await queueService.checkFileConflict(file, subpath: 'image'), isTrue);
+    });
+
+    test('enqueueDownload updates subpath when reusing a completed job',
+        () async {
+      final file = FileRecord(
+        fileId: 'conflict_subpath_2',
+        name: 'conflict_subpath_${DateTime.now().microsecondsSinceEpoch}.pdf',
+        mimeType: 'application/pdf',
+        sizeMb: 1.0,
+        uploadedAt: DateTime.now(),
+        metadataMessageId: 104,
+        chunkCount: 1,
+        sha256Hash: 'hash4',
+      );
+      await HiveService.instance.saveFile(file);
+      await downloadsBox.put(
+        file.fileId,
+        DownloadJob(
+          fileId: file.fileId,
+          name: file.name,
+          mimeType: file.mimeType,
+          sizeMb: file.sizeMb,
+          status: 'completed',
+          progress: 1.0,
+          subpath: 'image',
+          addedAt: DateTime.now(),
+        ),
+      );
+
+      await queueService.enqueueDownload(file, subpath: 'Backup/Camera');
+
+      expect(downloadsBox.get(file.fileId)!.subpath, 'Backup/Camera');
+      await Future.delayed(const Duration(milliseconds: 100));
+    });
+
     test(
         'enqueueDownload registers transient policy in _inFlightPolicies and resets active tokens',
         () async {

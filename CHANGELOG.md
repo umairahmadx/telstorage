@@ -7,12 +7,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- First-class Web, Linux, and Windows platform handling, including a desktop navigation rail for wide windows, platform capability gating, and platform-specific notification settings for Android, iOS/macOS, Linux, Windows, and Web.
+- Web fallbacks for media playback and document/image viewing via in-memory downloads, user-triggered downloads, in-memory folder ZIP export, byte-backed sharing and storage.to uploads, and blob-based local subtitles.
+- CI release build jobs for Web, Linux, and Windows.
+
 ### Changed
 
 - Made the Dart formatting check a blocking quality gate now that the tree is format-clean.
+- Upload file pickers use the native `file_picker` on desktop/web and the in-app picker on mobile; local folders are blocked on web with user feedback.
+- Backup scheduling and scanning disable device-media and background-workman paths where unsupported; desktop/web backup is folder-based only.
+- Updated Linux, Windows, and Web app metadata and window titles to TelStorage; web manifest orientation is now `any`.
+- Hid the folder-upload action, empty backup-source add card, and unavailable backup controls on Web instead of exposing dead actions.
 
 ### Fixed
 
+- Fixed Web compilation of SVG image viewing by avoiding `dart:io` `File` in `flutter_svg`.
+- Replaced deprecated `dart:html` downloads with `package:web` / `dart:js_interop`.
+- Cleared the player buffering state when audio/video initialization fails, and prevented late progress callbacks from notifying disposed player view models.
+- Hardened completion notifications so unsupported or failing platform plugins cannot turn a completed export/share into a false failure.
+- Skipped queued web-share jobs that were cancelled before processing, preventing stale shares from downloading and uploading after cancellation.
+- Wired the share-sheet cancel action to the transfer queue and stop storage.to uploads from confirming after cancellation.
+- Respect download cancellation after the final chunk and on Web before reassembly/save, and avoid spawning duplicate download workers after pause/resume.
+- Restrict temporary cache cleanup to TelStorage-owned prefixes so desktop builds do not delete unrelated files in the shared system temp directory.
+- Restrict temporary cache size accounting to TelStorage-owned entries so shared desktop temp files do not distort cache usage or trigger unnecessary eviction.
+- Preserve cancelled status for active uploads instead of letting UploadBloc overwrite it with failed and emit an error state.
+- Guarded async share-sheet cancel/delete actions with mounted checks so dismissing the sheet mid-request cannot trigger a setState-after-dispose error.
+- Guarded cache settings, Sync Center, and storage reconciliation async updates with mounted checks to avoid setState-after-dispose errors.
+- Ignored empty file-picker paths in the desktop/web media picker fallback.
+- Prevented directory upload traversal from recursing forever through symbolic-link cycles and fixed the upload progress label on native folder shares.
+- Disposed stale video/audio players when initialization fails, and guarded player async callbacks and lyrics/chunk refreshes from notifying after disposal or track switches.
+- Guarded DocumentViewerViewModel against notifying after disposal and fixed download-queue slot accounting so queued downloads cannot starve when global transfer permits are released.
+- Guarded HomeCubit and TransferCubit against emitting state after close when async connectivity, sync, or queue operations finish late.
+- Restore skip-policy conflict checks now probe the actual `Backup/<source>/<tree>` destination subpath instead of the default download subfolder.
+- Prevented transient Telegram errors while discovering the pinned metadata message from triggering first-time metadata initialization that could overwrite an existing channel index.
+- Prevented downloads cancelled while waiting for a global transfer permit from starting or overwriting their cancelled state when the permit later becomes available.
+- Fixed the public-share sheet so live progress, cancellation, and failure states update during upload instead of polling only completed jobs.
+- Prevented stale image downloads and thumbnails from a previous page from replacing the newly selected image after rapid gallery navigation.
+- Renamed temporary subtitle, QR, thumbnail, and staged-ZIP entries to a single `telstorage_` prefix so desktop temp cleanup only removes files owned by TelStorage.
+- Fixed Web media uploads and local subtitle picking by reading `PlatformFile.bytes` instead of accessing `PlatformFile.path`, which throws in browsers.
+- Normalized Windows path separators when matching folder-backup ledger entries so repeated backups on Windows recognize already-uploaded files.
+- Made Web folder ZIP export reject empty folders with the same failure state as native export instead of downloading an empty archive.
+- Prevented thumbnail downloads that were in flight when a file was deleted from re-creating the evicted thumbnail in memory or on disk.
+- Prevented full-resolution image downloads that were in flight during deletion from re-writing evicted image cache files.
+- Fixed expired public-share links being treated as already completed on re-share; re-sharing now creates a fresh share job with cleared link and security settings.
+- Excluded expired public-share links from repository lookups so Share sheets open the configuration state instead of presenting an expired link as active.
+- Evicted cached document files when their files are deleted, including invalidating in-flight document downloads so deleted content is not re-cached.
+- Excluded expired, failed, and URL-less share jobs from the Downloads shared-links list and total share count.
+- Guarded download filenames and folder paths against Windows reserved device names such as CON, NUL, COM1, and LPT1.
+- Kept public-share records when remote deletion fails so users can retry revoking the link instead of silently losing ownership while the remote link stays active.
+- Stopped upload and Telegram request retry loops from retrying user-cancelled operations, avoiding cancel delays and duplicate upload attempts.
+- Included cached video thumbnails in cache-limit LRU eviction so `video_thumbs` entries no longer bypass the configured cache ceiling.
+- Swept orphaned download staging files across all TelStorage subfolders on resume instead of only the default `other` folder.
+- Restored folder-share task status transitions to `sharing` while the folder ZIP uploads.
+- Removed `dart:io` runtime dependencies from Web-reachable audio/video playback, document viewing, sharing, and QR download paths.
 - Formatted all Dart sources under `lib/` and `test/` with the CI Dart formatter and split large files into helpers/extensions to keep every file under the 500-line limit.
 - Removed the broken Android CMake cache restore step from Flutter CI that produced false `/usr/bin/tar` cache restore failure annotations.
 

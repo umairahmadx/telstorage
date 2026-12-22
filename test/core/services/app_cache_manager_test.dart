@@ -67,5 +67,106 @@ void main() {
       expect(AppCacheManager.supportedLimitsMb,
           containsAll([50, 100, 250, 500, 1024, 2048]));
     });
+
+    test('getPartitionStats counts only app-owned temp files', () async {
+      final dir = Directory.systemTemp.createTempSync('app_cache_stats_test_');
+      try {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (MethodCall methodCall) async => dir.path,
+        );
+        final owned = File('${dir.path}/telstorage_thumb_stats.jpg')
+          ..writeAsStringSync('12345');
+        final ownedDir = Directory('${dir.path}/telstorage_zip_stats')
+          ..createSync();
+        File('${ownedDir.path}/part.bin').writeAsBytesSync(List.filled(7, 1));
+        File('${dir.path}/unrelated.tmp').writeAsBytesSync(List.filled(100, 1));
+
+        final stats = await AppCacheManager.instance.getPartitionStats();
+
+        expect(stats.tempBytes, equals(owned.lengthSync() + 7));
+      } finally {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (MethodCall methodCall) async => Directory.systemTemp.path,
+        );
+      }
+    });
+
+    test('enforceCacheLimit evicts oldest video thumbnails', () async {
+      final dir = Directory.systemTemp.createTempSync('app_cache_video_test_');
+      try {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (MethodCall methodCall) async => dir.path,
+        );
+        final videoDir = Directory('${dir.path}/video_thumbs')..createSync();
+        final oldest = File('${videoDir.path}/old.jpg');
+        final newest = File('${videoDir.path}/new.jpg');
+        for (final file in [oldest, newest]) {
+          file.openSync(mode: FileMode.write)
+            ..truncateSync(600 * 1024)
+            ..closeSync();
+          expect(file.lengthSync(), 600 * 1024);
+        }
+        oldest.setLastModifiedSync(DateTime(2026, 1, 1));
+        newest.setLastModifiedSync(DateTime(2026, 6, 1));
+
+        await AppCacheManager.instance.enforceCacheLimit(1);
+
+        expect(oldest.existsSync(), isFalse);
+        expect(newest.existsSync(), isTrue);
+      } finally {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (MethodCall methodCall) async => Directory.systemTemp.path,
+        );
+      }
+    });
+
+    test('clearTempCache removes only app-owned temp entries', () async {
+      final dir = Directory.systemTemp.createTempSync('app_cache_clear_test_');
+      try {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (MethodCall methodCall) async => dir.path,
+        );
+        final ownedFile = File('${dir.path}/telstorage_thumb_x.jpg')
+          ..writeAsStringSync('x');
+        final ownedDir = Directory('${dir.path}/telstorage_web_share_zip_abc')
+          ..createSync();
+        final foreignFile = File('${dir.path}/other_app.tmp')
+          ..writeAsStringSync('keep');
+        final genericForeign = [
+          File('${dir.path}/sub_123.srt')..writeAsStringSync('keep'),
+          File('${dir.path}/qr_123.png')..writeAsStringSync('keep'),
+          File('${dir.path}/temp_thumb_x.jpg')..writeAsStringSync('keep'),
+        ];
+
+        await AppCacheManager.instance.clearTempCache();
+
+        expect(ownedFile.existsSync(), isFalse);
+        expect(ownedDir.existsSync(), isFalse);
+        expect(foreignFile.existsSync(), isTrue);
+        for (final file in genericForeign) {
+          expect(file.existsSync(), isTrue,
+              reason: '${file.path} is not owned by TelStorage');
+        }
+      } finally {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (MethodCall methodCall) async => Directory.systemTemp.path,
+        );
+      }
+    });
   });
 }

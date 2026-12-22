@@ -13,7 +13,7 @@ import 'package:path_provider/path_provider.dart';
 class ThumbnailHelper {
   static Future<String> prepareVideoSource(Uint8List bytes, String name) async {
     final tempDir = await getTemporaryDirectory();
-    final tempFile = File('${tempDir.path}/temp_thumb_$name');
+    final tempFile = File('${tempDir.path}/telstorage_thumb_$name');
     await tempFile.writeAsBytes(bytes);
     return tempFile.path;
   }

@@ -10,6 +10,7 @@ import 'package:telstorage/core/services/document_viewer_cache_service.dart';
 import 'package:telstorage/core/theme/app_colors.dart';
 import 'package:telstorage/core/theme/app_colors_extension.dart';
 import 'package:telstorage/shared/widgets/thumbnail_widget.dart';
+
 import 'viewmodel/document_viewer_viewmodel.dart';
 import 'widgets/document_top_bar.dart';
 import 'widgets/office_fallback_card.dart';
@@ -32,17 +33,10 @@ class DocumentViewerScreen extends StatefulWidget {
   final DocumentViewerViewModel? viewModel;
 
   /// Constructs DocumentViewerScreen.
-  const DocumentViewerScreen({
-    super.key,
-    required this.file,
-    this.viewModel,
-  });
+  const DocumentViewerScreen({super.key, required this.file, this.viewModel});
 
   /// Opens DocumentViewerScreen with a smooth fade route transition.
-  static void open(
-    BuildContext context, {
-    required FileRecord file,
-  }) {
+  static void open(BuildContext context, {required FileRecord file}) {
     Navigator.of(context).push(
       PageRouteBuilder(
         opaque: false,
@@ -92,15 +86,12 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
       _lastShownError = null;
       return;
     }
-    if (_viewModel.localFile == null || error == _lastShownError) return;
+    if (!_viewModel.hasContent || error == _lastShownError) return;
     _lastShownError = error;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
-          content: Text(error),
-          behavior: SnackBarBehavior.floating,
-        ),
+        SnackBar(content: Text(error), behavior: SnackBarBehavior.floating),
       );
   }
 
@@ -122,9 +113,7 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Discard changes?'),
-          content: const Text(
-            'You have unsaved changes that will be lost.',
-          ),
+          content: const Text('You have unsaved changes that will be lost.'),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
@@ -322,11 +311,11 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
   Widget _buildContent() {
     final colors = Theme.of(context).extension<AppColorsExtension>();
 
-    if (_viewModel.isLoading && _viewModel.localFile == null) {
+    if (_viewModel.isLoading && !_viewModel.hasContent) {
       return _buildLoadingState(colors);
     }
 
-    if (_viewModel.errorMessage != null && _viewModel.localFile == null) {
+    if (_viewModel.errorMessage != null && !_viewModel.hasContent) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -335,9 +324,7 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
             const SizedBox(height: 16),
             Text(
               _viewModel.errorMessage!,
-              style: TextStyle(
-                color: colors?.textPrimary ?? AppColors.white,
-              ),
+              style: TextStyle(color: colors?.textPrimary ?? AppColors.white),
             ),
             const SizedBox(height: 16),
             FilledButton(
@@ -353,7 +340,8 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
       return PdfViewerAdapter(
         key: _pdfViewerKey,
         viewModel: _viewModel,
-        file: _viewModel.localFile!,
+        file: _viewModel.localFile,
+        bytes: _viewModel.documentBytes,
         isSearchOpen: _isSearchOpen,
         onCloseSearch: () => setState(() => _isSearchOpen = false),
       );
@@ -366,6 +354,7 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
     return OfficeFallbackCard(
       file: _viewModel.currentFile,
       localFile: _viewModel.localFile,
+      bytes: _viewModel.documentBytes,
     );
   }
 

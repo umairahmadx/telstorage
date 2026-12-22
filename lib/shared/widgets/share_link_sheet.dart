@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/models/file_record.dart';
 import '../../../core/services/service_locator.dart';
+import '../../../core/services/transfer_queue_service.dart';
 import '../../../core/theme/app_theme.dart';
 import 'dialogs/app_dialogs.dart';
 import 'dialogs/share_link_active_actions.dart';
@@ -119,20 +120,22 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
             _expiryDays = job.expiryDays ?? _expiryDays;
             _maxDownloads = job.maxDownloads ?? _maxDownloads;
           });
-        } else if (job.isFailed) {
+        } else if (job.isFailed || job.isCancelled) {
           _progressPollTimer?.cancel();
           setState(() {
             _isInProgress = false;
             _hasActiveShare = false;
           });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(job.error ?? 'Upload to storage.to failed'),
-              backgroundColor:
-                  Theme.of(context).extension<AppColorsExtension>()!.error,
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
+          if (job.isFailed) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(job.error ?? 'Upload to storage.to failed'),
+                backgroundColor:
+                    Theme.of(context).extension<AppColorsExtension>()!.error,
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
         } else {
           setState(() {
             _progress = job.progress;
@@ -180,9 +183,11 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
   Future<void> _handleCancelProgress() async {
     _progressPollTimer?.cancel();
     if (ServiceLocator.instance.isInitialized) {
+      TransferQueueService.instance.cancelTask(widget.file.fileId);
       await ServiceLocator.instance.webShareQueue
           .deleteShare(widget.file.fileId);
     }
+    if (!mounted) return;
     setState(() {
       _isInProgress = false;
       _hasActiveShare = false;
@@ -230,10 +235,28 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
     );
     if (confirm == true && context.mounted) {
       HapticFeedback.heavyImpact();
-      if (ServiceLocator.instance.isInitialized) {
-        await ServiceLocator.instance.webShareQueue
-            .deleteShare(widget.file.fileId);
+      try {
+        if (ServiceLocator.instance.isInitialized) {
+          await ServiceLocator.instance.webShareQueue
+              .deleteShare(widget.file.fileId);
+        }
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Could not delete share link: $e'),
+              backgroundColor: colors.error,
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+        return;
       }
+      if (!mounted) return;
       setState(() {
         _hasActiveShare = false;
         _effectiveShareUrl = null;

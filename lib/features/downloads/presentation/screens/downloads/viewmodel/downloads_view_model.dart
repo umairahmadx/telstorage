@@ -80,12 +80,17 @@ class TransferCubit extends Cubit<TransferState> {
   /// Flag preventing duplicate listener subscriptions.
   bool _isSubscribed = false;
 
+  /// Emits state only while this cubit has not been closed.
+  void _safeEmit(TransferState next) {
+    if (!isClosed) emit(next);
+  }
+
   /// Constructs TransferCubit with default state.
   TransferCubit() : super(TransferState());
 
   /// Initializes transfer subscriptions and loads initial records.
   Future<void> initialize() async {
-    emit(state.copyWith(isLoading: true));
+    _safeEmit(state.copyWith(isLoading: true));
     try {
       if (!ServiceLocator.instance.isInitialized) {
         await ServiceLocator.instance.init();
@@ -94,9 +99,9 @@ class TransferCubit extends Cubit<TransferState> {
       _refreshAll();
       _initSubscriptions();
 
-      emit(state.copyWith(isLoading: false, isInitialized: true));
+      _safeEmit(state.copyWith(isLoading: false, isInitialized: true));
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+      _safeEmit(state.copyWith(isLoading: false, errorMessage: e.toString()));
     }
   }
 
@@ -115,42 +120,34 @@ class TransferCubit extends Cubit<TransferState> {
 
   /// Listener for active transfer progress updates.
   void _onTasksChanged() {
-    if (!isClosed) {
-      emit(state.copyWith(
-          activeTasks: ServiceLocator.instance.transferQueue.activeTasks));
-    }
+    _safeEmit(state.copyWith(
+        activeTasks: ServiceLocator.instance.transferQueue.activeTasks));
   }
 
   /// Listener for download queue job changes.
   void _onDownloadsChanged() {
-    if (!isClosed) {
-      emit(state.copyWith(
-          downloadJobs: ServiceLocator.instance.downloadQueue.allJobs));
-    }
+    _safeEmit(state.copyWith(
+        downloadJobs: ServiceLocator.instance.downloadQueue.allJobs));
   }
 
   /// Listener for web share queue job changes.
   void _onSharesChanged() {
-    if (!isClosed) {
-      emit(state.copyWith(
-          shareJobs: ServiceLocator.instance.webShareQueue.allShares));
-    }
+    _safeEmit(state.copyWith(
+        shareJobs: ServiceLocator.instance.webShareQueue.activeCompleteShares));
   }
 
   /// Listener for local files database updates.
   void _onFilesChanged() {
-    if (!isClosed) {
-      emit(state.copyWith(
-          uploadJobs: ServiceLocator.instance.hive.recentFiles(10)));
-    }
+    _safeEmit(state.copyWith(
+        uploadJobs: ServiceLocator.instance.hive.recentFiles(10)));
   }
 
   /// Refreshes all transfer state properties from their respective services.
   void _refreshAll() {
-    emit(state.copyWith(
+    _safeEmit(state.copyWith(
       activeTasks: ServiceLocator.instance.transferQueue.activeTasks,
       downloadJobs: ServiceLocator.instance.downloadQueue.allJobs,
-      shareJobs: ServiceLocator.instance.webShareQueue.allShares,
+      shareJobs: ServiceLocator.instance.webShareQueue.activeCompleteShares,
       uploadJobs: ServiceLocator.instance.hive.recentFiles(10),
     ));
   }
@@ -168,7 +165,7 @@ class TransferCubit extends Cubit<TransferState> {
     );
     result.fold(
       (_) {},
-      (failure) => emit(state.copyWith(errorMessage: failure.message)),
+      (failure) => _safeEmit(state.copyWith(errorMessage: failure.message)),
     );
   }
 
@@ -189,7 +186,7 @@ class TransferCubit extends Cubit<TransferState> {
     );
     result.fold(
       (_) {},
-      (failure) => emit(state.copyWith(errorMessage: failure.message)),
+      (failure) => _safeEmit(state.copyWith(errorMessage: failure.message)),
     );
   }
 
@@ -208,7 +205,7 @@ class TransferCubit extends Cubit<TransferState> {
     try {
       await ServiceLocator.instance.webShareQueue.deleteShare(fileId);
     } catch (e) {
-      emit(state.copyWith(errorMessage: e.toString()));
+      _safeEmit(state.copyWith(errorMessage: e.toString()));
     }
   }
 
@@ -217,7 +214,7 @@ class TransferCubit extends Cubit<TransferState> {
     try {
       await ServiceLocator.instance.downloadQueue.deleteJobAndLocalFile(fileId);
     } catch (e) {
-      emit(state.copyWith(errorMessage: e.toString()));
+      _safeEmit(state.copyWith(errorMessage: e.toString()));
     }
   }
 
@@ -226,7 +223,7 @@ class TransferCubit extends Cubit<TransferState> {
     try {
       await ServiceLocator.instance.downloadQueue.clearCompleted();
     } catch (e) {
-      emit(state.copyWith(errorMessage: e.toString()));
+      _safeEmit(state.copyWith(errorMessage: e.toString()));
     }
   }
 

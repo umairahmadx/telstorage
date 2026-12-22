@@ -144,6 +144,11 @@ class HomeCubit extends Cubit<HomeState> {
   /// Timestamp of the last remote enrichment to prevent duplicate in-flight requests.
   DateTime? _lastEnrichTime;
 
+  /// Emits state only while this cubit has not been closed.
+  void _safeEmit(HomeState next) {
+    if (!isClosed) emit(next);
+  }
+
   /// Constructs HomeCubit and binds event bus listener.
   HomeCubit() : super(const HomeState()) {
     _domainEventSubscription = DomainEventBus.instance.stream.listen((_) {
@@ -298,16 +303,15 @@ class HomeCubit extends Cubit<HomeState> {
       AppLogger.i('HomeCubit: Device is offline, skipping cloud sync',
           tag: 'HomeCubit');
       await refreshLocalData();
-      if (!isClosed) {
-        emit(state.copyWith(
-          isSyncing: false,
-          syncStatus: 'Offline — Changes Queued',
-        ));
-      }
+      _safeEmit(state.copyWith(
+        isSyncing: false,
+        syncStatus: 'Offline — Changes Queued',
+      ));
       return;
     }
 
-    emit(state.copyWith(
+    if (isClosed) return;
+    _safeEmit(state.copyWith(
         isSyncing: true, syncProgress: 0.0, syncStatus: 'Connecting...'));
 
     try {
@@ -321,7 +325,7 @@ class HomeCubit extends Cubit<HomeState> {
 
       await refreshLocalData();
       unawaited(enrichRemoteData(force: userInitiated));
-      emit(state.copyWith(isSyncing: false, syncStatus: 'Sync complete'));
+      _safeEmit(state.copyWith(isSyncing: false, syncStatus: 'Sync complete'));
     } catch (e, stack) {
       final errStr = e.toString().toLowerCase();
       final isConnErr = errStr.contains('socketexception') ||
@@ -336,16 +340,15 @@ class HomeCubit extends Cubit<HomeState> {
           tag: 'HomeCubit',
         );
         await refreshLocalData();
-        if (!isClosed) {
-          emit(state.copyWith(
-            isSyncing: false,
-            syncStatus: 'Offline — Changes Queued',
-          ));
-        }
+        _safeEmit(state.copyWith(
+          isSyncing: false,
+          syncStatus: 'Offline — Changes Queued',
+        ));
       } else {
         AppLogger.e('HomeCubit: sync failed',
             tag: 'HomeCubit', error: e, stackTrace: stack);
-        emit(state.copyWith(isSyncing: false, errorMessage: 'Sync failed: $e'));
+        _safeEmit(
+            state.copyWith(isSyncing: false, errorMessage: 'Sync failed: $e'));
       }
     }
   }
@@ -359,7 +362,7 @@ class HomeCubit extends Cubit<HomeState> {
     try {
       await _repository.enqueueDownload(file, subpath: subpath, policy: policy);
     } catch (e) {
-      emit(state.copyWith(errorMessage: 'Failed to start download: $e'));
+      _safeEmit(state.copyWith(errorMessage: 'Failed to start download: $e'));
     }
   }
 
@@ -376,7 +379,7 @@ class HomeCubit extends Cubit<HomeState> {
           vanitySlug: vanitySlug,
           maxDownloads: maxDownloads);
     } catch (e) {
-      emit(state.copyWith(errorMessage: 'Failed to start sharing: $e'));
+      _safeEmit(state.copyWith(errorMessage: 'Failed to start sharing: $e'));
     }
   }
 
@@ -391,7 +394,7 @@ class HomeCubit extends Cubit<HomeState> {
       await _repository.renameFile(fileId, newName);
       await refreshLocalData();
     } catch (e) {
-      emit(state.copyWith(errorMessage: 'Failed to rename file: $e'));
+      _safeEmit(state.copyWith(errorMessage: 'Failed to rename file: $e'));
     }
   }
 
@@ -401,12 +404,12 @@ class HomeCubit extends Cubit<HomeState> {
       await _repository.deleteFile(fileId);
       await refreshLocalData();
     } catch (e) {
-      emit(state.copyWith(errorMessage: 'Failed to delete file: $e'));
+      _safeEmit(state.copyWith(errorMessage: 'Failed to delete file: $e'));
     }
   }
 
   /// Resets state to default.
-  void reset() => emit(const HomeState());
+  void reset() => _safeEmit(const HomeState());
 
   @override
   Future<void> close() {

@@ -15,6 +15,7 @@ import '../utils/local_file_stub.dart'
 import '../utils/native_save_helper.dart';
 import 'download_service_contract.dart';
 import 'folder_traversal_service.dart';
+import 'web_zip_export.dart';
 import 'notification_service.dart';
 import 'service_locator.dart';
 import 'transfer_concurrency_coordinator.dart';
@@ -100,7 +101,8 @@ abstract final class ZipArchiveService {
   }) async {
     final cleanFolderName = FolderTraversalService.sanitizeSegment(folder.name);
     final zipName = '$cleanFolderName.zip';
-    final tempDir = Directory.systemTemp.createTempSync('web_share_zip_');
+    final tempDir =
+        Directory.systemTemp.createTempSync('telstorage_web_share_zip_');
     final stagedZipFile = File('${tempDir.path}/$zipName');
 
     try {
@@ -187,6 +189,11 @@ abstract final class ZipArchiveService {
         currentStage: 'Folder is empty',
       ));
       return null;
+    }
+
+    if (WebZipExport.isWeb) {
+      return WebZipExport.exportFolderAsZip(
+          folder: folder, items: items, downloadService: downloadService);
     }
 
     // Step 1: Register in-memory active task synchronously

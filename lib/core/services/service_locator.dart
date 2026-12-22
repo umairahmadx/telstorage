@@ -120,6 +120,11 @@ class ServiceLocator {
     _downloadService = service;
   }
 
+  /// Injects web share queue service instance for test isolation.
+  void setWebShareQueueForTesting(WebShareQueueService service) {
+    _webShareQueue = service;
+  }
+
   /// Injects upload service instance for test isolation.
   void setUploadServiceForTesting(UploadService service) {
     _uploadService = service;

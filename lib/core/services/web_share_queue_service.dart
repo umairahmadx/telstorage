@@ -4,7 +4,7 @@
  */
 
 import 'dart:async';
-import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -17,7 +17,7 @@ import '../utils/app_logger.dart';
 import '../utils/connectivity.dart';
 import '../utils/file_reader_stub.dart'
     if (dart.library.io) '../utils/file_reader_native.dart';
-import 'download_service.dart';
+import 'download_service_contract.dart';
 import 'folder_traversal_service.dart';
 import 'notification_service.dart';
 import 'transfer_queue_service.dart';
@@ -26,13 +26,12 @@ import 'web_share_api_client.dart';
 import 'service_locator.dart';
 import '../events/domain_event_bus.dart';
 import 'web_share_settings_service.dart';
-import 'zip_archive_service.dart';
+import 'web_share_folder_uploader.dart';
 
 class WebShareQueueService {
-  final DownloadService _downloadService;
+  final DownloadServiceContract _downloadService;
   final String _boxName;
   final WebShareApiClient _apiClient = WebShareApiClient();
-
   bool _isProcessing = false;
 
   WebShareQueueService(this._downloadService, this._boxName);
@@ -48,30 +47,32 @@ class WebShareQueueService {
       ..sort((a, b) => b.addedAt.compareTo(a.addedAt));
   }
 
-  /// Returns an existing completed and non-expired web share job for the given file, if one exists.
+  /// Completed, unexpired share jobs with a usable public URL.
+  List<WebShareJob> get activeCompleteShares =>
+      allShares.activeComplete(DateTime.now()).toList();
+
+  /// Returns the current web share job for [fileId], including in-progress
+  /// and failed jobs. Completed jobs without a URL or past expiry are hidden.
   WebShareJob? getActiveShare(String fileId) {
     final raw = _box.get(fileId);
     if (raw == null) return null;
     final job = WebShareJob.fromMap(Map<dynamic, dynamic>.from(raw));
-    if (!job.isComplete || job.shareUrl == null || job.shareUrl!.isEmpty) {
+    if (job.isComplete && (job.shareUrl == null || job.shareUrl!.isEmpty)) {
       return null;
     }
 
-    if (job.expiryDays != null && job.completedAt != null) {
-      final expiryDate = job.completedAt!.add(Duration(days: job.expiryDays!));
-      if (DateTime.now().isAfter(expiryDate)) {
-        return null;
-      }
-    }
+    if (job.isExpiredAt(DateTime.now())) return null;
     return job;
   }
 
   /// Enqueue a folder to be zipped and shared publicly on storage.to
-  Future<void> enqueueFolderShare(FolderRecord folder,
-      {String? password,
-      int? maxDownloads,
-      int? expiryDays,
-      String? vanitySlug}) async {
+  Future<void> enqueueFolderShare(
+    FolderRecord folder, {
+    String? password,
+    int? maxDownloads,
+    int? expiryDays,
+    String? vanitySlug,
+  }) async {
     final cleanFolderName = FolderTraversalService.sanitizeSegment(folder.name);
     final zipName = '$cleanFolderName.zip';
     final allFolders =
@@ -104,79 +105,87 @@ class WebShareQueueService {
   }
 
   /// Enqueue a file to be shared publicly on storage.to
-  Future<void> enqueueShare(FileRecord file,
-      {String? password,
-      int? maxDownloads,
-      int? expiryDays,
-      String? vanitySlug}) async {
+  Future<void> enqueueShare(
+    FileRecord file, {
+    String? password,
+    int? maxDownloads,
+    int? expiryDays,
+    String? vanitySlug,
+  }) async {
+    WebShareJob? job;
     final existingMap = _box.get(file.fileId);
     if (existingMap != null) {
-      final existingJob =
-          WebShareJob.fromMap(Map<dynamic, dynamic>.from(existingMap));
-      if (existingJob.isComplete) {
-        AppLogger.i('Web share already completed for: ${file.name}',
-            tag: 'WebShareQueue');
-        if (password != null) {
-          await setPassword(file.fileId, password);
-        }
+      final existing = WebShareJob.fromMap(
+        Map<dynamic, dynamic>.from(existingMap),
+      );
+      final activeComplete =
+          existing.isComplete && !existing.isExpiredAt(DateTime.now());
+      if (activeComplete) {
+        AppLogger.i(
+          'Web share already completed for: ${file.name}',
+          tag: 'WebShareQueue',
+        );
+        if (password != null) await setPassword(file.fileId, password);
         if (maxDownloads != null) {
           await setMaxDownloads(file.fileId, maxDownloads);
         }
-        if (expiryDays != null) {
-          await setExpiry(file.fileId, expiryDays);
-        }
+        if (expiryDays != null) await setExpiry(file.fileId, expiryDays);
         if (vanitySlug != null) {
           await setVanitySlug(file.fileId, vanitySlug);
         }
         return;
       }
-      if (existingJob.status == 'queued' ||
-          existingJob.status == 'downloading' ||
-          existingJob.status == 'uploading') {
-        final updated = existingJob.copyWith(
-            password: password,
-            maxDownloads: maxDownloads,
-            expiryDays: expiryDays,
-            vanitySlug: vanitySlug);
+      if (!existing.isComplete &&
+          (existing.isQueued ||
+              existing.isDownloading ||
+              existing.isUploading)) {
+        final updated = existing.copyWith(
+          password: password,
+          maxDownloads: maxDownloads,
+          expiryDays: expiryDays,
+          vanitySlug: vanitySlug,
+        );
         await _box.put(file.fileId, updated.toMap());
         return;
       }
-      final job = existingJob.copyWith(
-        status: 'queued',
-        progress: 0.0,
-        error: null,
-        password: password,
-        maxDownloads: maxDownloads,
-        expiryDays: expiryDays,
-        vanitySlug: vanitySlug,
-      );
-      await _box.put(file.fileId, job.toMap());
-    } else {
-      final job = WebShareJob(
-        fileId: file.fileId,
-        name: file.name,
-        mimeType: file.mimeType,
-        sizeMb: file.sizeMb,
-        progress: 0.0,
-        status: 'queued',
-        addedAt: DateTime.now(),
-        password: password,
-        maxDownloads: maxDownloads,
-        expiryDays: expiryDays,
-        vanitySlug: vanitySlug,
-      );
-      await _box.put(file.fileId, job.toMap());
+      if (!existing.isComplete) {
+        job = existing.copyWith(
+          status: 'queued',
+          progress: 0.0,
+          clearError: true,
+          password: password,
+          maxDownloads: maxDownloads,
+          expiryDays: expiryDays,
+          vanitySlug: vanitySlug,
+        );
+      }
     }
-
-    TransferQueueService.instance.addTask(TransferTask(
-      id: file.fileId,
+    job ??= WebShareJob(
+      fileId: file.fileId,
       name: file.name,
-      type: TransferType.share,
+      mimeType: file.mimeType,
       sizeMb: file.sizeMb,
+      progress: 0.0,
+      status: 'queued',
       addedAt: DateTime.now(),
-      status: TransferStatus.pending,
-      currentStage: 'Preparing share…',
-    ));
+      password: password,
+      maxDownloads: maxDownloads,
+      expiryDays: expiryDays,
+      vanitySlug: vanitySlug,
+    );
+    await _box.put(file.fileId, job.toMap());
+
+    TransferQueueService.instance.addTask(
+      TransferTask(
+        id: file.fileId,
+        name: file.name,
+        type: TransferType.share,
+        sizeMb: file.sizeMb,
+        addedAt: DateTime.now(),
+        status: TransferStatus.pending,
+        currentStage: 'Preparing share…',
+      ),
+    );
 
     unawaited(_processQueue());
   }
@@ -210,6 +219,11 @@ class WebShareQueueService {
 
         if (nextJob == null) break;
 
+        if (TransferQueueService.instance.isCancelled(nextJob.fileId)) {
+          await _box.put(
+              nextJob.fileId, nextJob.copyWith(status: 'cancelled').toMap());
+          continue;
+        }
         await _runJob(nextJob);
       }
     } finally {
@@ -227,7 +241,6 @@ class WebShareQueueService {
       }
 
       final visitorToken = await _apiClient.getOrCreateVisitorToken();
-      File? tempZipToCleanup;
       Map<String, dynamic> uploadResult;
 
       // Check if job targets a folder
@@ -257,55 +270,27 @@ class WebShareQueueService {
             progress: 0.0,
             currentStage: 'Preparing folder files…');
 
-        try {
-          final stagedZip = await ZipArchiveService.packageFolderToTempZip(
-            folder: folderRecord,
-            items: items,
-            downloadService: _downloadService,
-            transferId: current.fileId,
-            onProgress: (p, stage) async {
-              current = current.copyWith(progress: p * 0.40);
-              await _box.put(current.fileId, current.toMap());
-              TransferQueueService.instance.updateTask(
-                current.fileId,
-                progress: current.progress,
-                currentStage: stage,
-              );
-            },
-          );
-
-          if (stagedZip == null) throw Exception('ZIP archive creation failed');
-          tempZipToCleanup = stagedZip;
-
-          current = current.copyWith(status: 'uploading', progress: 0.40);
-          await _box.put(current.fileId, current.toMap());
-          TransferQueueService.instance.updateTask(current.fileId,
-              status: TransferStatus.sharing,
-              progress: 0.40,
-              currentStage: 'Uploading ZIP to Web…');
-
-          uploadResult = await _apiClient.uploadFileToStorageTo(
-            file: stagedZip,
-            transferId: current.fileId,
-            filename: current.name,
-            mimeType: 'application/zip',
-            visitorToken: visitorToken,
-            onProgress: (pct) async {
-              current = current.copyWith(progress: 0.40 + pct * 0.55);
-              await _box.put(current.fileId, current.toMap());
-              TransferQueueService.instance.updateTask(current.fileId,
-                  progress: current.progress,
-                  currentStage: 'Uploading… ${(pct * 100).toInt()}%');
-            },
-          );
-        } finally {
-          if (tempZipToCleanup != null &&
-              tempZipToCleanup.parent.existsSync()) {
-            try {
-              await tempZipToCleanup.parent.delete(recursive: true);
-            } catch (_) {}
-          }
-        }
+        uploadResult = await uploadFolderShare(
+          folder: folderRecord,
+          items: items,
+          downloadService: _downloadService,
+          apiClient: _apiClient,
+          transferId: current.fileId,
+          filename: current.name,
+          visitorToken: visitorToken,
+          onProgress: (p, stage) async {
+            final uploading = stage.startsWith('Uploading');
+            current = current.copyWith(
+                progress: p, status: uploading ? 'uploading' : current.status);
+            await _box.put(current.fileId, current.toMap());
+            TransferQueueService.instance.updateTask(
+              current.fileId,
+              status: uploading ? TransferStatus.sharing : null,
+              progress: current.progress,
+              currentStage: stage,
+            );
+          },
+        );
       } else {
         // ── Single File Path: Download and Upload ─────────────────────────
         current = current.copyWith(status: 'downloading', progress: 0.0);
@@ -333,23 +318,27 @@ class WebShareQueueService {
           fileRecord.metadataMessageId = localCachedFile.metadataMessageId;
         }
 
-        final bytes = await _downloadService.downloadFile(
-          fileRecord,
-          (progress, status) async {
-            current = current.copyWith(progress: progress * 0.40);
-            await _box.put(current.fileId, current.toMap());
-            TransferQueueService.instance.updateTask(current.fileId,
-                progress: current.progress,
-                currentStage: 'Downloading… ${(progress * 100).toInt()}%');
-          },
-        );
+        final bytes = await _downloadService.downloadFile(fileRecord, (
+          progress,
+          status,
+        ) async {
+          current = current.copyWith(progress: progress * 0.40);
+          await _box.put(current.fileId, current.toMap());
+          TransferQueueService.instance.updateTask(
+            current.fileId,
+            progress: current.progress,
+            currentStage: 'Downloading… ${(progress * 100).toInt()}%',
+          );
+        });
 
         current = current.copyWith(status: 'uploading', progress: 0.40);
         await _box.put(current.fileId, current.toMap());
-        TransferQueueService.instance.updateTask(current.fileId,
-            status: TransferStatus.sharing,
-            progress: 0.40,
-            currentStage: 'Uploading to Web…');
+        TransferQueueService.instance.updateTask(
+          current.fileId,
+          status: TransferStatus.sharing,
+          progress: 0.40,
+          currentStage: 'Uploading to Web…',
+        );
 
         uploadResult = await _apiClient.uploadToStorageTo(
           bytes: bytes,
@@ -360,9 +349,11 @@ class WebShareQueueService {
           onProgress: (pct) async {
             current = current.copyWith(progress: 0.40 + pct * 0.55);
             await _box.put(current.fileId, current.toMap());
-            TransferQueueService.instance.updateTask(current.fileId,
-                progress: current.progress,
-                currentStage: 'Uploading… ${(pct * 100).toInt()}%');
+            TransferQueueService.instance.updateTask(
+              current.fileId,
+              progress: current.progress,
+              currentStage: 'Uploading… ${(pct * 100).toInt()}%',
+            );
           },
         );
       }
@@ -377,10 +368,12 @@ class WebShareQueueService {
         completedAt: DateTime.now(),
       );
       await _box.put(current.fileId, current.toMap());
-      TransferQueueService.instance.updateTask(current.fileId,
-          status: TransferStatus.completed,
-          progress: 1.0,
-          currentStage: 'Share Link Ready!');
+      TransferQueueService.instance.updateTask(
+        current.fileId,
+        status: TransferStatus.completed,
+        progress: 1.0,
+        currentStage: 'Share Link Ready!',
+      );
 
       await NotificationService.instance.showCompletionNotification(
         title: 'Share Link Ready',
@@ -418,12 +411,17 @@ class WebShareQueueService {
 
             if (thumbBytes != null) {
               await _apiClient.uploadThumbnailRemote(
-                  current.storageToId!, current.ownerToken!, thumbBytes);
+                current.storageToId!,
+                current.ownerToken!,
+                thumbBytes,
+              );
             }
           }
         } catch (e) {
-          AppLogger.w('Failed to upload web thumbnail: $e',
-              tag: 'WebShareQueue');
+          AppLogger.w(
+            'Failed to upload web thumbnail: $e',
+            tag: 'WebShareQueue',
+          );
         }
       }
 
@@ -453,14 +451,15 @@ class WebShareQueueService {
         WebShareCompletedEvent(current.fileId, current.shareUrl ?? ''),
       );
 
-      AppLogger.i('Web share completed successfully for: ${current.name}',
-          tag: 'WebShareQueue');
+      AppLogger.i('Share complete: ${current.name}', tag: 'WebShareQueue');
     } catch (e) {
-      final wasCancelled =
-          TransferQueueService.instance.isCancelled(current.fileId);
+      final wasCancelled = TransferQueueService.instance.isCancelled(
+        current.fileId,
+      );
       AppLogger.e(
-          'Web share ${wasCancelled ? 'cancelled' : 'failed'} for ${current.name}: $e',
-          tag: 'WebShareQueue');
+        'Web share ${wasCancelled ? 'cancelled' : 'failed'} for ${current.name}: $e',
+        tag: 'WebShareQueue',
+      );
       current = current.copyWith(
         status: wasCancelled ? 'cancelled' : 'failed',
         error: wasCancelled ? null : e.toString(),
@@ -482,8 +481,10 @@ class WebShareQueueService {
     }
   }
 
-  late final WebShareSettingsService _settings =
-      WebShareSettingsService(apiClient: _apiClient, box: _box);
+  late final WebShareSettingsService _settings = WebShareSettingsService(
+    apiClient: _apiClient,
+    box: _box,
+  );
 
   Future<void> deleteShare(String fileId) => _settings.deleteShare(fileId);
   Future<void> setPassword(String fileId, String password) =>

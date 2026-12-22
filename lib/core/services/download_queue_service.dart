@@ -35,7 +35,6 @@ class DownloadQueueService {
   final Map<String, bool> _activePauseTokens = {};
 
   final Map<String, DownloadConflictPolicy> _inFlightPolicies = {};
-
   // Track currently downloading futures to manage concurrency limit (max 3)
   final Set<String> _runningFileIds = {};
 
@@ -163,7 +162,6 @@ class DownloadQueueService {
     job.status = 'paused';
     await job.save();
     _activePauseTokens[fileId] = true;
-    _runningFileIds.remove(fileId);
 
     TransferQueueService.instance.updateTask(
       fileId,
@@ -321,19 +319,21 @@ class DownloadQueueService {
         ));
   }
 
-  /// Process the queue managing concurrency limit across global coordinator
+  /// Hands queued jobs to the global coordinator up to the queue slot ceiling.
+  ///
+  /// Pending jobs wait FIFO in the coordinator instead of stalling when other
+  /// transfer types temporarily hold all global permits.
   void _processQueue() {
-    final available = TransferConcurrencyCoordinator.instance.maxConcurrent -
-        TransferConcurrencyCoordinator.instance.activeCount;
-    if (available <= 0) return;
+    final maxSlots = TransferConcurrencyCoordinator.instance.maxConcurrent;
+    if (maxSlots <= 0) return;
 
     final queuedJobs = _box.values.where((j) => j.status == 'queued').toList()
       ..sort((a, b) => a.addedAt.compareTo(b.addedAt));
 
     for (final job in queuedJobs) {
-      if (_runningFileIds.length >= available) break;
-
       final fileId = job.fileId;
+      if (_runningFileIds.contains(fileId)) continue;
+      if (_runningFileIds.length >= maxSlots) break;
       _runningFileIds.add(fileId);
       _startDownload(job);
     }
@@ -387,13 +387,13 @@ class DownloadQueueService {
 
     await TransferConcurrencyCoordinator.instance.runGuarded(() async {
       try {
+        if (_isCancelled(fileId)) return;
         final policy =
             _inFlightPolicies[fileId] ?? DownloadConflictPolicy.overwrite;
         final saveResult = await _downloadService.downloadFileToDisk(
           fileRecord,
           (progress, status) async {
-            if (_isCancelled(fileId)) throw Exception('Cancelled');
-            if (isPaused(fileId)) throw Exception('Paused');
+            if (_isCancelled(fileId) || isPaused(fileId)) return;
             job.progress = progress;
             await job.save();
             TransferQueueService.instance.updateTask(
@@ -405,7 +405,7 @@ class DownloadQueueService {
           subpath: job.subpath,
           policy: policy,
         );
-
+        if (_isCancelled(fileId)) return;
         if (saveResult.success) {
           if (policy == DownloadConflictPolicy.overwrite &&
               job.localPath != null &&

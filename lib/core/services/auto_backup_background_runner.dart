@@ -5,6 +5,7 @@
  */
 
 import 'dart:io';
+
 import 'package:hive/hive.dart';
 import 'package:photo_manager/photo_manager.dart';
 
@@ -28,6 +29,7 @@ import 'package:telstorage/core/services/telegram_service.dart';
 import 'package:telstorage/core/services/upload_service.dart';
 import 'package:telstorage/core/utils/app_logger.dart';
 import 'package:telstorage/core/utils/connectivity.dart';
+import 'package:telstorage/core/utils/platform_support.dart';
 import 'package:telstorage/core/utils/secure_storage.dart';
 import 'package:telstorage/core/services/device_media_scanner.dart';
 
@@ -83,8 +85,10 @@ class AutoBackupBackgroundRunner {
     await telegram.init(token, channelId);
     final hive = HiveService.instance;
     final metadata = MetadataService(telegram);
-    final coordinator =
-        MetadataSyncCoordinator(metadata, metadata.partitionService);
+    final coordinator = MetadataSyncCoordinator(
+      metadata,
+      metadata.partitionService,
+    );
     final files = FileManagerService(metadata, telegram, hive, coordinator);
     final backup = AutoBackupService(
       hive: hive,
@@ -123,9 +127,7 @@ class AutoBackupBackgroundRunner {
     await HiveService.openBoxDefensively<BackupLedgerEntry>(
       AppConstants.backupLedgerBox,
     );
-    await HiveService.openBoxDefensively<bool>(
-      AppConstants.autoBackupStateBox,
-    );
+    await HiveService.openBoxDefensively<bool>(AppConstants.autoBackupStateBox);
     await HiveService.openBoxDefensively<String>(
       AppConstants.backupRunLeaseBox,
     );
@@ -217,7 +219,10 @@ class AutoBackupBackgroundRunner {
     final label = anyRan
         ? 'Backed up $photos photos, $videos videos'
         : outcomes
-            .firstWhere((o) => o.status == status, orElse: () => outcomes.first)
+            .firstWhere(
+              (o) => o.status == status,
+              orElse: () => outcomes.first,
+            )
             .label;
     return BackupRunOutcome(
       status: status,
@@ -431,6 +436,7 @@ class AutoBackupBackgroundRunner {
   static Future<({String path, bool isTemporary})?> _resolveAssetPath(
     BackupAsset asset,
   ) async {
+    if (!PlatformSupport.supportsDeviceMediaLibrary) return null;
     try {
       final fast = DeviceMediaScanner.resolveFastDirectPath(
         relativePath: asset.relativePath,

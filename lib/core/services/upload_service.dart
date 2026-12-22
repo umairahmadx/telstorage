@@ -54,6 +54,7 @@ class UploadService implements UploadServiceContract {
       try {
         return await fn();
       } catch (e) {
+        if (e.toString().contains('cancelled by user')) rethrow;
         if (attempt >= maxAttempts) rethrow;
         AppLogger.w('Upload attempt $attempt failed ($e), retrying…',
             tag: 'UploadService');

@@ -66,7 +66,6 @@ class MetadataService {
         await _storage.delete(key: AppConstants.keyMetadataFileId);
       }
     }
-
     // Slow path: discover via the channel's pinned message
     AppLogger.d('No local cache — checking pinned message...',
         tag: 'MetadataService');
@@ -85,6 +84,7 @@ class MetadataService {
 
       return await _downloadMeta(fileId);
     } catch (e) {
+      if (!e.toString().contains('No pinned message found')) rethrow;
       // No pinned message → first-time setup for this channel
       AppLogger.d('No pinned message — first-time setup',
           tag: 'MetadataService');
@@ -431,6 +431,7 @@ class MetadataService {
         }
       }
     } catch (e) {
+      if (!e.toString().contains('No pinned message found')) rethrow;
       AppLogger.d(
           'No existing pinned message found ($e), proceeding with fresh metadata init...',
           tag: 'MetadataService');

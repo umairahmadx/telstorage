@@ -5,7 +5,6 @@
 
 import 'package:hive_flutter/hive_flutter.dart';
 import '../models/web_share_job.dart';
-import '../utils/app_logger.dart';
 import 'web_share_api_client.dart';
 
 /// Helper service for managing remote parameters and metadata for storage.to share links.
@@ -26,11 +25,7 @@ class WebShareSettingsService {
     final job = WebShareJob.fromMap(Map<dynamic, dynamic>.from(existingMap));
 
     if (job.storageToId != null && job.ownerToken != null) {
-      try {
-        await _apiClient.deleteShareRemote(job.storageToId!, job.ownerToken!);
-      } catch (e) {
-        AppLogger.w('Failed deleteShare: $e', tag: 'WebShareSettingsService');
-      }
+      await _apiClient.deleteShareRemote(job.storageToId!, job.ownerToken!);
     }
     await _box.delete(fileId);
   }

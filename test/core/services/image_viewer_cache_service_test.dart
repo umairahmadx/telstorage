@@ -3,11 +3,31 @@
  * Description: Unit tests verifying image identification, cache target path resolution, and LRU touch timestamp updates.
  */
 
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:telstorage/core/models/file_record.dart';
+import 'package:telstorage/core/services/download_service.dart';
 import 'package:telstorage/core/services/image_viewer_cache_service.dart';
+import 'package:telstorage/core/services/service_locator.dart';
+import 'package:telstorage/core/services/telegram_rate_limiter.dart';
+
+class _GatedDownloadService extends Fake implements DownloadService {
+  final Completer<Uint8List> gate = Completer<Uint8List>();
+  final List<String> started = [];
+
+  @override
+  Future<Uint8List> downloadFile(
+    FileRecord record,
+    Function(double progress, String status) onProgress, {
+    RequestPriority priority = RequestPriority.normal,
+  }) async {
+    started.add(record.fileId);
+    onProgress(0.5, 'Downloading');
+    return await gate.future;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -140,6 +160,41 @@ void main() {
       // Verify that LRU touch refreshed the lastModified to near now
       final touchedTime = hitFile.lastModifiedSync();
       expect(touchedTime.difference(pastTime).inMinutes, greaterThan(60));
+    });
+
+    test('TC-04: evict during in-flight download prevents disk re-cache',
+        () async {
+      final downloadService = _GatedDownloadService();
+      ServiceLocator.instance.setDownloadServiceForTesting(downloadService);
+      final service = ImageViewerCacheService.instance;
+      final file = FileRecord(
+        fileId: 'evict_inflight_image',
+        name: 'photo.jpg',
+        metadataMessageId: 12,
+        sizeMb: 0.5,
+        mimeType: 'image/jpeg',
+        uploadedAt: DateTime(2026, 1, 1),
+        chunkCount: 1,
+        sha256Hash: 'hash',
+      );
+
+      final future = service.downloadImageToCache(file);
+      for (var i = 0; i < 20 && downloadService.started.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(downloadService.started, contains(file.fileId));
+
+      await service.evict(file.fileId);
+      downloadService.gate.complete(Uint8List.fromList([1, 2, 3]));
+      expect(await future, isNull);
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      final target = await service.getCacheTargetFile(file);
+      expect(
+        target.existsSync(),
+        isFalse,
+        reason: 'evicted image must not be re-written by in-flight download',
+      );
     });
   });
 }

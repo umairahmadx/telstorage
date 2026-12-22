@@ -109,5 +109,25 @@ void main() {
       expect(viewModel.currentIndex, equals(1));
       expect(viewModel.currentTrack?.name, equals('second_song.flac'));
     });
+
+    test('TC-AVM-06: async calls completing after dispose do not notify',
+        () async {
+      final vm = AudioPlayerViewModel();
+      final silentTrack = FileRecord(
+        fileId: 'track_dispose',
+        name: '.mp3',
+        metadataMessageId: 103,
+        sizeMb: 1.0,
+        mimeType: 'audio/mpeg',
+        uploadedAt: DateTime.now(),
+        chunkCount: 1,
+        sha256Hash: 'hash3',
+      );
+      vm.setMockPlaylistForTesting([silentTrack], 0);
+      final speedFuture = vm.setSpeed(2.0);
+      final lyricsFuture = vm.loadLyricsForCurrentTrack();
+      vm.dispose();
+      await expectLater(Future.wait([speedFuture, lyricsFuture]), completes);
+    });
   });
 }

@@ -4,11 +4,14 @@
  */
 
 import 'dart:io';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mime/mime.dart';
 import 'package:open_file/open_file.dart';
 import 'package:path/path.dart' as p;
+
 import 'app_logger.dart';
 
 /// Centralized helper for opening files in system applications.
@@ -93,6 +96,14 @@ abstract final class FileOpenerHelper {
       return false;
     }
 
+    if (kIsWeb) {
+      _showFeedback(
+        effectiveMessenger,
+        'Opening local files is not available in the browser. Download the file instead.',
+      );
+      return false;
+    }
+
     final file = File(filePath);
     if (!file.existsSync()) {
       AppLogger.w('FileOpenerHelper: File does not exist at $filePath');
@@ -164,10 +175,7 @@ abstract final class FileOpenerHelper {
         return false;
 
       case ResultType.permissionDenied:
-        _showFeedback(
-          messenger,
-          'Permission denied to access this file.',
-        );
+        _showFeedback(messenger, 'Permission denied to access this file.');
         return false;
 
       case ResultType.error:
@@ -184,10 +192,7 @@ abstract final class FileOpenerHelper {
   }
 
   /// Helper to display a consistent floating feedback message if messenger is available.
-  static void _showFeedback(
-    ScaffoldMessengerState? messenger,
-    String message,
-  ) {
+  static void _showFeedback(ScaffoldMessengerState? messenger, String message) {
     if (messenger != null && messenger.mounted) {
       messenger.showSnackBar(
         SnackBar(

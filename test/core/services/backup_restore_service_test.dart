@@ -21,9 +21,14 @@ class _RecordingDownloadQueue {
   /// File ids considered already present on disk (conflict simulation).
   final Set<String> existingOnDisk = {};
 
+  /// Conflict probes recorded with the target restore subpath.
+  final List<({String fileId, String? subpath})> conflictChecks = [];
+
   /// Reports whether [file] would collide at [subpath].
-  Future<bool> checkConflict(String fileId) async =>
-      existingOnDisk.contains(fileId);
+  Future<bool> checkConflict(String fileId, {String? subpath}) async {
+    conflictChecks.add((fileId: fileId, subpath: subpath));
+    return existingOnDisk.contains(fileId);
+  }
 
   /// Records one enqueue.
   Future<void> enqueue(
@@ -200,6 +205,39 @@ void main() {
       expect(summary.enqueued, 1);
       expect(summary.skipped, 1);
       expect(queue.calls.single.fileId, 'f2');
+    });
+
+    test('skip policy probes conflicts at the restored nested subpath',
+        () async {
+      final folders = [
+        folder('src', 'Camera'),
+        folder('sub', 'Trip', parentId: 'src'),
+      ];
+      final files = [
+        file('f1', 'a.jpg', 'src'),
+        file('f2', 'b.jpg', 'sub'),
+      ];
+      final plan = planBackupRestore(
+        sourceFolderId: 'src',
+        allFolders: folders,
+        allFiles: files,
+      );
+
+      await enqueueBackupRestore(
+        plan: plan,
+        sourceName: 'Camera',
+        policy: DownloadConflictPolicy.skip,
+        enqueue: queue.enqueue,
+        checkConflict: queue.checkConflict,
+      );
+
+      expect(queue.conflictChecks.length, 2);
+      expect(
+        queue.conflictChecks.map((c) => c.subpath),
+        containsAll(['Backup/Camera', 'Backup/Camera/Trip']),
+        reason: 'Conflict checks must target the restore destination, not '
+            'the default extension subfolder',
+      );
     });
 
     test('keepBoth enqueues every file regardless of conflicts', () async {

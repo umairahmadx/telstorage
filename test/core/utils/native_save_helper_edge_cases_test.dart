@@ -49,6 +49,16 @@ void main() {
       );
     });
 
+    test('Windows reserved device names are prefixed safely', () {
+      expect(resolveSafeFilename('CON.txt'), equals('file_CON.txt'));
+      expect(resolveSafeFilename('lpt1'), equals('file_lpt1'));
+      expect(
+        resolveSafeSubpath('AUX/COM2/notes', 'doc.pdf'),
+        equals('file_AUX/file_COM2/notes'),
+      );
+      expect(resolveSafeFilename('console.txt'), equals('console.txt'));
+    });
+
     test('EC-10: saveNative saves safely in test environment without throwing',
         () async {
       final sampleData = Uint8List.fromList([10, 20, 30, 40]);

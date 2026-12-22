@@ -21,6 +21,7 @@ import 'package:telstorage/core/services/file_manager.dart';
 import 'package:telstorage/core/services/folder_traversal_service.dart';
 import 'package:telstorage/core/services/hive_service.dart';
 import 'package:telstorage/core/utils/app_logger.dart';
+import 'package:telstorage/core/utils/platform_support.dart';
 import 'package:telstorage/core/utils/connectivity.dart';
 import 'package:telstorage/core/utils/power_state.dart';
 import 'package:telstorage/core/services/device_media_scanner.dart';
@@ -178,6 +179,10 @@ class AutoBackupService {
       final List<BackupAsset> scannedAssets;
       final int skippedUnresolvable;
       if (rule.isDirectory) {
+        if (PlatformSupport.isWeb) {
+          return const Failure(
+              UnknownFailure('Folder backup is not available in the browser'));
+        }
         final scanned = await scanBackupDirectory(
           rule,
           maxFiles: maxScanPages * scanPageSize,
@@ -185,6 +190,10 @@ class AutoBackupService {
         scannedAssets = scanned.assets;
         skippedUnresolvable = scanned.skippedUnresolvable;
       } else {
+        if (!PlatformSupport.supportsDeviceMediaLibrary) {
+          return const Failure(UnknownFailure(
+              'Device media backup is not available on this platform'));
+        }
         if (!await _hasPermission()) {
           return const Failure(UnknownFailure('Permission needed'));
         }
@@ -212,12 +221,17 @@ class AutoBackupService {
       };
       final byId = <String, BackupLedgerEntry>{};
       final byPath = <String, BackupLedgerEntry>{};
+      final rootPath = (rule.sourcePath ?? '').replaceAll('\\', '/');
+      final rootPrefix =
+          rootPath.isEmpty || rootPath.endsWith('/') ? rootPath : '$rootPath/';
       for (final entry in _ledger.values) {
         // Directory asset ids are absolute paths; scope path matching to
         // this rule's tree so identical relative paths in other backed-up
-        // folders never adopt each other's ledger rows.
+        // folders never adopt each other's ledger rows. Normalize separators
+        // because rule paths are stored with forward slashes on Windows too.
         if (rule.isDirectory &&
-            !entry.assetId.startsWith('${rule.sourcePath}/')) {
+            (rootPrefix.isEmpty ||
+                !entry.assetId.replaceAll('\\', '/').startsWith(rootPrefix))) {
           continue;
         }
         byId[entry.assetId] = entry;

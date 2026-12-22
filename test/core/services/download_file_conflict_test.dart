@@ -249,6 +249,31 @@ void main() {
       await cleanStaleTempFiles(subpath: 'test_sweep');
       expect(orphan.existsSync(), isFalse);
     });
+
+    test('cleanStaleTempFiles without subpath sweeps category subfolders',
+        () async {
+      final categoryDir =
+          await resolveTargetDirectory(subpath: 'root_sweep_category');
+      final nestedDir = Directory(p.join(categoryDir.path, 'nested'))
+        ..createSync();
+      final orphan =
+          File(p.join(categoryDir.path, '.broken.bin.tmp_12345_abcd'));
+      final nestedOrphan =
+          File(p.join(nestedDir.path, '.nested.bin.tmp_99999_efgh'));
+      final kept = File(p.join(categoryDir.path, 'kept.bin'));
+      await orphan.writeAsString('garbage');
+      await nestedOrphan.writeAsString('garbage');
+      await kept.writeAsString('keep me');
+
+      await cleanStaleTempFiles();
+
+      expect(orphan.existsSync(), isFalse);
+      expect(nestedOrphan.existsSync(), isFalse);
+      expect(kept.existsSync(), isTrue);
+
+      if (kept.existsSync()) await kept.delete();
+      if (nestedDir.existsSync()) await nestedDir.delete();
+    });
   });
 
   group('DownloadQueueService Conflict & Policy Tracking', () {

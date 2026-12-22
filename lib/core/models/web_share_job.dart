@@ -45,6 +45,12 @@ class WebShareJob {
   bool get isFailed => status == 'failed';
   bool get isCancelled => status == 'cancelled';
 
+  /// Whether this share's configured expiry window has elapsed at [now].
+  bool isExpiredAt(DateTime now) =>
+      expiryDays != null &&
+      completedAt != null &&
+      now.isAfter(completedAt!.add(Duration(days: expiryDays!)));
+
   /// Create a copy of the job with optional updated fields.
   WebShareJob copyWith({
     double? progress,
@@ -125,4 +131,14 @@ class WebShareJob {
       vanitySlug: map['vanity_slug'] as String?,
     );
   }
+}
+
+/// Filters share job collections to currently active, usable links.
+extension WebShareJobCollection on Iterable<WebShareJob> {
+  /// Completed, unexpired share jobs with a non-empty public URL.
+  Iterable<WebShareJob> activeComplete(DateTime now) => where((job) =>
+      job.isComplete &&
+      job.shareUrl != null &&
+      job.shareUrl!.isNotEmpty &&
+      !job.isExpiredAt(now));
 }

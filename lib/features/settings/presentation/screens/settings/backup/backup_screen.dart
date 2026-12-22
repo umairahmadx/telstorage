@@ -14,6 +14,7 @@ import 'package:telstorage/core/services/auto_backup_types.dart';
 import 'package:telstorage/core/services/device_media_scanner.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
 import 'package:telstorage/core/utils/backup_permission_helper.dart';
+import 'package:telstorage/core/utils/platform_support.dart';
 import 'package:telstorage/core/utils/storage_permission_helper.dart';
 import 'package:telstorage/shared/widgets/app_surface_card.dart';
 import 'package:telstorage/shared/widgets/dialogs/app_dialogs.dart';
@@ -89,9 +90,11 @@ class _BackupScreenState extends State<BackupScreen> {
     if (!value || !mounted) return;
     final granted = await BackupPermissionHelper.promptForRule(context, rule);
     if (!granted && mounted) {
-      _showSnack(rule.isDirectory
-          ? 'Allow "All files access" so the folder can be backed up.'
-          : 'Allow access to photos and videos to run the backup.');
+      _showSnack(
+        rule.isDirectory
+            ? 'Allow "All files access" so the folder can be backed up.'
+            : 'Allow access to photos and videos to run the backup.',
+      );
     }
     if (mounted) setState(() {});
   }
@@ -116,6 +119,12 @@ class _BackupScreenState extends State<BackupScreen> {
 
   /// Shows the device-album picker and adds the chosen album.
   Future<void> _addAlbum() async {
+    if (!PlatformSupport.supportsDeviceMediaLibrary) {
+      _showSnack(
+        'Device albums are not available on this platform. Add a folder instead.',
+      );
+      return;
+    }
     final granted = await DeviceMediaScanner.requestPermission().catchError(
       (_) => true,
     );
@@ -132,9 +141,11 @@ class _BackupScreenState extends State<BackupScreen> {
         .map((r) => r.albumName.toLowerCase())
         .toSet();
     final candidates = albums
-        .where((a) =>
-            !(a.pathEntity?.isAll ?? false) &&
-            !existing.contains(a.name.toLowerCase()))
+        .where(
+          (a) =>
+              !(a.pathEntity?.isAll ?? false) &&
+              !existing.contains(a.name.toLowerCase()),
+        )
         .toList();
     if (candidates.isEmpty) {
       _showSnack('No more device albums available to add.');
@@ -150,13 +161,16 @@ class _BackupScreenState extends State<BackupScreen> {
           children: [
             Padding(
               padding: const EdgeInsets.all(16),
-              child: Text('Add a device album',
-                  style: TextStyle(
-                      color: Theme.of(sheetContext)
-                          .extension<AppColorsExtension>()!
-                          .textPrimary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold)),
+              child: Text(
+                'Add a device album',
+                style: TextStyle(
+                  color: Theme.of(sheetContext)
+                      .extension<AppColorsExtension>()!
+                      .textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
             for (final album in candidates)
               ListTile(
@@ -175,8 +189,13 @@ class _BackupScreenState extends State<BackupScreen> {
 
   /// Shows the folder picker and adds the chosen directory.
   Future<void> _addFolder() async {
-    final hasPermission =
-        await StoragePermissionHelper.ensureStoragePermission(context);
+    if (!PlatformSupport.supportsFolderUpload) {
+      _showSnack('Folder backup is not available in the browser.');
+      return;
+    }
+    final hasPermission = await StoragePermissionHelper.ensureStoragePermission(
+      context,
+    );
     if (!hasPermission || !mounted) return;
     final dirPath = await FilePicker.platform.getDirectoryPath();
     if (dirPath == null || dirPath.isEmpty || !mounted) return;
@@ -274,11 +293,14 @@ class _BackupScreenState extends State<BackupScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           if (sources.isEmpty)
-            const AppEmptyState(
+            AppEmptyState(
               icon: Icons.cloud_upload_outlined,
               title: 'No backup sources',
-              subtitle:
-                  'Add the Camera album or any device folder to back it up automatically.',
+              subtitle: PlatformSupport.supportsDeviceMediaLibrary
+                  ? 'Add the Camera album or any device folder to back it up automatically.'
+                  : PlatformSupport.supportsFolderUpload
+                      ? 'Add a device folder to back it up automatically.'
+                      : 'Auto backup sources can be added in the desktop or mobile apps.',
             ),
           for (final rule in sources) ...[
             BackupSourceTile(
@@ -295,10 +317,14 @@ class _BackupScreenState extends State<BackupScreen> {
             ),
             const SizedBox(height: 12),
           ],
-          _addSourcesCard(colors),
+          if (PlatformSupport.supportsDeviceMediaLibrary ||
+              PlatformSupport.supportsFolderUpload)
+            _addSourcesCard(colors),
           const SizedBox(height: 16),
           _progressCard(colors),
-          _backupNowButton(colors),
+          if (PlatformSupport.supportsDeviceMediaLibrary ||
+              PlatformSupport.supportsFolderUpload)
+            _backupNowButton(colors),
         ],
       ),
     );
@@ -311,24 +337,38 @@ class _BackupScreenState extends State<BackupScreen> {
       borderColor: colors.borderSubtle,
       child: Column(
         children: [
-          ListTile(
-            leading:
-                Icon(Icons.photo_album_outlined, color: colors.textPrimary),
-            title: Text('Add device album',
-                style: TextStyle(color: colors.textPrimary, fontSize: 14)),
-            subtitle: Text('Screenshots, WhatsApp, Downloads…',
-                style: TextStyle(color: colors.textSecondary, fontSize: 12)),
-            onTap: _addAlbum,
-          ),
-          ListTile(
-            leading: Icon(Icons.create_new_folder_outlined,
-                color: colors.textPrimary),
-            title: Text('Add device folder',
-                style: TextStyle(color: colors.textPrimary, fontSize: 14)),
-            subtitle: Text('Any folder, subfolders kept as folder-in-folder',
-                style: TextStyle(color: colors.textSecondary, fontSize: 12)),
-            onTap: _addFolder,
-          ),
+          if (PlatformSupport.supportsDeviceMediaLibrary)
+            ListTile(
+              leading: Icon(
+                Icons.photo_album_outlined,
+                color: colors.textPrimary,
+              ),
+              title: Text(
+                'Add device album',
+                style: TextStyle(color: colors.textPrimary, fontSize: 14),
+              ),
+              subtitle: Text(
+                'Screenshots, WhatsApp, Downloads…',
+                style: TextStyle(color: colors.textSecondary, fontSize: 12),
+              ),
+              onTap: _addAlbum,
+            ),
+          if (PlatformSupport.supportsFolderUpload)
+            ListTile(
+              leading: Icon(
+                Icons.create_new_folder_outlined,
+                color: colors.textPrimary,
+              ),
+              title: Text(
+                'Add device folder',
+                style: TextStyle(color: colors.textPrimary, fontSize: 14),
+              ),
+              subtitle: Text(
+                'Any folder, subfolders kept as folder-in-folder',
+                style: TextStyle(color: colors.textSecondary, fontSize: 12),
+              ),
+              onTap: _addFolder,
+            ),
         ],
       ),
     );
@@ -346,11 +386,14 @@ class _BackupScreenState extends State<BackupScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(progress.label,
-                style: TextStyle(
-                    color: colors.textPrimary,
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold)),
+            Text(
+              progress.label,
+              style: TextStyle(
+                color: colors.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
             const SizedBox(height: 10),
             LinearProgressIndicator(
               value: progress.scanning ? null : progress.fraction,
@@ -384,9 +427,11 @@ class _BackupScreenState extends State<BackupScreen> {
         foregroundColor: colors.bgPrimary,
         padding: const EdgeInsets.symmetric(vertical: 16),
       ),
-      child: Text(_isBackingUp || _vm.isRunInProgress
-          ? 'Backup running…'
-          : _vm.manualActionLabel),
+      child: Text(
+        _isBackingUp || _vm.isRunInProgress
+            ? 'Backup running…'
+            : _vm.manualActionLabel,
+      ),
     );
   }
 }

@@ -3,9 +3,11 @@
  * Description: High-performance document cache service managing disk caching, format detection, text decoding, and re-uploading edited files to Telegram.
  */
 
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -26,6 +28,44 @@ class DocumentViewerCacheService {
 
   /// In-flight download deduplication map.
   final Map<String, Future<File?>> _inFlightDownloads = {};
+
+  /// In-flight web byte download futures deduplication map.
+  final Map<String, Future<Uint8List?>> _inFlightWebDownloads = {};
+
+  /// Per-file eviction versions invalidating in-flight cache writes.
+  final Map<String, int> _evictionVersions = {};
+
+  /// Bounded LRU cache of downloaded document bytes for browser sessions.
+  final LinkedHashMap<String, Uint8List> _webMemoryCache = LinkedHashMap();
+
+  /// Maximum number of document payloads retained in web memory.
+  static const int _maxWebMemoryEntries = 12;
+
+  /// Returns a cached web document payload and promotes it to most-recently-used.
+  Uint8List? _readWebMemory(String fileId) {
+    final bytes = _webMemoryCache.remove(fileId);
+    if (bytes == null) return null;
+    _webMemoryCache[fileId] = bytes;
+    return bytes;
+  }
+
+  /// Stores a web document payload while evicting the oldest entry past the cap.
+  void _writeWebMemory(String fileId, Uint8List bytes) {
+    _webMemoryCache.remove(fileId);
+    _webMemoryCache[fileId] = bytes;
+    while (_webMemoryCache.length > _maxWebMemoryEntries) {
+      _webMemoryCache.remove(_webMemoryCache.keys.first);
+    }
+  }
+
+  /// Decodes UTF-8 text with a Latin-1 fallback for legacy encodings.
+  static String decodeTextBytes(Uint8List bytes) {
+    try {
+      return utf8.decode(bytes);
+    } catch (_) {
+      return latin1.decode(bytes);
+    }
+  }
 
   /// Supported text and code extensions (without leading dot).
   static const Set<String> textExtensions = {
@@ -117,6 +157,31 @@ class DocumentViewerCacheService {
     return File('${cacheDir.path}/${file.fileId}$ext');
   }
 
+  /// Evicts cached document bytes/file for [fileId].
+  Future<void> evict(String fileId) async {
+    _evictionVersions[fileId] = (_evictionVersions[fileId] ?? 0) + 1;
+    _inFlightDownloads.remove(fileId);
+    _inFlightWebDownloads.remove(fileId);
+    _webMemoryCache.remove(fileId);
+    if (kIsWeb) return;
+    try {
+      final tempDir = await getTemporaryDirectory();
+      final cacheDir = Directory('${tempDir.path}/document_cache');
+      if (!cacheDir.existsSync()) return;
+      for (final entity in cacheDir.listSync().whereType<File>()) {
+        if (p.basenameWithoutExtension(entity.path) != fileId) continue;
+        try {
+          entity.deleteSync();
+        } catch (_) {}
+      }
+    } catch (e) {
+      AppLogger.w(
+        'Error evicting document cache for $fileId: $e',
+        tag: 'DocumentViewerCacheService',
+      );
+    }
+  }
+
   /// Checks if a document is already cached on disk.
   Future<File?> getCachedFile(FileRecord file) async {
     if (kIsWeb) return null;
@@ -140,8 +205,10 @@ class DocumentViewerCacheService {
         }
       }
     } catch (e) {
-      AppLogger.w('Error checking cached document file: $e',
-          tag: 'DocumentViewerCacheService');
+      AppLogger.w(
+        'Error checking cached document file: $e',
+        tag: 'DocumentViewerCacheService',
+      );
     }
     return null;
   }
@@ -163,6 +230,7 @@ class DocumentViewerCacheService {
       return _inFlightDownloads[file.fileId]!;
     }
 
+    final version = _evictionVersions[file.fileId] ?? 0;
     final downloadFuture = () async {
       try {
         onProgress?.call(0.05, 'Starting…');
@@ -172,6 +240,7 @@ class DocumentViewerCacheService {
           (pct, status) => onProgress?.call(pct, status),
           priority: RequestPriority.immediate,
         );
+        if ((_evictionVersions[file.fileId] ?? 0) != version) return null;
 
         final targetFile = await getCacheTargetFile(file);
         final tempStaging = File('${targetFile.path}.tmp');
@@ -183,6 +252,12 @@ class DocumentViewerCacheService {
           } catch (_) {}
         }
         await tempStaging.rename(targetFile.path);
+        if ((_evictionVersions[file.fileId] ?? 0) != version) {
+          try {
+            targetFile.deleteSync();
+          } catch (_) {}
+          return null;
+        }
 
         try {
           targetFile.setLastModifiedSync(DateTime.now());
@@ -191,15 +266,20 @@ class DocumentViewerCacheService {
         await AppCacheManager.instance.enforceCacheLimit();
         AppCacheManager.instance.notifyCacheChanged();
         AppLogger.i(
-            'Cached document ${file.name} (${targetFile.lengthSync()} bytes)',
-            tag: 'DocumentViewerCacheService');
+          'Cached document ${file.name} (${targetFile.lengthSync()} bytes)',
+          tag: 'DocumentViewerCacheService',
+        );
         return targetFile;
       } catch (e) {
-        AppLogger.w('Failed to download document: $e',
-            tag: 'DocumentViewerCacheService');
+        AppLogger.w(
+          'Failed to download document: $e',
+          tag: 'DocumentViewerCacheService',
+        );
         return null;
       } finally {
-        _inFlightDownloads.remove(file.fileId);
+        if (version == (_evictionVersions[file.fileId] ?? 0)) {
+          _inFlightDownloads.remove(file.fileId);
+        }
       }
     }();
 
@@ -207,18 +287,86 @@ class DocumentViewerCacheService {
     return downloadFuture;
   }
 
+  /// Loads full document bytes from disk cache (native) or network (web).
+  Future<Uint8List?> getOrDownloadBytes(
+    FileRecord file, {
+    void Function(double progress, String status)? onProgress,
+  }) async {
+    if (!kIsWeb) {
+      final cached = await getOrDownloadFile(file, onProgress: onProgress);
+      if (cached == null || !cached.existsSync()) return null;
+      try {
+        return await cached.readAsBytes();
+      } catch (e) {
+        AppLogger.w(
+          'Failed to read cached document bytes: $e',
+          tag: 'DocumentViewerCacheService',
+        );
+        return null;
+      }
+    }
+
+    final memoryHit = _readWebMemory(file.fileId);
+    if (memoryHit != null) {
+      onProgress?.call(1.0, 'Ready');
+      return memoryHit;
+    }
+    final inFlight = _inFlightWebDownloads[file.fileId];
+    if (inFlight != null) return inFlight;
+
+    final version = _evictionVersions[file.fileId] ?? 0;
+    final future = () async {
+      try {
+        onProgress?.call(0.05, 'Starting…');
+        final bytes =
+            await ServiceLocator.instance.downloadService.downloadFile(
+          file,
+          (pct, status) => onProgress?.call(pct, status),
+          priority: RequestPriority.immediate,
+        );
+        if ((_evictionVersions[file.fileId] ?? 0) != version) return null;
+        _writeWebMemory(file.fileId, bytes);
+        onProgress?.call(1.0, 'Ready');
+        return bytes;
+      } catch (e) {
+        AppLogger.w(
+          'Failed to download document on web: $e',
+          tag: 'DocumentViewerCacheService',
+        );
+        return null;
+      } finally {
+        if (version == (_evictionVersions[file.fileId] ?? 0)) {
+          _inFlightWebDownloads.remove(file.fileId);
+        }
+      }
+    }();
+
+    _inFlightWebDownloads[file.fileId] = future;
+    return future;
+  }
+
+  /// Saves document bytes via the platform save action (browser download on web).
+  Future<({bool success, String message})> saveBytesToDevice(
+    FileRecord file,
+    Uint8List bytes,
+  ) async {
+    final result = await ServiceLocator.instance.downloadService.saveAndOpen(
+      bytes,
+      file.name,
+    );
+    return (success: result.success, message: result.message);
+  }
+
   /// Reads UTF-8 text from cached file with fallback encoding handling.
   Future<String?> readTextContent(File file) async {
     try {
       final bytes = await file.readAsBytes();
-      try {
-        return utf8.decode(bytes);
-      } catch (_) {
-        return latin1.decode(bytes);
-      }
+      return decodeTextBytes(bytes);
     } catch (e) {
-      AppLogger.e('Failed to read text content: $e',
-          tag: 'DocumentViewerCacheService');
+      AppLogger.e(
+        'Failed to read text content: $e',
+        tag: 'DocumentViewerCacheService',
+      );
       return null;
     }
   }
@@ -255,33 +403,44 @@ class DocumentViewerCacheService {
       // removed. If it is missing, abort and keep the old record intact.
       if (newRecord == null) {
         AppLogger.w(
-            'Edited upload $newFileId was not indexed in Hive; keeping ${oldRecord.fileId}',
-            tag: 'DocumentViewerCacheService');
+          'Edited upload $newFileId was not indexed in Hive; keeping ${oldRecord.fileId}',
+          tag: 'DocumentViewerCacheService',
+        );
         return const Failure<FileRecord>(
-            UnknownFailure('Uploaded file could not be indexed.'));
+          UnknownFailure('Uploaded file could not be indexed.'),
+        );
       }
 
       // 1. Write the edited bytes under the new file id.
-      final newCacheFile = await getCacheTargetFile(newRecord);
-      await newCacheFile.writeAsBytes(encodedBytes, flush: true);
+      if (kIsWeb) {
+        _writeWebMemory(newFileId, encodedBytes);
+        _webMemoryCache.remove(oldRecord.fileId);
+      } else {
+        final newCacheFile = await getCacheTargetFile(newRecord);
+        await newCacheFile.writeAsBytes(encodedBytes, flush: true);
 
-      // 2. Drop the stale cache entry belonging to the superseded record.
-      await _deleteStaleCacheFile(oldRecord, newFileId);
+        // 2. Drop the stale cache entry belonging to the superseded record.
+        await _deleteStaleCacheFile(oldRecord, newFileId);
+      }
 
       // 3. Only now is it safe to remove the superseded file (remote + local).
       try {
         await ServiceLocator.instance.fileManager.deleteFile(oldRecord.fileId);
       } catch (e) {
-        AppLogger.w('Could not delete superseded file: $e',
-            tag: 'DocumentViewerCacheService');
+        AppLogger.w(
+          'Could not delete superseded file: $e',
+          tag: 'DocumentViewerCacheService',
+        );
       }
 
       await AppCacheManager.instance.enforceCacheLimit();
       AppCacheManager.instance.notifyCacheChanged();
       return Success(newRecord);
     } catch (e) {
-      AppLogger.e('Save edited file failed: $e',
-          tag: 'DocumentViewerCacheService');
+      AppLogger.e(
+        'Save edited file failed: $e',
+        tag: 'DocumentViewerCacheService',
+      );
       return Failure(UnknownFailure(e.toString()));
     }
   }
@@ -297,8 +456,10 @@ class DocumentViewerCacheService {
       final staleFile = await getCacheTargetFile(oldRecord);
       if (staleFile.existsSync()) await staleFile.delete();
     } catch (e) {
-      AppLogger.w('Could not delete stale document cache: $e',
-          tag: 'DocumentViewerCacheService');
+      AppLogger.w(
+        'Could not delete stale document cache: $e',
+        tag: 'DocumentViewerCacheService',
+      );
     }
   }
 }

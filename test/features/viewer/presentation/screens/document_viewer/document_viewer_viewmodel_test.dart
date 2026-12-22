@@ -167,4 +167,19 @@ void main() {
         reason: 'Unsaved edits must survive a failed save');
     expect(vm.isEditMode, isTrue);
   });
+
+  test('a save completing after dispose does not notify listeners', () async {
+    final fakeUpload = _GatedUploadService();
+    ServiceLocator.instance.setUploadServiceForTesting(fakeUpload);
+
+    final vm = DocumentViewerViewModel(file: mockText);
+    vm.setTextContent('a');
+    vm.updateTextContent('b');
+
+    final saving = vm.saveChanges();
+    vm.dispose();
+    fakeUpload.gate.complete();
+
+    await expectLater(saving, completion(isFalse));
+  });
 }

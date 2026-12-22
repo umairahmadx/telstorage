@@ -5,8 +5,10 @@
  */
 
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:photo_manager/photo_manager.dart';
+import 'package:telstorage/core/utils/platform_support.dart';
 
 /// Lightweight model representing a device media album from the OS MediaStore.
 class MediaAlbum {
@@ -40,14 +42,14 @@ class DeviceMediaScanner {
 
   /// Requests photo library permission and returns whether granted.
   static Future<bool> requestPermission() async {
-    if (kIsWeb) return false;
+    if (!PlatformSupport.supportsDeviceMediaLibrary) return false;
     final state = await PhotoManager.requestPermissionExtend();
     return state.isAuth || state.hasAccess;
   }
 
   /// Checks photo library authorization without displaying a permission prompt.
   static Future<bool> hasPermission() async {
-    if (kIsWeb) return false;
+    if (!PlatformSupport.supportsDeviceMediaLibrary) return false;
     final state = await PhotoManager.getPermissionState(
       requestOption: const PermissionRequestOption(),
     );
@@ -57,13 +59,9 @@ class DeviceMediaScanner {
   /// Loads all dynamic albums from the OS MediaStore.
   /// Returns albums sorted by media count descending, with "Recent" first.
   static Future<List<MediaAlbum>> loadAlbums() async {
+    if (!PlatformSupport.supportsDeviceMediaLibrary) return const [];
     final filterOption = FilterOptionGroup(
-      orders: [
-        const OrderOption(
-          type: OrderOptionType.createDate,
-          asc: false,
-        ),
-      ],
+      orders: [const OrderOption(type: OrderOptionType.createDate, asc: false)],
     );
 
     final paths = await PhotoManager.getAssetPathList(
@@ -76,12 +74,14 @@ class DeviceMediaScanner {
     for (final path in paths) {
       final count = await path.assetCountAsync;
       if (count == 0) continue;
-      albums.add(MediaAlbum(
-        id: path.id,
-        name: path.name,
-        mediaCount: count,
-        pathEntity: path,
-      ));
+      albums.add(
+        MediaAlbum(
+          id: path.id,
+          name: path.name,
+          mediaCount: count,
+          pathEntity: path,
+        ),
+      );
     }
 
     albums.sort((a, b) {
@@ -103,10 +103,7 @@ class DeviceMediaScanner {
     int pageSize = 60,
   }) async {
     if (album.pathEntity == null) return [];
-    return album.pathEntity!.getAssetListPaged(
-      page: page,
-      size: pageSize,
-    );
+    return album.pathEntity!.getAssetListPaged(page: page, size: pageSize);
   }
 
   /// Resolves the zero-copy upload path for an AssetEntity.

@@ -292,10 +292,28 @@ flutter build apk --release --split-per-abi
 |---|---|---|
 | Android | Primary | Full file management, media viewers, background backup, Android share-sheet intake |
 | iOS | Supported with gaps | BGProcessingTask scheduling and secure credential access; the iOS Share Extension target is not wired yet |
-| Web | Supported with limitations | Requires a CORS worker for Telegram downloads; native share intake, photo-library backup, and background work are unavailable |
-| Desktop | Best effort | Host projects exist; mobile photo-library access, background backup, and native share intents are mobile-only |
+| Web | Supported with limitations | Requires a CORS worker for Telegram downloads. Files are downloaded into browser memory for preview/playback, folder ZIP export is built in memory, folder upload and local-file "open with" are unavailable, and photo-library backup/background tasks are disabled. Wide windows use a desktop navigation rail. |
+| Linux | Supported with limitations | Full library, viewers, local file picker, folder backup, and desktop navigation rail. Device photo-library backup and WorkManager background tasks are disabled; notifications use the Linux notification plugin. |
+| Windows | Supported with limitations | Same feature set as Linux; notifications use the Windows toast plugin. Build and release artifacts are validated by the Windows CI job. |
+| macOS | Best effort | Host project exists; not part of the CI platform matrix. |
 
-CI validates static analysis, the full test suite, and the Android release build. iOS and desktop releases require platform-specific build and signing environments and are not built in CI.
+CI validates static analysis, formatting, architecture guardrails, the full test suite, and release builds for Web, Linux, Windows, and Android. iOS and macOS require platform-specific signing environments and are not built in CI.
+
+### Building desktop and web targets
+
+```bash
+# Web
+flutter build web --release
+
+# Windows (run on Windows with Visual Studio C++ tooling)
+flutter build windows --release
+
+# Linux (Ubuntu/Debian dependencies)
+sudo apt-get install -y clang cmake ninja-build pkg-config lld binutils \
+  libgtk-3-dev liblzma-dev libsecret-1-dev libjsoncpp-dev \
+  libasound2-dev libmpv-dev
+flutter build linux --release
+```
 
 ## Configuration
 
@@ -385,9 +403,10 @@ Detailed workflow and engineering rules live in [`.agents/AGENTS.md`](.agents/AG
 
 [`flutter_ci.yml`](.github/workflows/flutter_ci.yml) runs on pushes and pull requests:
 
-1. **Quality gates** — lockfile-enforced dependency resolution, architecture guardrails and their tests, `flutter analyze --fatal-infos`, and an advisory formatting check.
+1. **Quality gates** — lockfile-enforced dependency resolution, architecture guardrails and their tests, `flutter analyze --fatal-infos`, and a blocking formatting check.
 2. **Tests & coverage** — full `flutter test` suite with LCOV coverage artifact and job-summary percentage.
-3. **Build APKs** — Android release build with split-per-ABI and universal APKs, checksums, and signed-artifact upload when secrets are present. Fork and Dependabot PRs build with `.env.example` for configuration validation.
+3. **Build web / Linux / Windows** — release builds for each platform, uploading the resulting bundles as artifacts. Fork and Dependabot PRs build with `.env.example` for configuration validation.
+4. **Build APKs** — Android release build with split-per-ABI and universal APKs, checksums, and signed-artifact upload when secrets are present.
 
 ### Releases
 
@@ -442,7 +461,9 @@ Please report vulnerabilities privately as described in [`SECURITY.md`](SECURITY
 
 - The iOS Share Extension target is not implemented; Android share-sheet intake is.
 - iOS background execution is opportunistic and controlled by BGTaskScheduler.
-- Web and desktop builds cannot use mobile photo-library access, background backup, or native share intents.
+- Web builds cannot use mobile photo-library access, background backup, native share intents, folder upload, or local-file "open with". Viewing and playback download the full file into browser memory, so very large media depends on available browser memory.
+- Desktop builds (Linux/Windows) cannot use mobile photo-library access, background backup, or native share intents; desktop folder backup and restore are supported.
+- macOS is not covered by the CI build matrix and remains best effort.
 - The reference Google Apps Script auth backend is intentionally minimal and must be hardened for public or multi-user deployments.
 - Public share links and folder ZIP sharing depend on the external storage.to service.
 - Telegram Bot API rate limits and file constraints still apply; the app reduces but cannot remove them.

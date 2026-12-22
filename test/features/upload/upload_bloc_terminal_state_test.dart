@@ -5,7 +5,9 @@
  */
 
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:telstorage/core/errors/result.dart';
 import 'package:telstorage/core/models/transfer_task.dart';
 import 'package:telstorage/core/services/notification_service.dart';
 import 'package:telstorage/core/services/service_locator.dart';
@@ -16,6 +18,28 @@ import 'package:telstorage/features/upload/presentation/viewmodels/upload_view_m
 
 class _FakeUploadService implements UploadService {
   _FakeUploadService();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _CancelledUploadService implements UploadService {
+  @override
+  Future<Result<Map<String, dynamic>>> uploadFile(
+    Uint8List? bytes,
+    String name,
+    String? folderId,
+    Function(double progress, String status) onProgress, {
+    String? filePath,
+    int? fileLength,
+    bool skipGlobalMetadataUpdate = false,
+    bool suppressCompletionNotification = false,
+    String? taskId,
+    String? precomputedHash,
+    Uint8List? precomputedThumbnailBytes,
+    String? thumbnailExtension,
+  }) async =>
+      const Failure(CancelledFailure());
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -77,6 +101,25 @@ void main() {
         reason:
             'Task in TransferQueueService must transition to TransferStatus.failed when file is inaccessible',
       );
+    });
+
+    test('cancelled upload result must keep cancelled status instead of failed',
+        () async {
+      ServiceLocator.instance
+          .setUploadServiceForTesting(_CancelledUploadService());
+      final task = UploadTask(
+        id: 'cancel_upload_task_1',
+        bytes: Uint8List.fromList([1, 2, 3, 4]),
+        name: 'cancel.bin',
+        size: 4,
+      );
+
+      bloc.add(AddUploads([task]));
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+
+      final queued = TransferQueueService.instance.tasks
+          .firstWhere((t) => t.id == task.id);
+      expect(queued.status, TransferStatus.cancelled);
     });
   });
 }

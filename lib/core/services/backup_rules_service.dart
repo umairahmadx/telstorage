@@ -12,6 +12,7 @@ import 'package:path/path.dart' as p;
 import 'package:telstorage/core/constants/app_constants.dart';
 import 'package:telstorage/core/errors/result.dart';
 import 'package:telstorage/core/models/backup_rule.dart';
+import 'package:telstorage/core/utils/platform_support.dart';
 
 /// Owns creation, deletion, and mutation of [BackupRule] sources.
 ///
@@ -84,7 +85,8 @@ class BackupRulesService {
   Future<void> seedDefaultSources() async {
     if (!isReady) return;
     if (hasSeededSources) return;
-    if (_rules.get(defaultCameraId) == null) {
+    if (PlatformSupport.supportsDeviceMediaLibrary &&
+        _rules.get(defaultCameraId) == null) {
       await _rules.put(
         defaultCameraId,
         BackupRule(

@@ -3,11 +3,50 @@
  * Description: Unit tests for DocumentViewerCacheService format detection and cache operations.
  */
 
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/services/document_viewer_cache_service.dart';
+import 'package:telstorage/core/services/download_service.dart';
+import 'package:telstorage/core/services/service_locator.dart';
+import 'package:telstorage/core/services/telegram_rate_limiter.dart';
+
+class _GatedDownloadService extends Fake implements DownloadService {
+  final Completer<Uint8List> gate = Completer<Uint8List>();
+  final List<String> started = [];
+
+  @override
+  Future<Uint8List> downloadFile(
+    FileRecord record,
+    Function(double progress, String status) onProgress, {
+    RequestPriority priority = RequestPriority.normal,
+  }) async {
+    started.add(record.fileId);
+    onProgress(0.5, 'Downloading');
+    return await gate.future;
+  }
+}
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory tempDir;
+
+  setUp(() {
+    tempDir = Directory.systemTemp.createTempSync('doc_cache_evict_');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (MethodCall methodCall) async => tempDir.path,
+    );
+  });
+
+  tearDown(() {
+    if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+  });
+
   group('DocumentViewerCacheService Format Detection', () {
     test('isPdfRecord identifies .pdf files correctly', () {
       final pdf = FileRecord(
@@ -101,6 +140,52 @@ void main() {
         );
         expect(DocumentViewerCacheService.isDocumentRecord(rec), isFalse);
       }
+    });
+  });
+
+  group('DocumentViewerCacheService Eviction', () {
+    FileRecord record(String id) => FileRecord(
+          fileId: id,
+          name: '$id.pdf',
+          metadataMessageId: 1,
+          sizeMb: 0.2,
+          mimeType: 'application/pdf',
+          uploadedAt: DateTime.now(),
+          chunkCount: 1,
+          sha256Hash: 'hash_$id',
+        );
+
+    test('evict deletes cached document file from disk', () async {
+      final service = DocumentViewerCacheService.instance;
+      final file = record('evict_cached_doc');
+      final target = await service.getCacheTargetFile(file);
+      await target.writeAsBytes([1, 2, 3], flush: true);
+      expect(target.existsSync(), isTrue);
+
+      await service.evict(file.fileId);
+
+      expect(target.existsSync(), isFalse);
+    });
+
+    test('evict during in-flight download prevents disk re-cache', () async {
+      final downloadService = _GatedDownloadService();
+      ServiceLocator.instance.setDownloadServiceForTesting(downloadService);
+      final service = DocumentViewerCacheService.instance;
+      final file = record('evict_inflight_doc');
+
+      final future = service.getOrDownloadFile(file);
+      for (var i = 0; i < 20 && downloadService.started.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(downloadService.started, contains(file.fileId));
+
+      await service.evict(file.fileId);
+      downloadService.gate.complete(Uint8List.fromList([4, 5, 6]));
+      expect(await future, isNull);
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      final target = await service.getCacheTargetFile(file);
+      expect(target.existsSync(), isFalse);
     });
   });
 }

@@ -62,22 +62,32 @@ abstract final class UploadFolderHelper {
     // Discover directories and files via resilient queue-based traversal
     final discoveredDirectories = <Directory>[];
     final discoveredFiles = <File>[];
-    final visitedPaths = <String>{};
+    final queuedPaths = <String>{};
     final queue = <Directory>[rootDir];
     bool rootReadSuccess = false;
 
+    Future<String> canonicalPath(Directory dir) async {
+      try {
+        return p.normalize(await dir.resolveSymbolicLinks());
+      } catch (_) {
+        return p.normalize(dir.path);
+      }
+    }
+
+    queuedPaths.add(await canonicalPath(rootDir));
+
     while (queue.isNotEmpty) {
       final currentDir = queue.removeAt(0);
-      final currentNormalized = p.normalize(currentDir.path);
-      if (visitedPaths.contains(currentNormalized)) continue;
-      visitedPaths.add(currentNormalized);
 
       try {
         final stream = currentDir.list(followLinks: false);
         await for (final entity in stream) {
           if (entity is Directory) {
-            discoveredDirectories.add(entity);
-            queue.add(entity);
+            final targetKey = await canonicalPath(entity);
+            if (queuedPaths.add(targetKey)) {
+              discoveredDirectories.add(entity);
+              queue.add(entity);
+            }
           } else if (entity is File) {
             discoveredFiles.add(entity);
           } else if (entity is Link) {
@@ -87,8 +97,11 @@ abstract final class UploadFolderHelper {
                 discoveredFiles.add(File(entity.path));
               } else if (targetType == FileSystemEntityType.directory) {
                 final targetDir = Directory(entity.path);
-                discoveredDirectories.add(targetDir);
-                queue.add(targetDir);
+                final targetKey = await canonicalPath(targetDir);
+                if (queuedPaths.add(targetKey)) {
+                  discoveredDirectories.add(targetDir);
+                  queue.add(targetDir);
+                }
               }
             } catch (_) {}
           }

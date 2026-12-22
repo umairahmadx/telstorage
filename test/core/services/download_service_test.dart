@@ -152,6 +152,72 @@ void main() {
       );
     });
 
+    test('Aborts when cancellation arrives during the final chunk download',
+        () async {
+      final rawPayload = Uint8List.fromList(List.generate(1000, (i) => i));
+      final sha = sha256.convert(rawPayload).toString();
+      final record = FileRecord(
+        fileId: 'late_cancel_file',
+        name: 'late.mp4',
+        metadataMessageId: 230,
+        metadataFileId: 'meta_late_cancel',
+        sizeMb: 0.001,
+        mimeType: 'video/mp4',
+        uploadedAt: DateTime(2026, 1, 1),
+        chunkCount: 2,
+        sha256Hash: sha,
+      );
+
+      final metadataJson = jsonEncode({
+        'file_id': record.fileId,
+        'name': record.name,
+        'size_mb': record.sizeMb,
+        'chunk_count': 2,
+        'sha256': sha,
+        'chunks': [
+          {
+            'index': 1,
+            'message_id': 231,
+            'file_id': 'late_p1',
+            'size_mb': 0.0005,
+            'part_name': 'late.mp4.001'
+          },
+          {
+            'index': 2,
+            'message_id': 232,
+            'file_id': 'late_p2',
+            'size_mb': 0.0005,
+            'part_name': 'late.mp4.002'
+          },
+        ],
+      });
+
+      fakeTelegram.files['meta_late_cancel'] =
+          Uint8List.fromList(utf8.encode(metadataJson));
+      fakeTelegram.files['late_p1'] = Uint8List.sublistView(rawPayload, 0, 500);
+      fakeTelegram.files['late_p2'] = Uint8List.sublistView(rawPayload, 500);
+      TransferQueueService.instance.addTask(TransferTask(
+        id: record.fileId,
+        name: record.name,
+        type: TransferType.download,
+        sizeMb: record.sizeMb,
+        progress: 0.0,
+        status: TransferStatus.downloading,
+        addedAt: DateTime.now(),
+      ));
+      fakeTelegram.onDownload = (fileId) {
+        if (fileId == 'late_p2') {
+          TransferQueueService.instance.cancelTask(record.fileId);
+        }
+      };
+
+      expect(
+        () => downloadService.downloadFile(record, (_, __) {}),
+        throwsA(isA<Exception>().having(
+            (e) => e.toString(), 'message', contains('cancelled by user'))),
+      );
+    });
+
     test(
         'Aborts download immediately when user cancels via TransferQueueService',
         () async {
@@ -223,6 +289,7 @@ void main() {
 
 class FakeDownloadTelegram extends TelegramService {
   final Map<String, Uint8List> files = {};
+  void Function(String fileId)? onDownload;
 
   @override
   Future<Uint8List> downloadByFileId(
@@ -231,7 +298,10 @@ class FakeDownloadTelegram extends TelegramService {
     CancelToken? cancelToken,
   ]) async {
     final data = files[fileId];
-    if (data != null) return data;
+    if (data != null) {
+      onDownload?.call(fileId);
+      return data;
+    }
     throw Exception('File not found: $fileId');
   }
 }

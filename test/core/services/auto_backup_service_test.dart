@@ -407,6 +407,54 @@ void main() {
       expect(a.asset.assetId, p.join(root.path, 'a.txt'));
     });
 
+    test('directory ledger matches forward-slash rule path and backslash ids',
+        () async {
+      final root = Directory(p.join(tempDir.path, 'WinDocs'))..createSync();
+      final file = File(p.join(root.path, 'a.txt'))..writeAsStringSync('abc');
+      final stat = file.statSync();
+      final rule = BackupRule(
+        id: 'dir:${root.path.replaceAll('\\', '/')}',
+        albumName: 'WinDocs',
+        enabled: true,
+        backfillDone: true,
+        createdAt: DateTime(2025, 6, 1),
+        kind: 'directory',
+        sourcePath: root.path.replaceAll('\\', '/'),
+      );
+      final legacyAssetId = '${root.path.replaceAll('/', '\\')}\\a.txt';
+      await ledgerBox.put(
+        legacyAssetId,
+        BackupLedgerEntry(
+          assetId: legacyAssetId,
+          fingerprint: BackupLedgerEntry.fingerprintFor(
+            modifiedMs: stat.modified.millisecondsSinceEpoch,
+            sizeBytes: stat.size,
+          ),
+          lastKnownPath: 'a.txt',
+          destFileId: 'cloud-win-a',
+        ),
+      );
+      await HiveService.instance.saveFile(FileRecord(
+        fileId: 'cloud-win-a',
+        name: 'a.txt',
+        folderId: 'album-folder',
+        metadataMessageId: 1,
+        sizeMb: 0.001,
+        mimeType: 'text/plain',
+        uploadedAt: DateTime(2025, 7, 1),
+        chunkCount: 1,
+        sha256Hash: 'h',
+      ));
+
+      final result =
+          await AutoBackupService(ledgerBox: ledgerBox).collectDueAssets(rule);
+
+      expect(result.isSuccess, isTrue);
+      final collected = result.dataOrNull!;
+      expect(collected.uploads, isEmpty);
+      expect(collected.plan.skippedKnown, 1);
+    });
+
     test('directory rule without subfolders stays flat', () async {
       final root = Directory(p.join(tempDir.path, 'Flat'))..createSync();
       File(p.join(root.path, 'a.txt')).writeAsStringSync('a');

@@ -27,6 +27,17 @@ class NativeSaveResult {
       {this.savedPath, required this.message, required this.success});
 }
 
+const _windowsReservedList =
+    'CON,PRN,AUX,NUL,COM1,COM2,COM3,COM4,COM5,COM6,COM7,COM8,COM9,'
+    'LPT1,LPT2,LPT3,LPT4,LPT5,LPT6,LPT7,LPT8,LPT9';
+final _windowsReservedNames = _windowsReservedList.split(',');
+
+/// Prefixes names that would collide with Windows reserved device names.
+String _guardWindowsReservedName(String value) {
+  final stem = value.split('.').first.trim().toUpperCase();
+  return _windowsReservedNames.contains(stem) ? 'file_$value' : value;
+}
+
 /// Resolves a safe, normalized subpath guaranteed not to escape the root TelStorage folder.
 String resolveSafeSubpath(String? subpath, String filename) {
   if (subpath == null || subpath.trim().isEmpty) {
@@ -49,7 +60,7 @@ String resolveSafeSubpath(String? subpath, String filename) {
         while (str.endsWith('_') || str.endsWith('.') || str.endsWith(' ')) {
           str = str.substring(0, str.length - 1).trim();
         }
-        return str;
+        return _guardWindowsReservedName(str);
       })
       .where((s) => s.isNotEmpty && s != '.' && s != '..')
       .toList();
@@ -78,6 +89,7 @@ String resolveSafeFilename(String filename) {
     clean = clean.substring(0, clean.length - 1).trim();
   }
 
+  clean = _guardWindowsReservedName(clean);
   return clean.isEmpty ? 'unnamed_file' : clean;
 }
 
@@ -184,21 +196,23 @@ Future<String> resolveNonCollidingFilename(
   return '${nameWithoutExt}_${DateTime.now().millisecondsSinceEpoch}$ext';
 }
 
-/// Sweeps and deletes orphaned temporary staging files in destination directory.
+/// Sweeps and deletes orphaned temporary staging files in the destination tree.
 Future<void> cleanStaleTempFiles({String? subpath}) async {
   try {
     final dir = await resolveTargetDirectory(subpath: subpath);
-    if (!dir.existsSync()) return;
-    final entries = dir.listSync();
+    final root = subpath == null ? dir.parent : dir;
+    if (!root.existsSync()) return;
+    final entries = root.listSync(
+      recursive: subpath == null,
+      followLinks: false,
+    );
     for (final entry in entries) {
-      if (entry is File) {
-        final name = p.basename(entry.path);
-        if (name.startsWith('.') && name.contains('.tmp_')) {
-          try {
-            await entry.delete();
-          } catch (_) {}
-        }
-      }
+      if (entry is! File) continue;
+      final name = p.basename(entry.path);
+      if (!name.startsWith('.') || !name.contains('.tmp_')) continue;
+      try {
+        await entry.delete();
+      } catch (_) {}
     }
   } catch (_) {}
 }

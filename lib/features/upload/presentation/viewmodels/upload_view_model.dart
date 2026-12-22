@@ -343,6 +343,16 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
         await task.cleanupCacheFile();
         _safeAdd(UploadCompleted());
       case Failure(:final failure):
+        if (failure is CancelledFailure ||
+            TransferQueueService.instance.isCancelled(task.id)) {
+          await task.cleanupCacheFile();
+          TransferQueueService.instance.updateTask(
+            task.id,
+            status: TransferStatus.cancelled,
+          );
+          _safeAdd(UploadCompleted());
+          return;
+        }
         if (_completedBatchMeta.isNotEmpty) {
           try {
             await ServiceLocator.instance.uploadService

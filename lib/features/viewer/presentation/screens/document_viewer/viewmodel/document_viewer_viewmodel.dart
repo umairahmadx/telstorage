@@ -3,7 +3,9 @@
  * Description: State management for DocumentViewerScreen handling file downloads, format routing, and editing state.
  */
 
+import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:telstorage/core/errors/result.dart';
 import 'package:telstorage/core/models/file_record.dart';
@@ -17,6 +19,9 @@ class DocumentViewerViewModel extends ChangeNotifier {
 
   /// Cached local file path on disk.
   File? _localFile;
+
+  /// In-memory document payload used on web where no disk cache exists.
+  Uint8List? _documentBytes;
 
   /// Text content when in text/code mode.
   String _textContent = '';
@@ -54,11 +59,23 @@ class DocumentViewerViewModel extends ChangeNotifier {
   /// Total PDF page count.
   int _pageCount = 1;
 
+  /// Whether this view model has been disposed.
+  bool _disposed = false;
+
+  /// Notifies listeners only while this view model is still alive.
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
   /// Constructs DocumentViewerViewModel.
   DocumentViewerViewModel({required FileRecord file}) : _currentFile = file;
 
   FileRecord get currentFile => _currentFile;
   File? get localFile => _localFile;
+  Uint8List? get documentBytes => _documentBytes;
+
+  /// Whether the document payload is available from disk or memory.
+  bool get hasContent => _localFile != null || _documentBytes != null;
   String get textContent => _textContent;
   bool get isEditMode => _isEditMode;
   bool get isDirty => _isDirty;
@@ -75,42 +92,71 @@ class DocumentViewerViewModel extends ChangeNotifier {
   Future<void> init() async {
     _isLoading = true;
     _errorMessage = null;
-    notifyListeners();
+    _notify();
 
     try {
+      if (kIsWeb) {
+        final bytes =
+            await DocumentViewerCacheService.instance.getOrDownloadBytes(
+          _currentFile,
+          onProgress: (pct, msg) {
+            _progress = pct;
+            _statusMessage = msg;
+            _notify();
+          },
+        );
+        if (bytes == null) {
+          _errorMessage = 'Could not load document.';
+          _isLoading = false;
+          _notify();
+          return;
+        }
+        _documentBytes = bytes;
+        if (DocumentViewerCacheService.isTextRecord(_currentFile)) {
+          _textContent = DocumentViewerCacheService.decodeTextBytes(bytes);
+          _originalContent = _textContent;
+        }
+        _isLoading = false;
+        _notify();
+        return;
+      }
+
       final file = await DocumentViewerCacheService.instance.getOrDownloadFile(
         _currentFile,
         onProgress: (pct, msg) {
           _progress = pct;
           _statusMessage = msg;
-          notifyListeners();
+          _notify();
         },
       );
 
       if (file == null || !file.existsSync()) {
         _errorMessage = 'Could not load document.';
         _isLoading = false;
-        notifyListeners();
+        _notify();
         return;
       }
 
       _localFile = file;
 
       if (DocumentViewerCacheService.isTextRecord(_currentFile)) {
-        final text =
-            await DocumentViewerCacheService.instance.readTextContent(file);
+        final text = await DocumentViewerCacheService.instance.readTextContent(
+          file,
+        );
         _textContent = text ?? '';
         _originalContent = _textContent;
       }
 
       _isLoading = false;
-      notifyListeners();
+      _notify();
     } catch (e) {
-      AppLogger.e('DocumentViewerViewModel init failed: $e',
-          tag: 'DocumentViewerViewModel');
+      AppLogger.e(
+        'DocumentViewerViewModel init failed: $e',
+        tag: 'DocumentViewerViewModel',
+      );
       _errorMessage = 'Failed to load document: $e';
       _isLoading = false;
-      notifyListeners();
+      _notify();
     }
   }
 
@@ -119,7 +165,7 @@ class DocumentViewerViewModel extends ChangeNotifier {
     _textContent = content;
     _originalContent = content;
     _isDirty = false;
-    notifyListeners();
+    _notify();
   }
 
   /// Updates text content and flags dirty state.
@@ -132,26 +178,26 @@ class DocumentViewerViewModel extends ChangeNotifier {
     _textContent = newContent;
     final wasDirty = _isDirty;
     _isDirty = newContent != _originalContent;
-    if (_isDirty != wasDirty) notifyListeners();
+    if (_isDirty != wasDirty) _notify();
   }
 
   /// Toggles between read-only and edit mode.
   void toggleEditMode() {
     _isEditMode = !_isEditMode;
-    notifyListeners();
+    _notify();
   }
 
   /// Toggles top/bottom chrome visibility.
   void toggleChrome() {
     _isChromeVisible = !_isChromeVisible;
-    notifyListeners();
+    _notify();
   }
 
   /// Explicitly sets chrome visibility.
   void setChromeVisible(bool visible) {
     if (_isChromeVisible != visible) {
       _isChromeVisible = visible;
-      notifyListeners();
+      _notify();
     }
   }
 
@@ -159,7 +205,7 @@ class DocumentViewerViewModel extends ChangeNotifier {
   void setPage(int page, {int? total}) {
     _currentPage = page;
     if (total != null) _pageCount = total;
-    notifyListeners();
+    _notify();
   }
 
   /// Saves modified text content back to Telegram.
@@ -176,7 +222,7 @@ class DocumentViewerViewModel extends ChangeNotifier {
     _errorMessage = null;
     _progress = 0.0;
     _statusMessage = 'Saving changes to Telegram…';
-    notifyListeners();
+    _notify();
 
     try {
       final result = await DocumentViewerCacheService.instance.saveEditedFile(
@@ -185,18 +231,22 @@ class DocumentViewerViewModel extends ChangeNotifier {
         onProgress: (pct, msg) {
           _progress = pct;
           _statusMessage = msg;
-          notifyListeners();
+          _notify();
         },
       );
 
       if (result is Success<FileRecord>) {
         _currentFile = result.data;
-        // Repoint the local file: the superseded cache entry is deleted during
-        // save, so the old path must not linger on the ViewModel.
-        try {
-          _localFile = await DocumentViewerCacheService.instance
-              .getCacheTargetFile(result.data);
-        } catch (_) {}
+        if (kIsWeb) {
+          _documentBytes = Uint8List.fromList(utf8.encode(_textContent));
+        } else {
+          // Repoint the local file: the superseded cache entry is deleted during
+          // save, so the old path must not linger on the ViewModel.
+          try {
+            _localFile = await DocumentViewerCacheService.instance
+                .getCacheTargetFile(result.data);
+          } catch (_) {}
+        }
         _originalContent = _textContent;
         _isDirty = false;
         _isEditMode = false;
@@ -213,19 +263,38 @@ class DocumentViewerViewModel extends ChangeNotifier {
     } finally {
       _isSaving = false;
       _isLoading = false;
-      notifyListeners();
+      _notify();
     }
   }
 
   /// Sets loaded file state directly for testing purposes.
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
   @visibleForTesting
   void setLoadedForTest(File file, String content) {
     _localFile = file;
+    _documentBytes = null;
     _textContent = content;
     _originalContent = content;
     _isLoading = false;
     _errorMessage = null;
-    notifyListeners();
+    _notify();
+  }
+
+  /// Sets loaded in-memory document bytes for web/unit-test rendering.
+  @visibleForTesting
+  void setLoadedBytesForTest(Uint8List bytes, String content) {
+    _localFile = null;
+    _documentBytes = bytes;
+    _textContent = content;
+    _originalContent = content;
+    _isLoading = false;
+    _errorMessage = null;
+    _notify();
   }
 
   /// Sets the in-flight saving state directly for testing purposes so widget
@@ -239,6 +308,6 @@ class DocumentViewerViewModel extends ChangeNotifier {
     _isSaving = isSaving;
     if (statusMessage != null) _statusMessage = statusMessage;
     if (progress != null) _progress = progress;
-    notifyListeners();
+    _notify();
   }
 }

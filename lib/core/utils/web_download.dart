@@ -1,31 +1,25 @@
 /*
  * File: web_download.dart
- * Description: Component and logic definition for web_download.dart in TelStorage.
+ * Description: Browser download helper creating an anchor with the download attribute for in-memory bytes.
  */
 
-// Web-only file download helper.
-// Uses an anchor element with the `download` attribute so the file goes
-// straight to the browser's download bar — no OS save dialog.
-
-// ignore: avoid_web_libraries_in_flutter, deprecated_member_use
-import 'dart:html' as html;
+import 'dart:js_interop';
 import 'dart:typed_data';
 
-/// Triggers a browser download for [bytes] with the given [filename].
-/// The file appears in the browser's download bar immediately — no popup.
-void triggerWebDownload(Uint8List bytes, String filename) {
-  final blob = html.Blob([bytes]);
-  final url = html.Url.createObjectUrlFromBlob(blob);
+import 'package:web/web.dart' as web;
 
-  final anchor = html.AnchorElement()
+/// Triggers a browser download for [bytes] with the given [filename].
+void triggerWebDownload(Uint8List bytes, String filename) {
+  final blob = web.Blob([bytes.toJS].toJS);
+  final url = web.URL.createObjectURL(blob);
+
+  final anchor = web.HTMLAnchorElement()
     ..href = url
-    ..setAttribute('download', filename)
+    ..download = filename
     ..style.display = 'none';
 
-  html.document.body!.children.add(anchor);
+  web.document.body?.append(anchor);
   anchor.click();
-
-  // Cleanup
-  html.document.body!.children.remove(anchor);
-  html.Url.revokeObjectUrl(url);
+  anchor.remove();
+  web.URL.revokeObjectURL(url);
 }

@@ -186,12 +186,14 @@ abstract final class BrowserBatchActions {
       enqueue: (file,
               {String? subpath, policy = DownloadConflictPolicy.overwrite}) =>
           queue.enqueueDownload(file, subpath: subpath, policy: policy),
-      checkConflict: (fileId) async {
+      checkConflict: (fileId, {subpath}) async {
         final file = allFiles.firstWhere(
           (f) => f.fileId == fileId,
           orElse: () => FileRecord.empty(),
         );
-        return file.fileId.isEmpty ? false : queue.checkFileConflict(file);
+        return file.fileId.isEmpty
+            ? false
+            : queue.checkFileConflict(file, subpath: subpath);
       },
     );
     if (!context.mounted) return;

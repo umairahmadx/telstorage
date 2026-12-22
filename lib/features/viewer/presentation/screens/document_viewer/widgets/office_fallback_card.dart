@@ -4,9 +4,13 @@
  */
 
 import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:open_file/open_file.dart';
 import 'package:telstorage/core/models/file_record.dart';
+import 'package:telstorage/core/services/document_viewer_cache_service.dart';
 import 'package:telstorage/core/theme/app_colors.dart';
 import 'package:telstorage/core/theme/app_colors_extension.dart';
 import 'package:telstorage/core/utils/app_logger.dart';
@@ -20,14 +24,47 @@ class OfficeFallbackCard extends StatelessWidget {
   /// Local cached file if downloaded.
   final File? localFile;
 
+  /// In-memory file payload used on web where local paths do not exist.
+  final Uint8List? bytes;
+
   /// Constructs OfficeFallbackCard.
   const OfficeFallbackCard({
     super.key,
     required this.file,
     this.localFile,
+    this.bytes,
   });
 
   Future<void> _handleOpenWithDeviceApp(BuildContext context) async {
+    if (kIsWeb) {
+      final data = bytes;
+      if (data == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('File is still downloading…')),
+        );
+        return;
+      }
+      try {
+        final result = await DocumentViewerCacheService.instance
+            .saveBytesToDevice(file, data);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(result.message)));
+        }
+      } catch (e) {
+        AppLogger.e(
+          'Failed to download Office file: $e',
+          tag: 'OfficeFallbackCard',
+        );
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Could not download file.')),
+          );
+        }
+      }
+      return;
+    }
+
     final path = localFile?.path;
     if (path == null || !File(path).existsSync()) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -94,8 +131,12 @@ class OfficeFallbackCard extends StatelessWidget {
               width: double.infinity,
               height: 48,
               child: FilledButton.icon(
-                icon: const Icon(Icons.open_in_new),
-                label: const Text('Open with Device App'),
+                icon: const Icon(
+                  kIsWeb ? Icons.download_rounded : Icons.open_in_new,
+                ),
+                label: const Text(
+                  kIsWeb ? 'Download File' : 'Open with Device App',
+                ),
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   shape: RoundedRectangleBorder(

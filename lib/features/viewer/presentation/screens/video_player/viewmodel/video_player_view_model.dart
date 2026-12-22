@@ -4,12 +4,12 @@
  */
 
 import 'dart:async';
-import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../../../../../core/models/file_record.dart';
+import '../../../../../../core/services/media_source_helper.dart';
 import '../../../../../../core/services/video_stream_server.dart';
 import '../../../../../../core/utils/app_logger.dart';
 import 'video_buffer_sync_controller.dart';
@@ -24,7 +24,7 @@ class VideoPlayerViewModel extends ChangeNotifier {
   VideoController? _videoController;
 
   bool _isInitialized = false, _isPlaying = false, _isBuffering = false;
-  bool _forceSoftwareDecoding = false;
+  bool _forceSoftwareDecoding = false, _disposed = false;
   Duration _position = Duration.zero, _duration = Duration.zero;
   List<DurationRange> _buffered = const [];
   double _volume = 1.0, _playbackSpeed = 1.0;
@@ -110,26 +110,29 @@ class VideoPlayerViewModel extends ChangeNotifier {
         notifyListeners();
       },
     );
-    unawaited(_bufferSync
-        .refresh(file.fileId, _duration, _buffered)
-        .then((_) => notifyListeners()));
+    unawaited(_bufferSync.refresh(file.fileId, _duration, _buffered).then((_) {
+      if (gen == _initGeneration) notifyListeners();
+    }));
     notifyListeners();
 
     try {
-      await VideoStreamServer.instance.start();
-      if (gen != _initGeneration) return;
-
-      final reg = VideoStreamServer.instance.registerFile(file);
+      _isBuffering = true;
+      notifyListeners();
+      final source = await createPlayableMediaSource(
+        file,
+        onProgress: (_, __) {
+          if (gen != _initGeneration) return;
+          _isBuffering = true;
+          notifyListeners();
+        },
+      );
       if (gen != _initGeneration) {
-        reg.dispose();
+        source.registration?.dispose();
         return;
       }
-      _registration = reg;
-
-      final streamUrl =
-          VideoStreamServer.instance.getStreamUrl(file.fileId, file.name);
+      _registration = source.registration;
       AppLogger.i(
-          'Initializing video stream: $streamUrl (softwareFallback: $_forceSoftwareDecoding)',
+          'Initializing video playback for ${file.name} (softwareFallback: $_forceSoftwareDecoding)',
           tag: 'VideoPlayerViewModel');
 
       _cleanupPlayer();
@@ -158,12 +161,13 @@ class VideoPlayerViewModel extends ChangeNotifier {
       _attachPlayerListeners();
       notifyListeners();
 
-      await p.open(Media(streamUrl), play: true);
+      await p.open(source.media, play: true);
       if (gen != _initGeneration) {
         _cleanupPlayer();
         return;
       }
 
+      _isBuffering = false;
       _isInitialized = true;
       if (resumePosition != null && resumePosition > Duration.zero) {
         seekTo(resumePosition);
@@ -185,8 +189,11 @@ class VideoPlayerViewModel extends ChangeNotifier {
       }
       AppLogger.e('Failed to initialize video player: $e',
           tag: 'VideoPlayerViewModel', error: e, stackTrace: st);
+      _isBuffering = false;
+      _hideControlsTimer?.cancel();
       _registration?.dispose();
       _registration = null;
+      _cleanupPlayer();
       _currentFile = null;
       _errorMessage = 'Could not load video: $e';
       notifyListeners();
@@ -351,27 +358,29 @@ class VideoPlayerViewModel extends ChangeNotifier {
   Future<void> setPlaybackSpeed(double speed) async {
     _playbackSpeed = speed;
     await _player?.setRate(speed);
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   /// Changes the active audio track.
   Future<void> setAudioTrack(AudioTrack track) async {
     _selectedAudioTrack = track;
     await _player?.setAudioTrack(track);
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   /// Changes the active subtitle track.
   Future<void> setSubtitleTrack(SubtitleTrack track) async {
     _selectedSubtitleTrack = track;
     await _player?.setSubtitleTrack(track);
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   /// Loads an external subtitle file into media_kit player.
   Future<void> loadExternalSubtitle(String filePath, {String? title}) async {
-    final trackName = title ?? filePath.split(Platform.pathSeparator).last;
-    final isUri = filePath.startsWith('file://') || filePath.startsWith('http');
+    final trackName = title ?? filePath.split(RegExp(r'[\\/]')).last;
+    final isUri = filePath.startsWith('file://') ||
+        filePath.startsWith('http') ||
+        filePath.startsWith('blob:');
     final fileUri = isUri ? filePath : Uri.file(filePath).toString();
     final track = SubtitleTrack.uri(fileUri, title: trackName);
     await setSubtitleTrack(track);
@@ -387,7 +396,7 @@ class VideoPlayerViewModel extends ChangeNotifier {
             ?.setProperty('sub-delay', seconds.toString());
       } catch (_) {}
     }
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   /// Initiates viewport horizontal drag scrubbing.
@@ -477,6 +486,7 @@ class VideoPlayerViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _initGeneration++;
     _hideControlsTimer?.cancel();
     unawaited(WakelockPlus.disable().catchError((_) {}));

@@ -24,7 +24,10 @@ typedef RestoreEnqueue = Future<void> Function(
 });
 
 /// Conflict probe matching DownloadQueueService.checkFileConflict.
-typedef RestoreConflictCheck = Future<bool> Function(String fileId);
+typedef RestoreConflictCheck = Future<bool> Function(
+  String fileId, {
+  String? subpath,
+});
 
 /// One restore plan: the files to download and their aggregate size.
 class BackupRestorePlan {
@@ -136,17 +139,17 @@ Future<BackupRestoreSummary> enqueueBackupRestore({
   var enqueued = 0;
   var skipped = 0;
   for (final item in plan.items) {
-    if (policy == DownloadConflictPolicy.skip &&
-        await checkConflict(item.file.fileId)) {
-      skipped++;
-      continue;
-    }
     // A whole-source traversal subpath starts with the source folder's own
     // name; drop it so files land under Backup/<source>/ rather than one level
     // too deep. Selection paths are already relative to the chosen folder.
     final tree =
         stripRootSegment ? _stripRootSegment(item.subpath) : item.subpath;
     final subpath = tree.isEmpty ? root : '$root/$tree';
+    if (policy == DownloadConflictPolicy.skip &&
+        await checkConflict(item.file.fileId, subpath: subpath)) {
+      skipped++;
+      continue;
+    }
     await enqueue(item.file, subpath: subpath, policy: policy);
     enqueued++;
   }
@@ -293,12 +296,14 @@ Future<Result<BackupRestoreSummary>> restoreBackupSourceViaQueue({
     enqueue: (file,
             {String? subpath, policy = DownloadConflictPolicy.overwrite}) =>
         queue.enqueueDownload(file, subpath: subpath, policy: policy),
-    checkConflict: (fileId) async {
+    checkConflict: (fileId, {subpath}) async {
       final file = files.firstWhere(
         (f) => f.fileId == fileId,
         orElse: () => FileRecord.empty(),
       );
-      return file.fileId.isEmpty ? false : queue.checkFileConflict(file);
+      return file.fileId.isEmpty
+          ? false
+          : queue.checkFileConflict(file, subpath: subpath);
     },
   );
 }

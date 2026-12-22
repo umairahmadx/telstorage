@@ -16,6 +16,8 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/native_save_helper.dart'
+    if (dart.library.js_interop) '../../../../core/utils/native_save_stub.dart';
 import '../../../../core/utils/web_download.dart'
     if (dart.library.io) '../../../../core/utils/web_download_stub.dart';
 
@@ -45,8 +47,12 @@ class _ShareQrCardState extends State<ShareQrCard> {
           as RenderRepaintBoundary?;
       if (boundary == null) return null;
       final image = await boundary.toImage(pixelRatio: 3.0);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      return byteData?.buffer.asUint8List();
+      try {
+        final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+        return byteData?.buffer.asUint8List();
+      } finally {
+        image.dispose();
+      }
     } catch (_) {
       return null;
     }
@@ -71,9 +77,8 @@ class _ShareQrCardState extends State<ShareQrCard> {
       if (kIsWeb) {
         triggerWebDownload(bytes, fileName);
       } else {
-        final dir = await getApplicationDocumentsDirectory();
-        final file = File('${dir.path}/$fileName');
-        await file.writeAsBytes(bytes);
+        final result = await saveNative(bytes, fileName, subpath: 'qr');
+        if (!result.success) throw Exception(result.message);
       }
 
       if (context.mounted) {

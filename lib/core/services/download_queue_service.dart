@@ -288,7 +288,7 @@ class DownloadQueueService {
 
   /// Restarts queued work after an app relaunch using persisted metadata.
   Future<void> resumePendingDownloads() async {
-    unawaited(cleanStaleTempFiles());
+    await cleanStaleTempFiles();
     for (final job in _box.values) {
       if (job.status == 'downloading' || job.status == 'queued') {
         if (job.status == 'downloading') {

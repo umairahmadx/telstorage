@@ -68,6 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Clearing a public share's maximum download limit now persists the unlimited state locally instead of retaining the previous cap.
 - Share-sheet cancellation now exits the progress state and reports record-cleanup errors instead of leaving the spinner stuck with the polling timer stopped.
 - Treated storage.to API responses with `success: false` as remote share deletion failures so local share records are not dropped while the public link remains active.
+- Avoided deleting active recent download staging files during stale-temp cleanup and awaited cleanup before resuming downloads.
 - Restored folder-share task status transitions to `sharing` while the folder ZIP uploads.
 - Removed `dart:io` runtime dependencies from Web-reachable audio/video playback, document viewing, sharing, and QR download paths.
 - Formatted all Dart sources under `lib/` and `test/` with the CI Dart formatter and split large files into helpers/extensions to keep every file under the 500-line limit.

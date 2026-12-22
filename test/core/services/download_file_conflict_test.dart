@@ -244,6 +244,8 @@ void main() {
       final targetDir = await resolveTargetDirectory(subpath: 'test_sweep');
       final orphan = File(p.join(targetDir.path, '.orphan.bin.tmp_12345_abcd'));
       await orphan.writeAsString('garbage');
+      orphan.setLastModifiedSync(
+          DateTime.now().subtract(const Duration(minutes: 10)));
       expect(orphan.existsSync(), isTrue);
 
       await cleanStaleTempFiles(subpath: 'test_sweep');
@@ -264,6 +266,9 @@ void main() {
       await orphan.writeAsString('garbage');
       await nestedOrphan.writeAsString('garbage');
       await kept.writeAsString('keep me');
+      final oldTime = DateTime.now().subtract(const Duration(minutes: 10));
+      orphan.setLastModifiedSync(oldTime);
+      nestedOrphan.setLastModifiedSync(oldTime);
 
       await cleanStaleTempFiles();
 
@@ -273,6 +278,18 @@ void main() {
 
       if (kept.existsSync()) await kept.delete();
       if (nestedDir.existsSync()) await nestedDir.delete();
+    });
+    test('cleanStaleTempFiles preserves recent staging files', () async {
+      final targetDir =
+          await resolveTargetDirectory(subpath: 'test_fresh_sweep');
+      final fresh = File(p.join(targetDir.path, '.active.bin.tmp_12345_abcd'));
+      await fresh.writeAsString('in progress');
+      expect(fresh.existsSync(), isTrue);
+
+      await cleanStaleTempFiles(subpath: 'test_fresh_sweep');
+
+      expect(fresh.existsSync(), isTrue);
+      if (fresh.existsSync()) await fresh.delete();
     });
   });
 

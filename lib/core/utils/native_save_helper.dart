@@ -2,7 +2,6 @@
  * File: native_save_helper.dart
  * Description: Platform-specific native file saving with path sanitization, atomic overwrites, collision resolution, scoped storage, and fallback mechanisms.
  */
-
 // Native save helper — Android, iOS, Desktop.
 // Imported conditionally — not compiled on web.
 
@@ -65,9 +64,7 @@ String resolveSafeSubpath(String? subpath, String filename) {
       .where((s) => s.isNotEmpty && s != '.' && s != '..')
       .toList();
 
-  if (segments.isEmpty) {
-    return getSubfolderForExtension(filename);
-  }
+  if (segments.isEmpty) return getSubfolderForExtension(filename);
 
   return segments.join('/');
 }
@@ -202,6 +199,7 @@ Future<void> cleanStaleTempFiles({String? subpath}) async {
     final dir = await resolveTargetDirectory(subpath: subpath);
     final root = subpath == null ? dir.parent : dir;
     if (!root.existsSync()) return;
+    final cutoff = DateTime.now().subtract(const Duration(minutes: 5));
     final entries = root.listSync(
       recursive: subpath == null,
       followLinks: false,
@@ -210,6 +208,7 @@ Future<void> cleanStaleTempFiles({String? subpath}) async {
       if (entry is! File) continue;
       final name = p.basename(entry.path);
       if (!name.startsWith('.') || !name.contains('.tmp_')) continue;
+      if (entry.lastModifiedSync().isAfter(cutoff)) continue;
       try {
         await entry.delete();
       } catch (_) {}

@@ -11,9 +11,19 @@ import 'package:get_thumbnail_video/video_thumbnail.dart';
 import 'package:path_provider/path_provider.dart';
 
 class ThumbnailHelper {
+  static int _videoSourceCounter = 0;
+
   static Future<String> prepareVideoSource(Uint8List bytes, String name) async {
     final tempDir = await getTemporaryDirectory();
-    final tempFile = File('${tempDir.path}/telstorage_thumb_$name');
+    final baseName = name.replaceAll('\\', '/').split('/').last;
+    final safeName = baseName
+        .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')
+        .replaceAll(RegExp(r'^\.+'), '');
+    final unique =
+        '${DateTime.now().microsecondsSinceEpoch}_${_videoSourceCounter++}';
+    final tempFile = File(
+      '${tempDir.path}/telstorage_thumb_${unique}_${safeName.isEmpty ? 'video' : safeName}',
+    );
     await tempFile.writeAsBytes(bytes);
     return tempFile.path;
   }

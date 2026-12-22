@@ -143,6 +143,29 @@ void main() {
       expect(await ThumbnailHelper.cachedThumbnailPath(fileId), isNull);
     });
 
+    test('prepareVideoSource sanitizes names and uses unique temp files',
+        () async {
+      final bytes = Uint8List.fromList([1, 2, 3]);
+      final first =
+          await ThumbnailHelper.prepareVideoSource(bytes, '../../clip:1.mp4');
+      final second =
+          await ThumbnailHelper.prepareVideoSource(bytes, '../../clip:1.mp4');
+
+      expect(File(first).existsSync(), isTrue);
+      expect(File(second).existsSync(), isTrue);
+      expect(first, isNot(equals(second)));
+      expect(File(first).parent.path, tempDir.path);
+      expect(
+        File(first).uri.pathSegments.last,
+        startsWith('telstorage_thumb_'),
+      );
+
+      ThumbnailHelper.cleanVideoSource(first);
+      ThumbnailHelper.cleanVideoSource(second);
+      expect(File(first).existsSync(), isFalse);
+      expect(File(second).existsSync(), isFalse);
+    });
+
     test('ThumbnailRepository evicts from memory and deletes disk file',
         () async {
       final repo = ThumbnailRepository(telegram);

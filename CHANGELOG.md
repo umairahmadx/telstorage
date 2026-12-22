@@ -60,7 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stopped upload and Telegram request retry loops from retrying user-cancelled operations, avoiding cancel delays and duplicate upload attempts.
 - Included cached video thumbnails in cache-limit LRU eviction so `video_thumbs` entries no longer bypass the configured cache ceiling.
 - Swept orphaned download staging files across all TelStorage subfolders on resume instead of only the default `other` folder.
-- Fixed Linux builds with newer Clang (`json.hpp` literal-operator warning) and Windows CMake 4 configuration for the pdfx plugin, and enabled CI triggers for `umair` and feature branches.
+- Fixed Linux builds with newer Clang (`json.hpp` literal-operator warning), Windows CMake 4 configuration for the pdfx plugin, and MSVC experimental-coroutine plugin errors, and enabled CI triggers for `umair` and feature branches.
+- Sanitized and uniquified temporary video source filenames so filenames with path separators or duplicates cannot fail or collide during thumbnail generation.
 - Restored folder-share task status transitions to `sharing` while the folder ZIP uploads.
 - Removed `dart:io` runtime dependencies from Web-reachable audio/video playback, document viewing, sharing, and QR download paths.
 - Formatted all Dart sources under `lib/` and `test/` with the CI Dart formatter and split large files into helpers/extensions to keep every file under the 500-line limit.

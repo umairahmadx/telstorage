@@ -63,6 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed Linux builds with newer Clang (`json.hpp` literal-operator warning), Windows CMake 4 configuration for the pdfx plugin, and MSVC experimental-coroutine plugin errors, and enabled CI triggers for `umair` and feature branches.
 - Sanitized and uniquified temporary video source filenames so filenames with path separators or duplicates cannot fail or collide during thumbnail generation.
 - Scoped download conflict checks and re-enqueued jobs to their target subpath so backup/folder restores do not skip files or save into a previous download's folder.
+- Honored the skip conflict policy only when a completed download matches the requested target subpath, allowing restores to a different folder to proceed.
 - Restored folder-share task status transitions to `sharing` while the folder ZIP uploads.
 - Removed `dart:io` runtime dependencies from Web-reachable audio/video playback, document viewing, sharing, and QR download paths.
 - Formatted all Dart sources under `lib/` and `test/` with the CI Dart formatter and split large files into helpers/extensions to keep every file under the 500-line limit.

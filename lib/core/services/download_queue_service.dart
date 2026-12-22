@@ -113,7 +113,8 @@ class DownloadQueueService {
         return;
       }
       if (existingJob.isComplete) {
-        if (policy == DownloadConflictPolicy.skip) {
+        if (policy == DownloadConflictPolicy.skip &&
+            (kIsWeb || existingJob.subpath == subpath)) {
           AppLogger.i('Skipping existing download: ${file.name}',
               tag: 'DownloadQueue');
           return;

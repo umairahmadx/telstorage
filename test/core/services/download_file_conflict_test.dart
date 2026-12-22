@@ -373,6 +373,46 @@ void main() {
       await Future.delayed(const Duration(milliseconds: 100));
     });
 
+    test('skip policy re-downloads when target subpath differs', () async {
+      final file = FileRecord(
+        fileId: 'conflict_subpath_skip',
+        name: 'conflict_skip_${DateTime.now().microsecondsSinceEpoch}.pdf',
+        mimeType: 'application/pdf',
+        sizeMb: 1.0,
+        uploadedAt: DateTime.now(),
+        metadataMessageId: 105,
+        chunkCount: 1,
+        sha256Hash: 'hash5',
+      );
+      await HiveService.instance.saveFile(file);
+      await downloadsBox.put(
+        file.fileId,
+        DownloadJob(
+          fileId: file.fileId,
+          name: file.name,
+          mimeType: file.mimeType,
+          sizeMb: file.sizeMb,
+          status: 'completed',
+          progress: 1.0,
+          subpath: 'image',
+          addedAt: DateTime.now(),
+        ),
+      );
+
+      await queueService.enqueueDownload(
+        file,
+        subpath: 'Backup/Camera',
+        policy: DownloadConflictPolicy.skip,
+      );
+
+      expect(downloadsBox.get(file.fileId)!.subpath, 'Backup/Camera');
+      expect(
+        TransferQueueService.instance.tasks.any((t) => t.id == file.fileId),
+        isTrue,
+      );
+      await Future.delayed(const Duration(milliseconds: 100));
+    });
+
     test(
         'enqueueDownload registers transient policy in _inFlightPolicies and resets active tokens',
         () async {

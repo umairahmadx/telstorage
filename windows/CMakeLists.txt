@@ -10,6 +10,10 @@ set(BINARY_NAME "telstorage")
 # versions of CMake.
 cmake_policy(VERSION 3.14...3.25)
 
+# Allow third-party plugin build trees (e.g. pdfx) that still request CMake
+# policy versions below 3.5 to configure with CMake 4.x.
+set(ENV{CMAKE_POLICY_VERSION_MINIMUM} "3.5")
+
 # Define build configuration option.
 get_property(IS_MULTICONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
 if(IS_MULTICONFIG)

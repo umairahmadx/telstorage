@@ -75,13 +75,18 @@ class WebShareApiClient {
     );
   }
 
-  final Dio _dio = Dio(
-    BaseOptions(
-      baseUrl: 'https://storage.to/api',
-      connectTimeout: const Duration(seconds: 15),
-      receiveTimeout: const Duration(seconds: 30),
-    ),
-  );
+  final Dio _dio;
+
+  /// Creates the storage.to API client with an optional custom Dio instance.
+  WebShareApiClient({Dio? dio})
+      : _dio = dio ??
+            Dio(
+              BaseOptions(
+                baseUrl: 'https://storage.to/api',
+                connectTimeout: const Duration(seconds: 15),
+                receiveTimeout: const Duration(seconds: 30),
+              ),
+            );
 
   Duration _r2TransferTimeout(int byteLength) {
     final estimatedSeconds =
@@ -308,10 +313,14 @@ class WebShareApiClient {
   }
 
   Future<void> deleteShareRemote(String storageToId, String ownerToken) async {
-    await _dio.delete(
+    final res = await _dio.delete(
       '/file/$storageToId',
       options: Options(headers: {'Authorization': 'Owner $ownerToken'}),
     );
+    final data = res.data;
+    if (data is Map && data['success'] == false) {
+      throw Exception(data['error'] ?? 'Failed to delete share');
+    }
   }
 
   Future<bool> setPasswordRemote(

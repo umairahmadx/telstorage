@@ -75,7 +75,15 @@ class WebShareSettingsService {
     final success = await _apiClient.setMaxDownloadsRemote(
         job.storageToId!, job.ownerToken!, maxDownloads);
     if (success) {
-      await _box.put(fileId, job.copyWith(maxDownloads: maxDownloads).toMap());
+      await _box.put(
+        fileId,
+        job
+            .copyWith(
+              maxDownloads: maxDownloads,
+              clearMaxDownloads: maxDownloads == null,
+            )
+            .toMap(),
+      );
     } else {
       throw Exception('Failed download cap update');
     }

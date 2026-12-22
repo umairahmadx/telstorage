@@ -63,6 +63,7 @@ class WebShareJob {
     DateTime? completedAt,
     String? password,
     int? maxDownloads,
+    bool clearMaxDownloads = false,
     int? expiryDays,
     String? vanitySlug,
   }) {
@@ -80,7 +81,8 @@ class WebShareJob {
       addedAt: addedAt,
       completedAt: completedAt ?? this.completedAt,
       password: password ?? this.password,
-      maxDownloads: maxDownloads ?? this.maxDownloads,
+      maxDownloads:
+          clearMaxDownloads ? null : maxDownloads ?? this.maxDownloads,
       expiryDays: expiryDays ?? this.expiryDays,
       vanitySlug: vanitySlug ?? this.vanitySlug,
     );

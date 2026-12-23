@@ -118,8 +118,9 @@ class WebShareQueueService {
       final existing = WebShareJob.fromMap(
         Map<dynamic, dynamic>.from(existingMap),
       );
-      final activeComplete =
-          existing.isComplete && !existing.isExpiredAt(DateTime.now());
+      final activeComplete = existing.isComplete &&
+          (existing.shareUrl?.isNotEmpty ?? false) &&
+          !existing.isExpiredAt(DateTime.now());
       if (activeComplete) {
         AppLogger.i(
           'Web share already completed for: ${file.name}',

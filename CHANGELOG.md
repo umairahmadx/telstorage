@@ -84,6 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Deferred a re-enqueued download until its cancelled in-flight run has unwound, preventing duplicate concurrent downloads and stale run state from overwriting the new job.
 - Removed files safely when their MIME-derived category is missing from the metadata category map instead of crashing before metadata is updated.
 - Aligned debounced metadata sync category keys with direct metadata updates so archives, documents, and uncategorized files update the same category buckets.
+- Re-queued completed public-share records that are missing a share URL instead of treating them as active shares and ignoring the share action.
 - Cleared download, share, upload-resume, pending-action, and backup-lease boxes on logout/account reset so prior-account work never resumes.
 - Folded rename/move metadata updates into pending debounced additions so rapid post-upload edits are not overwritten by stale file snapshots.
 - Restored folder-share task status transitions to `sharing` while the folder ZIP uploads.

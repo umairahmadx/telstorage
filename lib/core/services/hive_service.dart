@@ -348,6 +348,19 @@ class HiveService {
     if (Hive.isBoxOpen(AppConstants.partitionSyncBox)) {
       await _partitionSyncBox.clear();
     }
+    // Clear queued/transfer state so a reset or logout never resumes prior-account work.
+    if (Hive.isBoxOpen(AppConstants.downloadsBox)) {
+      await Hive.box<DownloadJob>(AppConstants.downloadsBox).clear();
+    }
+    if (Hive.isBoxOpen(AppConstants.webSharesBox)) {
+      await Hive.box(AppConstants.webSharesBox).clear();
+    }
+    if (Hive.isBoxOpen(AppConstants.uploadChunksBox)) {
+      await Hive.box(AppConstants.uploadChunksBox).clear();
+    }
+    if (Hive.isBoxOpen(AppConstants.pendingActionsBox)) {
+      await Hive.box<PendingAction>(AppConstants.pendingActionsBox).clear();
+    }
     // Clear auto-backup related boxes so a reset never leaks prior-account state.
     if (Hive.isBoxOpen(AppConstants.backupRulesBox)) {
       await Hive.box<BackupRule>(AppConstants.backupRulesBox).clear();
@@ -357,6 +370,9 @@ class HiveService {
     }
     if (Hive.isBoxOpen(AppConstants.autoBackupStateBox)) {
       await Hive.box<bool>(AppConstants.autoBackupStateBox).clear();
+    }
+    if (Hive.isBoxOpen(AppConstants.backupRunLeaseBox)) {
+      await Hive.box<String>(AppConstants.backupRunLeaseBox).clear();
     }
   }
 }

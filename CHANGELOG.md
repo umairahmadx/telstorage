@@ -78,6 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Prevented directory auto-backup from adopting a same-named root-level cloud file for a nested file with a different tree-relative path.
 - Enforced the directory backup scan file cap inside large single directories instead of only between directories.
 - Normalized directory backup source paths in backup health summaries so Windows backslash and trailing-slash paths report the correct backed-up files and sizes.
+- Cleared download, share, upload-resume, pending-action, and backup-lease boxes on logout/account reset so prior-account work never resumes.
 - Restored folder-share task status transitions to `sharing` while the folder ZIP uploads.
 - Removed `dart:io` runtime dependencies from Web-reachable audio/video playback, document viewing, sharing, and QR download paths.
 - Formatted all Dart sources under `lib/` and `test/` with the CI Dart formatter and split large files into helpers/extensions to keep every file under the 500-line limit.

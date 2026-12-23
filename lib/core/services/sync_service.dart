@@ -281,9 +281,9 @@ class SyncService {
 
     final partition = await _metadata.fetchFolderPartition(folderId);
     if (partition == null) {
-      // Partition fetch returned null; preserve local state without cleaning.
-      await _hive.setFolderPartitionMessageId(folderId, cloudMessageId);
-      return true;
+      // Partition fetch failed; preserve local state and leave ETag unset so
+      // the next sync retries instead of treating the folder as cached.
+      return false;
     }
 
     final List<FileRecord> records = [];

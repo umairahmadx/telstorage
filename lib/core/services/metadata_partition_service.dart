@@ -55,10 +55,13 @@ class MetadataPartitionService {
         LruFolderCacheService.instance.get(folderId);
     if (existingPartition == null &&
         meta.folderPartitionsMap.containsKey(folderId)) {
-      try {
-        existingPartition =
-            await fetchFolderPartition(folderId, () async => meta);
-      } catch (_) {}
+      existingPartition =
+          await fetchFolderPartition(folderId, () async => meta);
+      if (existingPartition == null) {
+        throw StateError(
+          'Failed to load metadata partition for folder $folderId',
+        );
+      }
     }
     existingPartition ??=
         FolderPartition(folderId: folderId, messageId: 0, files: []);
@@ -105,10 +108,13 @@ class MetadataPartitionService {
         LruFolderCacheService.instance.get(folderId);
     if (existingPartition == null &&
         meta.folderPartitionsMap.containsKey(folderId)) {
-      try {
-        existingPartition =
-            await fetchFolderPartition(folderId, () async => meta);
-      } catch (_) {}
+      existingPartition =
+          await fetchFolderPartition(folderId, () async => meta);
+      if (existingPartition == null) {
+        throw StateError(
+          'Failed to load metadata partition for folder $folderId',
+        );
+      }
     }
     if (existingPartition == null) return;
 

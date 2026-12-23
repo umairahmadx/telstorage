@@ -297,7 +297,7 @@ flutter build apk --release --split-per-abi
 | Windows | Supported with limitations | Same feature set as Linux; notifications use the Windows toast plugin. Build and release artifacts are validated by the Windows CI job. |
 | macOS | Best effort | Host project exists; not part of the CI platform matrix. |
 
-CI validates static analysis, formatting, architecture guardrails, the full test suite, and release builds for Web, Linux, Windows, and Android. iOS and macOS require platform-specific signing environments and are not built in CI.
+CI validates static analysis, formatting, architecture guardrails, the full test suite, and release builds for Web, Linux, Windows, and Android. Desktop CI builds also produce installers: a Linux `.deb` package and a Windows Inno Setup `.exe` installer. Web builds are installable as a PWA when served over HTTPS. iOS and macOS require platform-specific signing environments and are not built in CI.
 
 ### Building desktop and web targets
 
@@ -435,7 +435,7 @@ TelStorage follows [semantic versioning](https://semver.org/):
 
 | Symptom | Check |
 |---|---|
-| `Network error` during login | `SCRIPT_URL` in `.env`; Apps Script deployed with `Anyone` access; user row exists in the `users` sheet |
+| `Network error: Instance of 'NotInitializedError'` or "Login is not configured" | `.env` was not bundled/loaded; set `SCRIPT_URL` in `.env` or rebuild with `--dart-define=SCRIPT_URL=...`; ensure Apps Script is deployed with `Anyone` access and the user row exists in the `users` sheet |
 | `Chat not found` | Channel ID starts with `-100`; bot is a channel member |
 | `Failed to pin message` | Bot has administrator permission to pin and delete messages |
 | Uploads stall or fail repeatedly | Telegram 429 backoff; network stability; available device storage; check diagnostics logs |

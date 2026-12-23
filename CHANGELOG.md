@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - First-class Web, Linux, and Windows platform handling, including a desktop navigation rail for wide windows, platform capability gating, and platform-specific notification settings for Android, iOS/macOS, Linux, Windows, and Web.
 - Web fallbacks for media playback and document/image viewing via in-memory downloads, user-triggered downloads, in-memory folder ZIP export, byte-backed sharing and storage.to uploads, and blob-based local subtitles.
 - CI release build jobs for Web, Linux, and Windows.
+- Linux `.deb` and Windows Inno Setup installer packaging scripts with CI artifacts for desktop installs.
 
 ### Changed
 
@@ -86,6 +87,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Aligned debounced metadata sync category keys with direct metadata updates so archives, documents, and uncategorized files update the same category buckets.
 - Re-queued completed public-share records that are missing a share URL instead of treating them as active shares and ignoring the share action.
 - Preserved shared Telegram metadata messages, chunks, and thumbnails during storage reconciliation when a surviving local file still references the same payload as an orphaned partition entry.
+- Kept backfill pending when a backup rule is disabled mid-run so cancelled uploads are not marked complete.
+- Stopped login from surfacing `NotInitializedError` when `.env` is missing by reading `SCRIPT_URL` safely and reporting a clear configuration message (with `--dart-define=SCRIPT_URL=...` fallback).
 - Cleared download, share, upload-resume, pending-action, and backup-lease boxes on logout/account reset so prior-account work never resumes.
 - Folded rename/move metadata updates into pending debounced additions so rapid post-upload edits are not overwritten by stale file snapshots.
 - Restored folder-share task status transitions to `sharing` while the folder ZIP uploads.

@@ -11,8 +11,17 @@ class AppConstants {
 
   // ── Environment & API Endpoints ──────────────────────────────────────────
 
-  /// Google Apps Script URL — loaded dynamically from .env.
-  static String get scriptUrl => dotenv.env['SCRIPT_URL'] ?? '';
+  /// Google Apps Script URL — loaded from .env or --dart-define, safe before dotenv loads.
+  static String get scriptUrl {
+    final loaded = dotenv.isInitialized ? dotenv.env['SCRIPT_URL'] : null;
+    return (loaded ?? const String.fromEnvironment('SCRIPT_URL')).trim();
+  }
+
+  /// Whether [scriptUrl] contains a real deployment URL rather than empty/placeholder values.
+  static bool get hasValidScriptUrl {
+    final url = scriptUrl;
+    return url.isNotEmpty && !url.contains('YOUR_');
+  }
 
   /// Telegram Bot API base URL — token is injected at runtime.
   static const String telegramApiBase = 'https://api.telegram.org/bot';

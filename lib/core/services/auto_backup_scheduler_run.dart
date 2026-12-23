@@ -195,7 +195,6 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
         label: verdict.label,
       );
     }
-
     // Keep the due flag armed until a run succeeds. Failures in scanning,
     // path setup, disk checks, or uploads can then be retried.
     final collected = await _activeService.collectDueAssets(
@@ -240,7 +239,6 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
         needsRetry: result.plan.capped,
       );
     }
-
     final pathResult = await _activeService.ensureBackupPath(
       rule.albumName,
       rule: rule,
@@ -252,7 +250,6 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
       );
     }
     final albumFolderId = pathResult.dataOrNull!.albumFolderId;
-
     final planned = <String, BackupUploadItem>{};
     final tasks = <UploadTask>[];
     final destFolders = <String, String>{};
@@ -324,7 +321,6 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
         needsRetry: result.plan.capped || alreadyActive > 0,
       );
     }
-
     tracker.total += tasks.length;
     final outcome = await _enqueueAndWatch(
       rule: rule,
@@ -374,6 +370,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
     final pending = planned.keys.toSet();
     final completedIds = <String>[];
     var failedTasks = 0;
+    var cancelledByDisable = false;
     final deadline = DateTime.now().add(_watchTimeout);
 
     while (pending.isNotEmpty && DateTime.now().isBefore(deadline)) {
@@ -381,6 +378,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
         for (final id in pending) {
           bloc.add(CancelUploadTask(id));
         }
+        cancelledByDisable = true;
         pending.clear();
         break;
       }
@@ -470,15 +468,18 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
     final complete = pending.isEmpty &&
         failedTasks == 0 &&
         !watermarkFailed &&
+        !cancelledByDisable &&
         allPlannedResolved &&
         !backfillPlanCapped;
     final label = watermarkFailed
         ? 'Backup uploaded, but completion could not be recorded'
-        : failedTasks > 0
-            ? '$failedTasks upload(s) failed'
-            : pending.isNotEmpty
-                ? '${pending.length} upload(s) still pending'
-                : 'Backed up $photos photos, $videos videos';
+        : cancelledByDisable
+            ? 'Backup cancelled because the rule was disabled'
+            : failedTasks > 0
+                ? '$failedTasks upload(s) failed'
+                : pending.isNotEmpty
+                    ? '${pending.length} upload(s) still pending'
+                    : 'Backed up $photos photos, $videos videos';
     final hasFailed = (photos == 0 && videos == 0 && failedTasks > 0) ||
         (tasks.isNotEmpty && completedIds.isEmpty && failedTasks > 0);
     return BackupRunOutcome(

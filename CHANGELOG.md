@@ -72,6 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Saved QR code images through the platform save helper so Android/iOS/desktop exports land in the user-accessible TelStorage folder instead of app-private documents storage.
 - Delayed revoking browser download object URLs so slower browsers finish starting downloads, and sanitized Windows reserved folder/file segment names before ZIP or local export.
 - Fixed the Unlimited downloads quota option on the share sheet so selecting it clears the configured download limit instead of being ignored as a cancelled menu selection.
+- Hardened video chunk cache folder names against `.`/`..` traversal, illegal characters, and Windows reserved device names.
 - Restored folder-share task status transitions to `sharing` while the folder ZIP uploads.
 - Removed `dart:io` runtime dependencies from Web-reachable audio/video playback, document viewing, sharing, and QR download paths.
 - Formatted all Dart sources under `lib/` and `test/` with the CI Dart formatter and split large files into helpers/extensions to keep every file under the 500-line limit.

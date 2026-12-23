@@ -6,6 +6,7 @@
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:telstorage/core/services/video_chunk_cache_manager.dart';
 
 void main() {
@@ -171,6 +172,27 @@ void main() {
 
       final cachedIndices = await manager.getCachedChunkIndices(fileId);
       expect(cachedIndices, equals({0, 2}));
+    });
+
+    test('TC-VCM-07: sanitizes traversal and Windows reserved fileIds safely',
+        () async {
+      expect(VideoChunkCacheManager.sanitizeFileId('.'), equals('unknown'));
+      expect(VideoChunkCacheManager.sanitizeFileId('..'), equals('unknown'));
+      expect(VideoChunkCacheManager.sanitizeFileId('CON'), equals('file_CON'));
+      expect(
+        VideoChunkCacheManager.sanitizeFileId('com1.part'),
+        equals('file_com1.part'),
+      );
+      expect(
+        VideoChunkCacheManager.sanitizeFileId('..\\..\\etc'),
+        isNot(contains('..')),
+      );
+
+      final saved = await manager.saveChunk('..', 0, Uint8List(8));
+      final base = await manager.getBaseDir();
+      expect(p.isWithin(base.path, saved.path), isTrue);
+      expect(saved.parent.path, equals(p.join(base.path, 'unknown')));
+      expect(saved.path.endsWith('chunk_0.part'), isTrue);
     });
   });
 }

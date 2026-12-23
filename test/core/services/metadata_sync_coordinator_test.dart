@@ -320,6 +320,50 @@ void main() {
       expect(recent.folderId, equals('folder_b'));
     });
 
+    test('TC-07: additions use canonical metadata category buckets', () async {
+      final files = [
+        {
+          'file_id': 'archive_file',
+          'name': 'backup.zip',
+          'metadata_file_id': 'm_archive',
+          'size_mb': 4.0,
+          'mime_type': 'application/zip',
+          'uploaded_at': DateTime.now().toIso8601String(),
+        },
+        {
+          'file_id': 'sheet_file',
+          'name': 'budget.xlsx',
+          'metadata_file_id': 'm_sheet',
+          'size_mb': 2.0,
+          'mime_type':
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'uploaded_at': DateTime.now().toIso8601String(),
+        },
+        {
+          'file_id': 'binary_file',
+          'name': 'blob.bin',
+          'metadata_file_id': 'm_binary',
+          'size_mb': 1.0,
+          'mime_type': 'application/octet-stream',
+          'uploaded_at': DateTime.now().toIso8601String(),
+        },
+      ];
+      for (final file in files) {
+        coordinator.enqueueAddFile(file, debounce: false);
+      }
+
+      await coordinator.flush();
+
+      final categories = mockMetadataService.currentMeta.categories;
+      expect(categories.containsKey('other'), isFalse);
+      expect(categories['archives']!.count, equals(1));
+      expect(categories['archives']!.sizeMb, equals(4.0));
+      expect(categories['documents']!.count, equals(1));
+      expect(categories['documents']!.sizeMb, equals(2.0));
+      expect(categories['others']!.count, equals(1));
+      expect(categories['others']!.sizeMb, equals(1.0));
+    });
+
     test(
         'TC-05: Updates (moves/renames) are coalesced into destination and source partitions',
         () async {

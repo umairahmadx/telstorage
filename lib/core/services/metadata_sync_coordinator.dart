@@ -366,12 +366,12 @@ class MetadataSyncCoordinator {
     if (mimeType.startsWith('image/')) return 'images';
     if (mimeType.startsWith('video/')) return 'videos';
     if (mimeType.startsWith('audio/')) return 'audio';
-    if (mimeType == 'application/pdf' ||
-        mimeType.contains('word') ||
-        mimeType.contains('document') ||
-        mimeType.contains('text/')) {
-      return 'documents';
-    }
-    return 'other';
+    final isDoc = mimeType == 'application/pdf' ||
+        const ['document', 'text', 'sheet', 'presentation']
+            .any(mimeType.contains);
+    if (isDoc) return 'documents';
+    final isArchive =
+        const ['zip', 'compressed', 'tar', 'rar', '7z'].any(mimeType.contains);
+    return isArchive ? 'archives' : 'others';
   }
 }

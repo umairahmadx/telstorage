@@ -149,8 +149,10 @@ class DownloadQueueService {
       currentStage: 'Waiting in queue…',
     ));
 
-    _activeCancellationTokens[file.fileId] = false;
-    _activePauseTokens[file.fileId] = false;
+    if (!_runningFileIds.contains(file.fileId)) {
+      _activeCancellationTokens[file.fileId] = false;
+      _activePauseTokens[file.fileId] = false;
+    }
     _processQueue();
   }
 
@@ -195,17 +197,16 @@ class DownloadQueueService {
     final job = _box.get(fileId);
     if (job == null) return;
 
-    if (job.status == 'queued' || job.status == 'paused') {
-      job.status = 'cancelled';
-      await job.save();
-    } else if (job.status == 'downloading') {
-      _activeCancellationTokens[fileId] = true;
+    final hasActiveRun = _runningFileIds.contains(fileId);
+    if (_activeStatuses.contains(job.status)) {
       job.status = 'cancelled';
       await job.save();
     }
+    if (hasActiveRun) {
+      _activeCancellationTokens[fileId] = true;
+    }
     TransferQueueService.instance
         .updateTask(fileId, status: TransferStatus.cancelled);
-    _runningFileIds.remove(fileId);
     _processQueue();
   }
 
@@ -279,12 +280,7 @@ class DownloadQueueService {
     }
   }
 
-  /// Clear all completed downloads from history
-  Future<void> clearCompletedHistory() async {
-    for (final job in completedJobs) {
-      await _box.delete(job.fileId);
-    }
-  }
+  Future<void> clearCompletedHistory() => clearCompleted();
 
   /// Restarts queued work after an app relaunch using persisted metadata.
   Future<void> resumePendingDownloads() async {
@@ -457,12 +453,14 @@ class DownloadQueueService {
         }
       } catch (e) {
         if (_isCancelled(fileId)) {
-          job.status = 'cancelled';
-          try {
-            await job.save();
-          } catch (_) {}
-          TransferQueueService.instance
-              .updateTask(fileId, status: TransferStatus.cancelled);
+          if (job.status != 'queued') {
+            job.status = 'cancelled';
+            try {
+              await job.save();
+            } catch (_) {}
+            TransferQueueService.instance
+                .updateTask(fileId, status: TransferStatus.cancelled);
+          }
         } else if (isPaused(fileId) || e.toString().contains('Paused')) {
           job.status = 'paused';
           try {
@@ -489,7 +487,9 @@ class DownloadQueueService {
         AppLogger.e('Download failed for ${job.name}: $e',
             tag: 'DownloadQueue', error: e, stackTrace: StackTrace.current);
       } finally {
-        _inFlightPolicies.remove(fileId);
+        if (job.status != 'queued') {
+          _inFlightPolicies.remove(fileId);
+        }
         _runningFileIds.remove(fileId);
         _activeCancellationTokens.remove(fileId);
         _activePauseTokens.remove(fileId);

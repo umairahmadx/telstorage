@@ -264,6 +264,62 @@ void main() {
       expect(mockPartitionService.removeCallCount, equals(0));
     });
 
+    test('TC-06: rename/move before flush folds into the pending addition',
+        () async {
+      mockMetadataService.currentMeta.folders.addAll([
+        Folder(
+          id: 'folder_a',
+          name: 'A',
+          createdAt: DateTime.now(),
+        ),
+        Folder(
+          id: 'folder_b',
+          name: 'B',
+          createdAt: DateTime.now(),
+        ),
+      ]);
+      coordinator.enqueueAddFile(
+        {
+          'file_id': 'fresh_file',
+          'name': 'draft.txt',
+          'folder_id': 'folder_a',
+          'metadata_file_id': 'meta_fresh',
+          'size_mb': 1.5,
+          'mime_type': 'text/plain',
+          'uploaded_at': DateTime.now().toIso8601String(),
+        },
+        debounce: false,
+      );
+      coordinator.enqueueUpdateFileRef(
+        FileRef(
+          fileId: 'fresh_file',
+          metaFileId: 'meta_fresh_renamed',
+          name: 'final.txt',
+          folderId: 'folder_b',
+          sizeMb: 1.5,
+          mimeType: 'text/plain',
+        ),
+        oldFolderId: 'folder_a',
+        folderChanged: true,
+        debounce: false,
+      );
+
+      await coordinator.flush();
+
+      expect(mockMetadataService.updateCallCount, equals(1));
+      expect(mockPartitionService.saveCallCount, equals(1));
+      expect(mockPartitionService.removeCallCount, equals(0));
+      expect(mockPartitionService.partitions['folder_a'], isNull);
+      final savedRef = mockPartitionService.partitions['folder_b']!
+          .firstWhere((ref) => ref.fileId == 'fresh_file');
+      expect(savedRef.name, equals('final.txt'));
+      expect(savedRef.metaFileId, equals('meta_fresh_renamed'));
+      final recent = mockMetadataService.currentMeta.recentFiles
+          .firstWhere((ref) => ref.fileId == 'fresh_file');
+      expect(recent.name, equals('final.txt'));
+      expect(recent.folderId, equals('folder_b'));
+    });
+
     test(
         'TC-05: Updates (moves/renames) are coalesced into destination and source partitions',
         () async {

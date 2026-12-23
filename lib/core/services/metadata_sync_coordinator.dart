@@ -78,8 +78,10 @@ class MetadataSyncCoordinator {
     bool debounce = true,
   }) {
     final fileId = fileData['file_id'] as String;
-    // If it was marked for removal previously, cancel out removal
+    // If it was marked for removal previously, cancel out removal. Any older
+    // pending update is superseded by this fresh addition snapshot.
     _pendingRemovals.remove(fileId);
+    _pendingUpdates.remove(fileId);
     _pendingAdditions[fileId] = Map<String, dynamic>.from(fileData);
 
     if (debounce) {
@@ -121,11 +123,36 @@ class MetadataSyncCoordinator {
     bool folderChanged = false,
     bool debounce = true,
   }) {
-    _pendingUpdates[ref.fileId] = _PendingUpdate(
-      ref: ref,
-      oldFolderId: oldFolderId,
-      folderChanged: folderChanged,
-    );
+    final pendingAddition = _pendingAdditions[ref.fileId];
+    if (pendingAddition != null) {
+      // The file has not reached remote metadata yet, so fold rename/move
+      // fields into the pending addition instead of flushing a stale copy.
+      pendingAddition['name'] = ref.name;
+      pendingAddition['folder_id'] = ref.folderId;
+      pendingAddition['metadata_file_id'] = ref.metaFileId;
+      if (ref.sizeMb != null) pendingAddition['size_mb'] = ref.sizeMb;
+      if (ref.mimeType != null) pendingAddition['mime_type'] = ref.mimeType;
+      if (ref.uploadedAt != null) {
+        pendingAddition['uploaded_at'] = ref.uploadedAt;
+      }
+      if (ref.chunkCount != null) {
+        pendingAddition['chunk_count'] = ref.chunkCount;
+      }
+      if (ref.sha256 != null) pendingAddition['sha256'] = ref.sha256;
+      if (ref.metadataMessageId != null) {
+        pendingAddition['metadata_message_id'] = ref.metadataMessageId;
+      }
+      if (ref.thumbnailFileId != null) {
+        pendingAddition['thumbnail_file_id'] = ref.thumbnailFileId;
+      }
+      _pendingUpdates.remove(ref.fileId);
+    } else {
+      _pendingUpdates[ref.fileId] = _PendingUpdate(
+        ref: ref,
+        oldFolderId: oldFolderId,
+        folderChanged: folderChanged,
+      );
+    }
 
     if (debounce) {
       _scheduleDebounce();

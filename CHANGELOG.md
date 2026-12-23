@@ -89,6 +89,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Preserved shared Telegram metadata messages, chunks, and thumbnails during storage reconciliation when a surviving local file still references the same payload as an orphaned partition entry.
 - Kept backfill pending when a backup rule is disabled mid-run so cancelled uploads are not marked complete.
 - Stopped login from surfacing `NotInitializedError` when `.env` is missing by reading `SCRIPT_URL` safely and reporting a clear configuration message (with `--dart-define=SCRIPT_URL=...` fallback).
+- Preserved shared per-file metadata messages when renaming or moving a deduplicated file that still has another local copy referencing the same remote metadata.
 - Cleared download, share, upload-resume, pending-action, and backup-lease boxes on logout/account reset so prior-account work never resumes.
 - Folded rename/move metadata updates into pending debounced additions so rapid post-upload edits are not overwritten by stale file snapshots.
 - Restored folder-share task status transitions to `sharing` while the folder ZIP uploads.

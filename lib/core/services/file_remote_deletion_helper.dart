@@ -12,6 +12,25 @@ import '../models/file_record.dart';
 import '../utils/app_logger.dart';
 import 'telegram_service.dart';
 
+/// Whether another local file references the same remote metadata message/file.
+bool isRemoteMetadataShared({
+  required String fileId,
+  int? metadataMessageId,
+  String? metadataFileId,
+}) {
+  if (!Hive.isBoxOpen(AppConstants.filesBox)) return false;
+  return Hive.box<FileRecord>(AppConstants.filesBox)
+      .values
+      .where((other) => other.fileId != fileId)
+      .any((other) =>
+          (metadataFileId != null &&
+              metadataFileId.isNotEmpty &&
+              other.metadataFileId == metadataFileId) ||
+          (metadataMessageId != null &&
+              metadataMessageId > 0 &&
+              other.metadataMessageId == metadataMessageId));
+}
+
 /// Deletes remote messages owned by [fileId] unless another local file still
 /// references the same metadata or content payload.
 Future<void> deleteRemoteFileMessages({
@@ -27,13 +46,11 @@ Future<void> deleteRemoteFileMessages({
           .where((other) => other.fileId != fileId)
           .toList()
       : const <FileRecord>[];
-  final metadataShared = otherFiles.any((other) =>
-      (metadataFileId != null &&
-          metadataFileId.isNotEmpty &&
-          other.metadataFileId == metadataFileId) ||
-      (metadataMessageId != null &&
-          metadataMessageId > 0 &&
-          other.metadataMessageId == metadataMessageId));
+  final metadataShared = isRemoteMetadataShared(
+    fileId: fileId,
+    metadataMessageId: metadataMessageId,
+    metadataFileId: metadataFileId,
+  );
   final contentShared = sha256Hash != null &&
       sha256Hash.isNotEmpty &&
       otherFiles.any((other) => other.sha256Hash == sha256Hash);

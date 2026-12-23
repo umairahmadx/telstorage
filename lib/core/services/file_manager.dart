@@ -207,7 +207,14 @@ class FileManagerService {
     final newMsgId = uploadResult['message_id'] as int;
     final newMetaFileId = uploadResult['file_id'] as String;
 
-    await _telegram.deleteMessage(record.metadataMessageId);
+    if (record.metadataMessageId > 0 &&
+        !isRemoteMetadataShared(
+          fileId: fileId,
+          metadataMessageId: record.metadataMessageId,
+          metadataFileId: record.metadataFileId,
+        )) {
+      await _telegram.deleteMessage(record.metadataMessageId);
+    }
     await _hive.updateFile(
       fileId,
       name: newName,
@@ -255,7 +262,14 @@ class FileManagerService {
     final newMsgId = uploadResult['message_id'] as int;
     final newMetaFileId = uploadResult['file_id'] as String;
 
-    await _telegram.deleteMessage(record.metadataMessageId);
+    if (record.metadataMessageId > 0 &&
+        !isRemoteMetadataShared(
+          fileId: fileId,
+          metadataMessageId: record.metadataMessageId,
+          metadataFileId: record.metadataFileId,
+        )) {
+      await _telegram.deleteMessage(record.metadataMessageId);
+    }
     await _hive.updateFile(
       fileId,
       folderId: newFolderId,

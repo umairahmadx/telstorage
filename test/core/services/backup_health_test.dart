@@ -96,6 +96,35 @@ void main() {
       expect(health.backedUpSizeMb, closeTo(3.0, 0.001));
     });
 
+    test('directory rules match Windows paths and boundary prefixes', () {
+      final rule = BackupRule(
+        id: 'dir:C:/Users/Me/Docs',
+        albumName: 'Docs',
+        kind: 'directory',
+        sourcePath: r'C:\Users\Me\Docs\',
+        albumFolderId: 'docs-folder',
+        lastResult: 'completed',
+      );
+      final health = backupHealthSummary(
+        rule: rule,
+        ledger: [
+          ledger(r'C:\Users\Me\Docs\a.pdf', destFileId: 'doc-a'),
+          ledger('C:/Users/Me/Docs/sub/b.pdf', destFileId: 'doc-b'),
+          ledger('C:/Users/Me/Docs2/c.pdf', destFileId: 'other-c'),
+          ledger('D:/Users/Me/Docs/d.pdf', destFileId: 'other-d'),
+        ],
+        allFiles: [
+          file('doc-a', 1),
+          file('doc-b', 2),
+          file('other-c', 5),
+          file('other-d', 5),
+        ],
+      );
+
+      expect(health.backedUpFiles, 2);
+      expect(health.backedUpSizeMb, closeTo(3.0, 0.001));
+    });
+
     test('an unscoped album rule reports zero rather than guessing', () {
       final health = backupHealthSummary(
         rule: albumRule(albumFolderId: null),

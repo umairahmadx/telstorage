@@ -59,6 +59,17 @@ class DocumentViewerCacheService {
     }
   }
 
+  /// Clears memory and invalidates in-flight downloads during cache reset.
+  void clearForCacheReset() {
+    final ids = {..._inFlightDownloads.keys, ..._inFlightWebDownloads.keys};
+    for (final id in ids) {
+      _evictionVersions[id] = (_evictionVersions[id] ?? 0) + 1;
+    }
+    _inFlightDownloads.clear();
+    _inFlightWebDownloads.clear();
+    _webMemoryCache.clear();
+  }
+
   /// Decodes UTF-8 text with a Latin-1 fallback for legacy encodings.
   static String decodeTextBytes(Uint8List bytes) {
     try {

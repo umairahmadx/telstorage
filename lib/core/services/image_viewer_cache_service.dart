@@ -63,6 +63,17 @@ class ImageViewerCacheService {
     }
   }
 
+  /// Clears memory and invalidates in-flight downloads during cache reset.
+  void clearForCacheReset() {
+    final ids = {..._inFlightDownloads.keys, ..._inFlightWebDownloads.keys};
+    for (final id in ids) {
+      _evictionVersions[id] = (_evictionVersions[id] ?? 0) + 1;
+    }
+    _inFlightDownloads.clear();
+    _inFlightWebDownloads.clear();
+    _webMemoryCache.clear();
+  }
+
   /// Validates whether a given FileRecord represents a viewable image.
   static bool isImageRecord(FileRecord file) {
     final mime = file.mimeType.toLowerCase();
@@ -142,7 +153,6 @@ class ImageViewerCacheService {
         tag: 'ImageViewerCacheService',
       );
     }
-
     return null;
   }
 
@@ -164,7 +174,6 @@ class ImageViewerCacheService {
       }
       final inFlight = _inFlightWebDownloads[file.fileId];
       if (inFlight != null) return inFlight;
-
       final version = _evictionVersions[file.fileId] ?? 0;
       final future = () async {
         try {
@@ -386,7 +395,6 @@ class ImageViewerCacheService {
         );
         return;
       }
-
       // If full file is not cached yet, check if thumbnail file is available
       final thumbPath = await ThumbnailHelper.cachedThumbnailPath(file.fileId);
       if (thumbPath != null && File(thumbPath).existsSync()) {
@@ -395,7 +403,6 @@ class ImageViewerCacheService {
         );
         return;
       }
-
       // Otherwise download to cache first then share
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -406,7 +413,6 @@ class ImageViewerCacheService {
           ),
         );
       }
-
       final downloaded = await downloadImageToCache(file, isPriority: true);
       if (downloaded != null) {
         await SharePlus.instance.share(
@@ -455,10 +461,8 @@ class ImageViewerCacheService {
         if (context.mounted) _showMessage(context, result.message);
         return result.success;
       }
-
       File? sourceFile = await getCachedImageFile(file);
       sourceFile ??= await downloadImageToCache(file, isPriority: true);
-
       if (sourceFile == null || !sourceFile.existsSync()) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -470,13 +474,11 @@ class ImageViewerCacheService {
         }
         return false;
       }
-
       final bytes = await sourceFile.readAsBytes();
       final result = await ServiceLocator.instance.downloadService.saveAndOpen(
         bytes,
         file.name,
       );
-
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

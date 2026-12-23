@@ -9,6 +9,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/app_logger.dart';
+import 'document_viewer_cache_service.dart';
+import 'image_viewer_cache_service.dart';
 import 'lru_folder_cache_service.dart';
 import 'service_locator.dart';
 import 'video_chunk_cache_manager.dart';
@@ -270,10 +272,13 @@ class AppCacheManager {
 
   /// Clears only the media thumbnail cache partition.
   Future<void> clearThumbnailCache() async {
-    if (kIsWeb) return;
     try {
       if (ServiceLocator.instance.isInitialized) {
         ServiceLocator.instance.thumbnailRepository.clearForCacheReset();
+      }
+      if (kIsWeb) {
+        notifyCacheChanged();
+        return;
       }
       final tempDir = await getTemporaryDirectory();
       final thumbDir = Directory('${tempDir.path}/thumbnails');
@@ -290,11 +295,16 @@ class AppCacheManager {
 
   /// Clears only the full-resolution image viewer cache partition.
   Future<void> clearImageCache() async {
-    if (kIsWeb) return;
     try {
+      ImageViewerCacheService.instance.clearForCacheReset();
+      if (kIsWeb) {
+        notifyCacheChanged();
+        return;
+      }
       final tempDir = await getTemporaryDirectory();
       final imageCacheDir = Directory('${tempDir.path}/image_cache');
       if (imageCacheDir.existsSync()) imageCacheDir.deleteSync(recursive: true);
+      notifyCacheChanged();
       AppLogger.i('Image cache partition cleared', tag: 'AppCacheManager');
     } catch (e) {
       AppLogger.e('Error clearing image cache: $e', tag: 'AppCacheManager');
@@ -340,8 +350,12 @@ class AppCacheManager {
 
   /// Clears only the cached PDF and document files.
   Future<void> clearDocumentCache() async {
-    if (kIsWeb) return;
     try {
+      DocumentViewerCacheService.instance.clearForCacheReset();
+      if (kIsWeb) {
+        notifyCacheChanged();
+        return;
+      }
       final tempDir = await getTemporaryDirectory();
       final docDir = Directory('${tempDir.path}/document_cache');
       if (docDir.existsSync()) docDir.deleteSync(recursive: true);

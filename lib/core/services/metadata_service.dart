@@ -341,14 +341,11 @@ class MetadataService {
         }
       }
 
-      final category = _category(mimeType);
-      latestMeta.categories[category]!.count =
-          (latestMeta.categories[category]!.count - 1).clamp(0, 999999);
-      latestMeta.categories[category]!.sizeMb =
-          (latestMeta.categories[category]!.sizeMb - sizeMb).clamp(
-        0.0,
-        double.infinity,
-      );
+      final catStat = latestMeta.categories[_category(mimeType)];
+      if (catStat != null) {
+        catStat.count = (catStat.count - 1).clamp(0, 999999);
+        catStat.sizeMb = (catStat.sizeMb - sizeMb).clamp(0.0, double.infinity);
+      }
 
       await update(latestMeta);
     });

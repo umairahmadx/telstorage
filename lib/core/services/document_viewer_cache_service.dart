@@ -17,6 +17,7 @@ import 'package:telstorage/core/services/app_cache_manager.dart';
 import 'package:telstorage/core/services/service_locator.dart';
 import 'package:telstorage/core/services/telegram_rate_limiter.dart';
 import 'package:telstorage/core/utils/app_logger.dart';
+import 'package:telstorage/core/utils/file_id_sanitizer.dart';
 
 /// Singleton service responsible for caching and editing documents.
 class DocumentViewerCacheService {
@@ -154,7 +155,8 @@ class DocumentViewerCacheService {
       cacheDir.createSync(recursive: true);
     }
     final ext = p.extension(file.name);
-    return File('${cacheDir.path}/${file.fileId}$ext');
+    final safeId = sanitizeFileIdForStorage(file.fileId);
+    return File('${cacheDir.path}/$safeId$ext');
   }
 
   /// Evicts cached document bytes/file for [fileId].
@@ -168,8 +170,9 @@ class DocumentViewerCacheService {
       final tempDir = await getTemporaryDirectory();
       final cacheDir = Directory('${tempDir.path}/document_cache');
       if (!cacheDir.existsSync()) return;
+      final safeId = sanitizeFileIdForStorage(fileId);
       for (final entity in cacheDir.listSync().whereType<File>()) {
-        if (p.basenameWithoutExtension(entity.path) != fileId) continue;
+        if (p.basenameWithoutExtension(entity.path) != safeId) continue;
         try {
           entity.deleteSync();
         } catch (_) {}

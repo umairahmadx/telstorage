@@ -187,5 +187,40 @@ void main() {
       final target = await service.getCacheTargetFile(file);
       expect(target.existsSync(), isFalse);
     });
+
+    test('getCacheTargetFile sanitizes traversal and Windows reserved ids',
+        () async {
+      final service = DocumentViewerCacheService.instance;
+      final traversal = FileRecord(
+        fileId: '..',
+        name: 'eviltxt.pdf',
+        metadataMessageId: 2,
+        sizeMb: 0.1,
+        mimeType: 'application/pdf',
+        uploadedAt: DateTime.now(),
+        chunkCount: 1,
+        sha256Hash: 'hash',
+      );
+
+      final traversalTarget = await service.getCacheTargetFile(traversal);
+      expect(traversalTarget.parent.path, endsWith('document_cache'));
+      expect(traversalTarget.uri.pathSegments.last, equals('unknown.pdf'));
+      await traversalTarget.writeAsBytes([1, 2], flush: true);
+      await service.evict('..');
+      expect(traversalTarget.existsSync(), isFalse);
+
+      final reserved = FileRecord(
+        fileId: 'CON',
+        name: 'note.txt',
+        metadataMessageId: 3,
+        sizeMb: 0.1,
+        mimeType: 'text/plain',
+        uploadedAt: DateTime.now(),
+        chunkCount: 1,
+        sha256Hash: 'hash',
+      );
+      final reservedTarget = await service.getCacheTargetFile(reserved);
+      expect(reservedTarget.uri.pathSegments.last, equals('file_CON.txt'));
+    });
   });
 }

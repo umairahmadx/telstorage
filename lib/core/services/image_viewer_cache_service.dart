@@ -16,6 +16,7 @@ import 'package:share_plus/share_plus.dart';
 import '../models/file_record.dart';
 import '../utils/app_logger.dart';
 import '../utils/app_mime_helper.dart';
+import '../utils/file_id_sanitizer.dart';
 import '../utils/media_preview_helper.dart';
 import '../utils/thumbnail_helper_native.dart'
     if (dart.library.js_interop) '../utils/thumbnail_helper_web.dart';
@@ -96,7 +97,8 @@ class ImageViewerCacheService {
     }.contains(cleanExt);
     final safeExt =
         isConvertedToJpeg ? '.jpg' : (ext.isNotEmpty ? ext : '.jpg');
-    return File('${cacheDir.path}/${file.fileId}$safeExt');
+    final safeId = sanitizeFileIdForStorage(file.fileId);
+    return File('${cacheDir.path}/$safeId$safeExt');
   }
 
   /// Checks if a full-resolution image is already cached on disk or downloaded.
@@ -229,8 +231,9 @@ class ImageViewerCacheService {
       final tempDir = await getTemporaryDirectory();
       final cacheDir = Directory('${tempDir.path}/image_cache');
       if (cacheDir.existsSync()) {
+        final safeId = sanitizeFileIdForStorage(fileId);
         final matches = cacheDir.listSync().whereType<File>().where(
-              (f) => p.basenameWithoutExtension(f.path) == fileId,
+              (f) => p.basenameWithoutExtension(f.path) == safeId,
             );
         for (final f in matches) {
           try {

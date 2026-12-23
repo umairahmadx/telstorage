@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb, ValueNotifier;
 import 'package:path_provider/path_provider.dart';
 import '../utils/app_logger.dart';
+import '../utils/file_id_sanitizer.dart';
 
 /// Singleton manager responsible for caching, atomic writing, and LRU pruning
 /// of partitioned video chunks on local disk.
@@ -44,56 +45,9 @@ class VideoChunkCacheManager {
     return base;
   }
 
-  static const _windowsReservedNames = {
-    'CON',
-    'PRN',
-    'AUX',
-    'NUL',
-    'COM1',
-    'COM2',
-    'COM3',
-    'COM4',
-    'COM5',
-    'COM6',
-    'COM7',
-    'COM8',
-    'COM9',
-    'LPT1',
-    'LPT2',
-    'LPT3',
-    'LPT4',
-    'LPT5',
-    'LPT6',
-    'LPT7',
-    'LPT8',
-    'LPT9',
-  };
-
   /// Generates a filesystem-safe folder name for any arbitrary opaque fileId.
-  static String sanitizeFileId(String fileId) {
-    var clean = fileId
-        .trim()
-        .replaceAll('..', '')
-        .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
-        .replaceAll(RegExp(r'_+'), '_');
-
-    while (clean.startsWith('_') ||
-        clean.startsWith('.') ||
-        clean.startsWith(' ')) {
-      clean = clean.substring(1).trim();
-    }
-    while (clean.endsWith('_') || clean.endsWith('.') || clean.endsWith(' ')) {
-      clean = clean.substring(0, clean.length - 1).trim();
-    }
-
-    if (clean.isEmpty) return 'unknown';
-
-    final stem = clean.split('.').first.trim().toUpperCase();
-    if (_windowsReservedNames.contains(stem)) {
-      clean = 'file_$clean';
-    }
-    return clean;
-  }
+  static String sanitizeFileId(String fileId) =>
+      sanitizeFileIdForStorage(fileId);
 
   /// Resolves the dedicated subfolder for a specific video file's chunks.
   Future<Directory> getChunkDir(String fileId) async {

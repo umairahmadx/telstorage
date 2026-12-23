@@ -74,6 +74,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed the Unlimited downloads quota option on the share sheet so selecting it clears the configured download limit instead of being ignored as a cancelled menu selection.
 - Hardened video chunk cache folder names against `.`/`..` traversal, illegal characters, and Windows reserved device names.
 - Sanitized thumbnail cache file identifiers so traversal segments and Windows reserved device names cannot escape the thumbnails cache directory.
+- Sanitized document and image viewer cache identifiers (including eviction matching) so viewer cache files cannot escape their cache partitions or use invalid Windows names.
 - Restored folder-share task status transitions to `sharing` while the folder ZIP uploads.
 - Removed `dart:io` runtime dependencies from Web-reachable audio/video playback, document viewing, sharing, and QR download paths.
 - Formatted all Dart sources under `lib/` and `test/` with the CI Dart formatter and split large files into helpers/extensions to keep every file under the 500-line limit.

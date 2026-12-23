@@ -196,5 +196,40 @@ void main() {
         reason: 'evicted image must not be re-written by in-flight download',
       );
     });
+
+    test('TC-05: getCacheTargetFile sanitizes traversal and reserved ids',
+        () async {
+      final service = ImageViewerCacheService.instance;
+      final traversal = FileRecord(
+        fileId: '..',
+        name: 'photo.jpg',
+        metadataMessageId: 13,
+        sizeMb: 0.5,
+        mimeType: 'image/jpeg',
+        uploadedAt: DateTime(2026, 1, 1),
+        chunkCount: 1,
+        sha256Hash: 'hash',
+      );
+
+      final target = await service.getCacheTargetFile(traversal);
+      expect(target.parent.path, endsWith('image_cache'));
+      expect(target.uri.pathSegments.last, equals('unknown.jpg'));
+      await target.writeAsBytes([1, 2], flush: true);
+      await service.evict('..');
+      expect(target.existsSync(), isFalse);
+
+      final reserved = FileRecord(
+        fileId: 'NUL',
+        name: 'image.png',
+        metadataMessageId: 14,
+        sizeMb: 0.5,
+        mimeType: 'image/png',
+        uploadedAt: DateTime(2026, 1, 1),
+        chunkCount: 1,
+        sha256Hash: 'hash',
+      );
+      final reservedTarget = await service.getCacheTargetFile(reserved);
+      expect(reservedTarget.uri.pathSegments.last, equals('file_NUL.png'));
+    });
   });
 }

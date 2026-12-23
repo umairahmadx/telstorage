@@ -13,6 +13,57 @@ import 'package:path_provider/path_provider.dart';
 class ThumbnailHelper {
   static int _videoSourceCounter = 0;
 
+  static const _windowsReservedNames = {
+    'CON',
+    'PRN',
+    'AUX',
+    'NUL',
+    'COM1',
+    'COM2',
+    'COM3',
+    'COM4',
+    'COM5',
+    'COM6',
+    'COM7',
+    'COM8',
+    'COM9',
+    'LPT1',
+    'LPT2',
+    'LPT3',
+    'LPT4',
+    'LPT5',
+    'LPT6',
+    'LPT7',
+    'LPT8',
+    'LPT9',
+  };
+
+  /// Normalizes a file identifier into a safe cache filename base.
+  static String sanitizeCacheFileId(String fileId) {
+    var clean = fileId
+        .trim()
+        .replaceAll('..', '')
+        .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
+        .replaceAll(RegExp(r'_+'), '_');
+
+    while (clean.startsWith('_') ||
+        clean.startsWith('.') ||
+        clean.startsWith(' ')) {
+      clean = clean.substring(1).trim();
+    }
+    while (clean.endsWith('_') || clean.endsWith('.') || clean.endsWith(' ')) {
+      clean = clean.substring(0, clean.length - 1).trim();
+    }
+
+    if (clean.isEmpty) return 'unknown';
+
+    final stem = clean.split('.').first.trim().toUpperCase();
+    if (_windowsReservedNames.contains(stem)) {
+      clean = 'file_$clean';
+    }
+    return clean;
+  }
+
   static Future<String> prepareVideoSource(Uint8List bytes, String name) async {
     final tempDir = await getTemporaryDirectory();
     final baseName = name.replaceAll('\\', '/').split('/').last;
@@ -39,22 +90,25 @@ class ThumbnailHelper {
 
   static Future<String?> cachedThumbnailPath(String fileId) async {
     final tempDir = await getTemporaryDirectory();
-    final jpgFile = File('${tempDir.path}/thumbnails/$fileId.jpg');
+    final safeId = sanitizeCacheFileId(fileId);
+    final jpgFile = File('${tempDir.path}/thumbnails/$safeId.jpg');
     return jpgFile.existsSync() ? jpgFile.path : null;
   }
 
   static Future<String> cacheThumbnail(String fileId, Uint8List bytes) async {
     final tempDir = await getTemporaryDirectory();
+    final safeId = sanitizeCacheFileId(fileId);
     final directory = Directory('${tempDir.path}/thumbnails');
     await directory.create(recursive: true);
-    final file = File('${directory.path}/$fileId.jpg');
+    final file = File('${directory.path}/$safeId.jpg');
     await file.writeAsBytes(bytes);
     return file.path;
   }
 
   static Future<String?> cachedVideoThumbnailPath(String fileId) async {
     final tempDir = await getTemporaryDirectory();
-    final jpgFile = File('${tempDir.path}/video_thumbs/$fileId.jpg');
+    final safeId = sanitizeCacheFileId(fileId);
+    final jpgFile = File('${tempDir.path}/video_thumbs/$safeId.jpg');
     return jpgFile.existsSync() ? jpgFile.path : null;
   }
 
@@ -85,9 +139,10 @@ class ThumbnailHelper {
   static Future<void> deleteCachedThumbnail(String fileId) async {
     try {
       final tempDir = await getTemporaryDirectory();
-      final jpgFile = File('${tempDir.path}/thumbnails/$fileId.jpg');
+      final safeId = sanitizeCacheFileId(fileId);
+      final jpgFile = File('${tempDir.path}/thumbnails/$safeId.jpg');
       if (jpgFile.existsSync()) await jpgFile.delete();
-      final vJpgFile = File('${tempDir.path}/video_thumbs/$fileId.jpg');
+      final vJpgFile = File('${tempDir.path}/video_thumbs/$safeId.jpg');
       if (vJpgFile.existsSync()) await vJpgFile.delete();
     } catch (_) {}
   }

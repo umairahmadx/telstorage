@@ -116,6 +116,19 @@ class ThumbnailRepository {
     _pendingQueue.clear();
   }
 
+  /// Discards cached thumbnails and blocks in-flight requests from repopulating
+  /// memory or disk after a user cache clear.
+  void clearForCacheReset() {
+    clearMemoryCache();
+    for (final req in _inFlightRequests.values) {
+      req.isCancelled = true;
+      req.isEvicted = true;
+      if (!req.completer.isCompleted) {
+        req.completer.complete(null);
+      }
+    }
+  }
+
   /// Cancels an unfulfilled thumbnail request when its widget scrolls off-screen.
   void cancelThumbnailRequest(String fileId) {
     // 1. Remove from pending queue

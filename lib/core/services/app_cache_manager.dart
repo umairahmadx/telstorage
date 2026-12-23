@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/app_logger.dart';
 import 'lru_folder_cache_service.dart';
+import 'service_locator.dart';
 import 'video_chunk_cache_manager.dart';
 
 /// Data model representing storage utilization across segregated cache partitions.
@@ -271,6 +272,9 @@ class AppCacheManager {
   Future<void> clearThumbnailCache() async {
     if (kIsWeb) return;
     try {
+      if (ServiceLocator.instance.isInitialized) {
+        ServiceLocator.instance.thumbnailRepository.clearForCacheReset();
+      }
       final tempDir = await getTemporaryDirectory();
       final thumbDir = Directory('${tempDir.path}/thumbnails');
       final videoThumbDir = Directory('${tempDir.path}/video_thumbs');

@@ -314,8 +314,15 @@ class ThumbnailRepository {
       }
     } finally {
       _activeCount--;
-      _inFlightRequests.remove(file.fileId);
-      _activeDownloads.remove(file.fileId);
+      if (identical(_inFlightRequests[file.fileId], request)) {
+        _inFlightRequests.remove(file.fileId);
+      }
+      if (identical(
+        _activeDownloads[file.fileId],
+        request.completer.future,
+      )) {
+        _activeDownloads.remove(file.fileId);
+      }
       _pumpQueue();
     }
   }

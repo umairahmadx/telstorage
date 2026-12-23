@@ -1,0 +1,240 @@
+/*
+ * File: storage_reconciler_shared_payload_test.dart
+ * Description: Regression tests ensuring storage reconciliation does not purge remote metadata/chunks shared with surviving local files.
+ */
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
+import 'package:telstorage/core/constants/app_constants.dart';
+import 'package:telstorage/core/models/app_metadata.dart';
+import 'package:telstorage/core/models/file_record.dart';
+import 'package:telstorage/core/models/folder_partition.dart';
+import 'package:telstorage/core/models/folder_record.dart';
+import 'package:telstorage/core/services/hive_service.dart';
+import 'package:telstorage/core/services/metadata_service.dart';
+import 'package:telstorage/core/services/storage_reconciler.dart';
+import 'package:telstorage/core/services/telegram_rate_limiter.dart';
+import 'package:telstorage/core/services/telegram_service.dart';
+import 'package:telstorage/core/utils/connectivity.dart';
+
+class _ReconcileTelegram extends TelegramService {
+  final List<int> deletedMessageIds = [];
+  String metadataJson = '{"chunks": []}';
+
+  @override
+  Future<Uint8List> downloadByFileId(
+    String fileId, [
+    RequestPriority priority = RequestPriority.normal,
+  ]) async {
+    return Uint8List.fromList(utf8.encode(metadataJson));
+  }
+
+  @override
+  Future<void> deleteMessages(List<int> messageIds) async {
+    deletedMessageIds.addAll(messageIds);
+  }
+}
+
+class _ReconcileMetadata extends MetadataService {
+  AppMetadata meta;
+  final Map<String, FolderPartition> partitions;
+  final List<List<FileRef>> updatedPartitions = [];
+
+  _ReconcileMetadata(
+    this.meta,
+    this.partitions,
+    TelegramService telegram,
+  ) : super(telegram);
+
+  @override
+  Future<AppMetadata> fetch() async => meta;
+
+  @override
+  Future<FolderPartition?> fetchFolderPartition(String folderId) async =>
+      partitions[folderId];
+
+  @override
+  Future<void> updatePartitionFiles(
+    AppMetadata meta,
+    String folderId,
+    List<FileRef> files,
+  ) async {
+    updatedPartitions.add(List<FileRef>.from(files));
+  }
+
+  @override
+  Future<void> update(AppMetadata meta) async {
+    this.meta = meta;
+  }
+}
+
+FileRecord _localFile({
+  required String id,
+  required int metadataMessageId,
+  required String metadataFileId,
+  required String sha256,
+}) {
+  return FileRecord(
+    fileId: id,
+    name: '$id.bin',
+    metadataMessageId: metadataMessageId,
+    metadataFileId: metadataFileId,
+    sizeMb: 1,
+    mimeType: 'application/octet-stream',
+    uploadedAt: DateTime(2026),
+    chunkCount: 1,
+    sha256Hash: sha256,
+  );
+}
+
+FileRef _orphanRef({
+  String id = 'orphan',
+  required int metadataMessageId,
+  required String metadataFileId,
+  String? sha256,
+}) {
+  return FileRef(
+    fileId: id,
+    metaFileId: metadataFileId,
+    name: '$id.bin',
+    metadataMessageId: metadataMessageId,
+    sizeMb: 1,
+    sha256: sha256,
+  );
+}
+
+AppMetadata _metadata() => AppMetadata(
+      owner: 'owner@example.com',
+      storageUsedMb: 1,
+      totalFiles: 1,
+      metadataMessageId: 1,
+      folders: <Folder>[],
+      folderPartitionsMap: {
+        AppConstants.rootFolderPartitionId: 100,
+      },
+      recentFiles: <FileRef>[],
+      categories: <String, CategoryStat>{},
+      lastSynced: DateTime(2026),
+    );
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Directory tempDir;
+  late Box<FileRecord> filesBox;
+  late Box<FolderRecord> foldersBox;
+  late _ReconcileTelegram telegram;
+
+  setUp(() async {
+    tempDir = await Directory.systemTemp.createTemp('storage_reconcile_');
+    Hive.init(tempDir.path);
+    if (!Hive.isAdapterRegistered(0)) {
+      Hive.registerAdapter(FileRecordAdapter());
+    }
+    if (!Hive.isAdapterRegistered(1)) {
+      Hive.registerAdapter(FolderRecordAdapter());
+    }
+    filesBox = await Hive.openBox<FileRecord>(AppConstants.filesBox);
+    foldersBox = await Hive.openBox<FolderRecord>(AppConstants.foldersBox);
+    telegram = _ReconcileTelegram();
+    Connectivity.mockConnectionStatus = true;
+  });
+
+  tearDown(() async {
+    Connectivity.mockConnectionStatus = null;
+    await filesBox.close();
+    await foldersBox.close();
+    await Hive.close();
+    if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+  });
+
+  test('dedupe-linked orphan keeps shared metadata and chunks', () async {
+    await HiveService.instance.saveFile(_localFile(
+      id: 'original',
+      metadataMessageId: 50,
+      metadataFileId: 'shared_meta',
+      sha256: 'same_hash',
+    ));
+    final meta = _metadata();
+    final metadata = _ReconcileMetadata(
+      meta,
+      {
+        AppConstants.rootFolderPartitionId: FolderPartition(
+          folderId: AppConstants.rootFolderPartitionId,
+          messageId: 100,
+          files: [
+            _orphanRef(
+              metadataMessageId: 50,
+              metadataFileId: 'shared_meta',
+              sha256: 'same_hash',
+            ),
+          ],
+        ),
+      },
+      telegram,
+    );
+    telegram.metadataJson = jsonEncode({
+      'chunks': [
+        {'message_id': 70}
+      ],
+      'thumbnail_message_id': 71
+    });
+
+    final reconciler = StorageReconciler(
+      metadata,
+      telegram,
+      HiveService.instance,
+    );
+    await reconciler.reconcileAndCleanRemoteStorage();
+
+    expect(telegram.deletedMessageIds, isEmpty);
+    expect(metadata.updatedPartitions.single, isEmpty);
+  });
+
+  test('copy orphan removes its metadata but keeps shared chunks', () async {
+    await HiveService.instance.saveFile(_localFile(
+      id: 'original',
+      metadataMessageId: 50,
+      metadataFileId: 'original_meta',
+      sha256: 'same_hash',
+    ));
+    final meta = _metadata();
+    final metadata = _ReconcileMetadata(
+      meta,
+      {
+        AppConstants.rootFolderPartitionId: FolderPartition(
+          folderId: AppConstants.rootFolderPartitionId,
+          messageId: 100,
+          files: [
+            _orphanRef(
+              metadataMessageId: 60,
+              metadataFileId: 'copy_meta',
+              sha256: null,
+            ),
+          ],
+        ),
+      },
+      telegram,
+    );
+    telegram.metadataJson = jsonEncode({
+      'sha256': 'same_hash',
+      'chunks': [
+        {'message_id': 70}
+      ],
+      'thumbnail_message_id': 71,
+    });
+
+    final reconciler = StorageReconciler(
+      metadata,
+      telegram,
+      HiveService.instance,
+    );
+    await reconciler.reconcileAndCleanRemoteStorage();
+
+    expect(telegram.deletedMessageIds, equals([60]));
+  });
+}

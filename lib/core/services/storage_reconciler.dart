@@ -63,8 +63,24 @@ class StorageReconciler {
           tag: 'StorageReconciler');
 
       final appMeta = await _metadata.fetch();
-      final localFileIds = _hive.allFiles.map((f) => f.fileId).toSet();
+      final localFiles = _hive.allFiles;
+      final localFileIds = localFiles.map((f) => f.fileId).toSet();
       final localFolderIds = _hive.allFolders.map((f) => f.id).toSet();
+      final protectedMetadataMessageIds = <int>{};
+      final protectedMetaFileIds = <String>{};
+      final protectedContentHashes = <String>{};
+      for (final file in localFiles) {
+        if (file.metadataMessageId > 0) {
+          protectedMetadataMessageIds.add(file.metadataMessageId);
+        }
+        final metaFileId = file.metadataFileId;
+        if (metaFileId != null && metaFileId.isNotEmpty) {
+          protectedMetaFileIds.add(metaFileId);
+        }
+        if (file.sha256Hash.isNotEmpty) {
+          protectedContentHashes.add(file.sha256Hash);
+        }
+      }
 
       // Read protected files from pending actions
       final Set<String> protectedFileIds = {};
@@ -130,27 +146,44 @@ class StorageReconciler {
             cleanedFileNames.add(ref.name);
             partitionModified = true;
 
-            if (ref.metadataMessageId != null && ref.metadataMessageId! > 0) {
+            final metadataProtected = (ref.metadataMessageId != null &&
+                    protectedMetadataMessageIds
+                        .contains(ref.metadataMessageId)) ||
+                protectedMetaFileIds.contains(ref.metaFileId);
+            final contentProtected = metadataProtected ||
+                (ref.sha256 != null &&
+                    ref.sha256!.isNotEmpty &&
+                    protectedContentHashes.contains(ref.sha256));
+
+            if (!metadataProtected &&
+                ref.metadataMessageId != null &&
+                ref.metadataMessageId! > 0) {
               messageIdsToPurge.add(ref.metadataMessageId!);
             }
 
             // Attempt to retrieve chunks
-            if (ref.metaFileId.isNotEmpty) {
+            if (!metadataProtected && ref.metaFileId.isNotEmpty) {
               try {
                 final bytes = await _telegram.downloadByFileId(ref.metaFileId);
                 final metaJson =
                     jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-                final chunks = metaJson['chunks'] as List? ?? [];
-                for (final chunk in chunks) {
-                  final cId = chunk['message_id'];
-                  if (cId is int && cId > 0) {
-                    messageIdsToPurge.add(cId);
-                    chunksDeleted++;
+                final metaHash = metaJson['sha256'] as String?;
+                final sharedContent = contentProtected ||
+                    (metaHash != null &&
+                        protectedContentHashes.contains(metaHash));
+                if (!sharedContent) {
+                  final chunks = metaJson['chunks'] as List? ?? [];
+                  for (final chunk in chunks) {
+                    final cId = chunk['message_id'];
+                    if (cId is int && cId > 0) {
+                      messageIdsToPurge.add(cId);
+                      chunksDeleted++;
+                    }
                   }
-                }
-                final thumbMsgId = metaJson['thumbnail_message_id'];
-                if (thumbMsgId is int && thumbMsgId > 0) {
-                  messageIdsToPurge.add(thumbMsgId);
+                  final thumbMsgId = metaJson['thumbnail_message_id'];
+                  if (thumbMsgId is int && thumbMsgId > 0) {
+                    messageIdsToPurge.add(thumbMsgId);
+                  }
                 }
               } catch (e) {
                 AppLogger.w(

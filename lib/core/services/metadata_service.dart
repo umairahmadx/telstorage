@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../constants/app_constants.dart';
 import '../models/app_metadata.dart';
 import '../models/folder_partition.dart';
@@ -17,16 +18,14 @@ import 'telegram_service.dart';
 /// Manages the pinned .metadata.json on Telegram.
 class MetadataService {
   final TelegramService _telegram;
-  late final MetadataPartitionService _partitionService;
+  final MetadataPartitionService _partitionService;
   MetadataPartitionService get partitionService => _partitionService;
-  static const _storage = SecureStorage.instance;
-
+  final FlutterSecureStorage _storage;
   // Mutex lock to prevent parallel upload race conditions on metadata index
   Future<void>? _activeLock;
-
-  MetadataService(this._telegram) {
-    _partitionService = MetadataPartitionService(_telegram);
-  }
+  MetadataService(this._telegram, {FlutterSecureStorage? storage})
+      : _storage = storage ?? SecureStorage.instance,
+        _partitionService = MetadataPartitionService(_telegram);
 
   Future<T> _synchronized<T>(Future<T> Function() action) async {
     final previousLock = _activeLock;
@@ -126,7 +125,12 @@ class MetadataService {
     if (oldMsgId > 0 && oldMsgId != newMsgId) {
       AppLogger.d('Deleting old metadata message: $oldMsgId',
           tag: 'MetadataService');
-      await _telegram.deleteMessage(oldMsgId);
+      try {
+        await _telegram.deleteMessage(oldMsgId);
+      } catch (e) {
+        AppLogger.w('Could not delete old metadata message $oldMsgId: $e',
+            tag: 'MetadataService');
+      }
     }
 
     meta.metadataMessageId = newMsgId;
@@ -476,7 +480,6 @@ class MetadataService {
     // Restore metadataMessageId from secure storage
     final msgIdStr = await _storage.read(key: 'metadata_message_id');
     meta.metadataMessageId = int.tryParse(msgIdStr ?? '') ?? 0;
-
     AppLogger.d('Metadata fetched — ${meta.recentFiles.length} recent file(s)',
         tag: 'MetadataService');
     return meta;

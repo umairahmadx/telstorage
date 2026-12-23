@@ -91,6 +91,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stopped login from surfacing `NotInitializedError` when `.env` is missing by reading `SCRIPT_URL` safely and reporting a clear configuration message (with `--dart-define=SCRIPT_URL=...` fallback).
 - Preserved shared per-file metadata messages when renaming or moving a deduplicated file that still has another local copy referencing the same remote metadata.
 - Queued a background metadata sync when instant deduplication links a file but the metadata index update fails, instead of silently leaving the copy out of the remote catalog.
+- Treated failure to delete the previous metadata message as non-fatal after the new metadata file is uploaded, pinned, and persisted.
 - Cleared download, share, upload-resume, pending-action, and backup-lease boxes on logout/account reset so prior-account work never resumes.
 - Folded rename/move metadata updates into pending debounced additions so rapid post-upload edits are not overwritten by stale file snapshots.
 - Restored folder-share task status transitions to `sharing` while the folder ZIP uploads.

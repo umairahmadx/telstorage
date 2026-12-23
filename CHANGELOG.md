@@ -79,6 +79,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Enforced the directory backup scan file cap inside large single directories instead of only between directories.
 - Normalized directory backup source paths in backup health summaries so Windows backslash and trailing-slash paths report the correct backed-up files and sizes.
 - Failed partition saves instead of overwriting an unreadable folder partition with only the incoming refs, and failed removals instead of silently leaving stale refs after a transient fetch error.
+- Preserved shared Telegram metadata, chunks, and thumbnails when deleting a deduplicated or copied file that still has another local copy referencing the same remote payload.
 - Cleared download, share, upload-resume, pending-action, and backup-lease boxes on logout/account reset so prior-account work never resumes.
 - Folded rename/move metadata updates into pending debounced additions so rapid post-upload edits are not overwritten by stale file snapshots.
 - Restored folder-share task status transitions to `sharing` while the folder ZIP uploads.

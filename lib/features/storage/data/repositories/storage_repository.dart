@@ -239,6 +239,7 @@ class StorageRepository implements StorageRepositoryContract {
                     'sizeMb': file.sizeMb,
                     'mimeType': file.mimeType,
                     'folderId': file.folderId,
+                    'sha256': file.sha256Hash,
                   })
               .toList(),
         },

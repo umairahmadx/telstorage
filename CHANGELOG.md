@@ -76,6 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sanitized thumbnail cache file identifiers so traversal segments and Windows reserved device names cannot escape the thumbnails cache directory.
 - Sanitized document and image viewer cache identifiers (including eviction matching) so viewer cache files cannot escape their cache partitions or use invalid Windows names.
 - Prevented directory auto-backup from adopting a same-named root-level cloud file for a nested file with a different tree-relative path.
+- Enforced the directory backup scan file cap inside large single directories instead of only between directories.
 - Restored folder-share task status transitions to `sharing` while the folder ZIP uploads.
 - Removed `dart:io` runtime dependencies from Web-reachable audio/video playback, document viewing, sharing, and QR download paths.
 - Formatted all Dart sources under `lib/` and `test/` with the CI Dart formatter and split large files into helpers/extensions to keep every file under the 500-line limit.

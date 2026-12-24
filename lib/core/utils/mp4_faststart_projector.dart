@@ -269,7 +269,13 @@ class Mp4FastStartProjector {
   ///
   /// Returns `false` if any stco offset would overflow 32-bit unsigned range.
   static bool _patchChunkOffsets(Uint8List data, int end, int delta) {
-    return _patchRecursive(data, 8, end, delta);
+    final limit = end < data.length ? end : data.length;
+    if (limit < 8) return false;
+    final headerSize =
+        data.length >= 16 && ByteData.sublistView(data).getUint32(0) == 1
+            ? 16
+            : 8;
+    return _patchRecursive(data, headerSize, limit, delta);
   }
 
   static bool _patchRecursive(Uint8List data, int start, int end, int delta) {

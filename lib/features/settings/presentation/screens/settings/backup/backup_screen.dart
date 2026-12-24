@@ -5,6 +5,8 @@
  * delete action, and the same expandable per-source settings.
  */
 
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
@@ -48,16 +50,27 @@ class _BackupScreenState extends State<BackupScreen> {
   /// Prevents overlapping manual runs.
   bool _isBackingUp = false;
 
+  /// Periodic tick re-evaluating time/network/charger-dependent status.
+  int _statusRefreshToken = 0;
+  Timer? _statusRefreshTimer;
+
   @override
   void initState() {
     super.initState();
     _ownsViewModel = widget.viewModel == null;
     _vm = widget.viewModel ?? BackupSourcesViewModel();
     _vm.addListener(_onVmChanged);
+    _statusRefreshTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) {
+        if (mounted) setState(() => _statusRefreshToken++);
+      },
+    );
   }
 
   @override
   void dispose() {
+    _statusRefreshTimer?.cancel();
     _vm.removeListener(_onVmChanged);
     if (_ownsViewModel) _vm.dispose();
     super.dispose();
@@ -314,6 +327,7 @@ class _BackupScreenState extends State<BackupScreen> {
               onEnabledChanged: (value) => _toggleRule(rule, value),
               onRemove: () => _removeRule(rule),
               onMutate: (change) => _mutate(rule.id, change),
+              refreshToken: _statusRefreshToken,
             ),
             const SizedBox(height: 12),
           ],

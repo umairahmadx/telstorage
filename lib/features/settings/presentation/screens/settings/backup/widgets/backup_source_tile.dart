@@ -38,6 +38,9 @@ class BackupSourceTile extends StatefulWidget {
   /// Persists a settings mutation and refreshes the surface.
   final Future<void> Function(void Function(BackupRule rule) change) onMutate;
 
+  /// Incremented by the parent when live status should be re-evaluated.
+  final int refreshToken;
+
   /// Constructs a BackupSourceTile.
   const BackupSourceTile({
     super.key,
@@ -48,6 +51,7 @@ class BackupSourceTile extends StatefulWidget {
     required this.onEnabledChanged,
     required this.onRemove,
     required this.onMutate,
+    this.refreshToken = 0,
   });
 
   @override
@@ -91,6 +95,7 @@ class _BackupSourceTileState extends State<BackupSourceTile> {
       widget.viewModel.isRunInProgress,
       progress?.completed,
       progress?.total,
+      widget.refreshToken,
     ].join('|');
   }
 

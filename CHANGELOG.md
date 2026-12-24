@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Allowed skip-policy downloads to re-enqueue when the previous completed download file is missing on disk, not just bypassing the conflict probe.
 - Prevented upload deduplication from linking new files to existing records whose metadata file id was empty or whitespace-only.
 - Stopped completed download records with deleted local files from being treated as conflicts on native platforms, so skip-policy downloads can restore missing files.
 - Protected remote partitions and snapshot files referenced by pending folder create/delete actions during storage reconciliation, preventing premature purges and double metadata count adjustments.

@@ -66,15 +66,16 @@ class DownloadQueueService {
       _inFlightPolicies[fileId] ?? DownloadConflictPolicy.overwrite;
 
   /// Checks whether a file with the given record already exists in download history or on disk.
+  bool _completedJobMatches(DownloadJob job, String? subpath) {
+    if (!kIsWeb && job.subpath != subpath) return false;
+    final path = job.localPath;
+    return kIsWeb || path == null || checkLocalFileExists(path);
+  }
+
   Future<bool> checkFileConflict(FileRecord file, {String? subpath}) async {
     final job = _box.get(file.fileId);
-    if (job != null && job.isComplete) {
-      final path = job.localPath;
-      if (kIsWeb) return true;
-      if (job.subpath == subpath &&
-          (path == null || checkLocalFileExists(path))) {
-        return true;
-      }
+    if (job != null && job.isComplete && _completedJobMatches(job, subpath)) {
+      return true;
     }
     return !kIsWeb && await doesTargetFileExist(file.name, subpath: subpath);
   }
@@ -106,7 +107,6 @@ class DownloadQueueService {
   }) async {
     _inFlightPolicies[file.fileId] = policy;
     final existingJob = _box.get(file.fileId);
-
     if (existingJob != null) {
       if (existingJob.status == 'queued' ||
           existingJob.status == 'downloading') {
@@ -114,7 +114,7 @@ class DownloadQueueService {
       }
       if (existingJob.isComplete) {
         if (policy == DownloadConflictPolicy.skip &&
-            (kIsWeb || existingJob.subpath == subpath)) {
+            _completedJobMatches(existingJob, subpath)) {
           AppLogger.i('Skipping existing download: ${file.name}',
               tag: 'DownloadQueue');
           return;

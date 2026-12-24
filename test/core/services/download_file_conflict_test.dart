@@ -398,6 +398,52 @@ void main() {
           await queueService.checkFileConflict(file, subpath: 'image'), isTrue);
     });
 
+    test('skip policy re-enqueues completed job when local file is gone',
+        () async {
+      final unique = DateTime.now().microsecondsSinceEpoch;
+      final file = FileRecord(
+        fileId: 'conflict_skip_missing_$unique',
+        name: 'skip_missing_$unique.pdf',
+        mimeType: 'application/pdf',
+        sizeMb: 1.0,
+        uploadedAt: DateTime.now(),
+        metadataMessageId: 107,
+        chunkCount: 1,
+        sha256Hash: 'hash7',
+      );
+      await HiveService.instance.saveFile(file);
+      final localFile = File('${tempDir.path}/skip_missing_$unique.pdf');
+      await localFile.writeAsBytes([1, 2, 3]);
+      await downloadsBox.put(
+        file.fileId,
+        DownloadJob(
+          fileId: file.fileId,
+          name: file.name,
+          mimeType: file.mimeType,
+          sizeMb: file.sizeMb,
+          status: 'completed',
+          progress: 1.0,
+          subpath: 'documents',
+          localPath: localFile.path,
+          addedAt: DateTime.now(),
+        ),
+      );
+      await localFile.delete();
+
+      await queueService.enqueueDownload(
+        file,
+        subpath: 'documents',
+        policy: DownloadConflictPolicy.skip,
+      );
+
+      expect(downloadsBox.get(file.fileId)!.status, isNot('completed'));
+      expect(
+        TransferQueueService.instance.tasks.any((t) => t.id == file.fileId),
+        isTrue,
+      );
+      await Future.delayed(const Duration(milliseconds: 100));
+    });
+
     test('enqueueDownload updates subpath when reusing a completed job',
         () async {
       final file = FileRecord(

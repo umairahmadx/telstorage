@@ -65,12 +65,11 @@ class UploadDeduplicator {
       (f) =>
           f.sha256Hash == hash &&
           (f.sizeMb - sizeMb).abs() < 0.01 &&
-          f.metadataFileId != null,
+          (f.metadataFileId?.trim().isNotEmpty ?? false),
       orElse: () => FileRecord.empty(),
     );
-    if (existingFile.fileId.isEmpty || existingFile.metadataFileId == null) {
-      return null;
-    }
+    if (existingFile.fileId.isEmpty) return null;
+    final metadataFileId = existingFile.metadataFileId!.trim();
 
     AppLogger.i(
         'Duplicate file hash detected for $name — linking existing remote chunks instantly!',
@@ -87,7 +86,7 @@ class UploadDeduplicator {
       'chunk_count': existingFile.chunkCount,
       'uploaded_at': DateTime.now().toIso8601String(),
       'metadata_message_id': existingFile.metadataMessageId,
-      'metadata_file_id': existingFile.metadataFileId,
+      'metadata_file_id': metadataFileId,
       if (existingFile.thumbnailFileId != null)
         'thumbnail_file_id': existingFile.thumbnailFileId,
     };

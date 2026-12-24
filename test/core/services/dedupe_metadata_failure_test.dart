@@ -55,6 +55,38 @@ void main() {
     if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
   });
 
+  test('does not dedupe against a record with an empty metadata file id',
+      () async {
+    await HiveService.instance.saveFile(FileRecord(
+      fileId: 'broken_original',
+      name: 'broken.bin',
+      metadataMessageId: 12,
+      metadataFileId: '   ',
+      sizeMb: 1.0,
+      mimeType: 'application/octet-stream',
+      uploadedAt: DateTime(2026),
+      chunkCount: 1,
+      sha256Hash: 'same_hash',
+    ));
+
+    final result = await UploadDeduplicator(
+      HiveService.instance,
+      _FailingMetadataService(),
+    ).tryLink(
+      fileId: 'linked',
+      name: 'linked.bin',
+      folderId: null,
+      hash: 'same_hash',
+      sizeMb: 1.0,
+      mimeType: 'application/octet-stream',
+      skipGlobalMetadataUpdate: false,
+      onProgress: (progress, status) {},
+    );
+
+    expect(result, isNull);
+    expect(HiveService.instance.getFile('linked'), isNull);
+  });
+
   test('failed metadata update queues a pending add-file sync action',
       () async {
     await HiveService.instance.saveFile(FileRecord(

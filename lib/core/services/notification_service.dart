@@ -9,6 +9,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../models/transfer_task.dart';
 import '../utils/app_logger.dart';
 import 'notification_platform_details.dart';
+import 'notification_id_allocator.dart';
 
 /// Service to handle local push notifications for file transfers (uploads and downloads).
 class NotificationService {
@@ -48,6 +49,10 @@ class NotificationService {
   static void resetCompletionCountForTesting() => _completionCount = 0;
 
   static int _completionCount = 0;
+
+  /// Last completion notification id allocated during tests.
+  @visibleForTesting
+  static int? lastCompletionNotificationIdForTesting;
 
   /// Initialize notification settings for Android and iOS.
   Future<void> init() async {
@@ -449,8 +454,10 @@ class NotificationService {
     String? payload,
     List<AndroidNotificationAction>? actions,
   }) async {
+    final notificationId = nextCompletionNotificationId();
     if (recordCompletionForTesting) {
       _completionCount++;
+      lastCompletionNotificationIdForTesting = notificationId;
       return;
     }
     if (!_initialized && !_initAttempted) await init();
@@ -478,7 +485,7 @@ class NotificationService {
 
     try {
       await _notificationsPlugin.show(
-        id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        id: notificationId,
         title: title,
         body: body,
         notificationDetails: details,

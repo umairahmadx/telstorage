@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Allocated distinct 32-bit notification ids for completion notices posted within the same second, so rapid batch completions no longer overwrite each other.
 - Marked only the failing upload task as failed in the transfer queue when multiple queued files share the same name, instead of failing every task with that name.
 - Kept consuming pending auto-backup work when re-arming the iOS background schedule fails on app resume, and prevented resume callback failures from escaping as unhandled async errors.
 - Restored pending metadata additions, removals, and updates when the final pinned metadata update fails, so a transient upload error no longer drops the batch without a retry.

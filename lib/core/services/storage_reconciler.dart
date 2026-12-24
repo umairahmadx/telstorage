@@ -97,6 +97,21 @@ class StorageReconciler {
             if (p['folderId'] != null) {
               protectedFolderIds.add(p['folderId'].toString());
             }
+            if (p['id'] != null) {
+              protectedFolderIds.add(p['id'].toString());
+            }
+            if (p['folderIds'] is List) {
+              for (final id in p['folderIds'] as List) {
+                protectedFolderIds.add(id.toString());
+              }
+            }
+            if (p['fileSnapshots'] is List) {
+              for (final snap in p['fileSnapshots'] as List) {
+                if (snap is Map && snap['fileId'] != null) {
+                  protectedFileIds.add(snap['fileId'].toString());
+                }
+              }
+            }
             if (p['newFileId'] != null) {
               protectedFileIds.add(p['newFileId'].toString());
             }

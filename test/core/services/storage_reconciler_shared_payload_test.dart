@@ -14,6 +14,7 @@ import 'package:telstorage/core/models/app_metadata.dart';
 import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/models/folder_partition.dart';
 import 'package:telstorage/core/models/folder_record.dart';
+import 'package:telstorage/core/models/pending_action.dart';
 import 'package:telstorage/core/services/hive_service.dart';
 import 'package:telstorage/core/services/metadata_service.dart';
 import 'package:telstorage/core/services/storage_reconciler.dart';
@@ -127,6 +128,7 @@ void main() {
   late Directory tempDir;
   late Box<FileRecord> filesBox;
   late Box<FolderRecord> foldersBox;
+  late Box<PendingAction> pendingBox;
   late _ReconcileTelegram telegram;
 
   setUp(() async {
@@ -138,8 +140,14 @@ void main() {
     if (!Hive.isAdapterRegistered(1)) {
       Hive.registerAdapter(FolderRecordAdapter());
     }
+    if (!Hive.isAdapterRegistered(3)) {
+      Hive.registerAdapter(PendingActionAdapter());
+    }
     filesBox = await Hive.openBox<FileRecord>(AppConstants.filesBox);
     foldersBox = await Hive.openBox<FolderRecord>(AppConstants.foldersBox);
+    pendingBox =
+        await Hive.openBox<PendingAction>(AppConstants.pendingActionsBox);
+    await pendingBox.clear();
     telegram = _ReconcileTelegram();
     Connectivity.mockConnectionStatus = true;
   });
@@ -148,6 +156,7 @@ void main() {
     Connectivity.mockConnectionStatus = null;
     await filesBox.close();
     await foldersBox.close();
+    await pendingBox.close();
     await Hive.close();
     if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
   });
@@ -226,6 +235,108 @@ void main() {
     expect(telegram.deletedMessageIds, equals([200]));
     expect(meta.folderPartitionsMap.containsKey('orphan-folder'), isFalse);
     expect(report.partitionsCleaned, equals(1));
+  });
+
+  test('pending folder deletion protects nested partitions and snapshots',
+      () async {
+    await pendingBox.put(
+      'delete-parent',
+      PendingAction(
+        id: 'delete-parent',
+        actionType: AppConstants.actionDeleteFolder,
+        payload: {
+          'folderId': 'parent-folder',
+          'folderIds': ['parent-folder', 'child-folder'],
+          'fileSnapshots': [
+            {'fileId': 'snapshot-file'},
+          ],
+        },
+        timestamp: DateTime(2026),
+      ),
+    );
+    final meta = _metadata();
+    meta.folderPartitionsMap['parent-folder'] = 200;
+    meta.folderPartitionsMap['child-folder'] = 210;
+    final metadata = _ReconcileMetadata(
+      meta,
+      {
+        AppConstants.rootFolderPartitionId: FolderPartition(
+          folderId: AppConstants.rootFolderPartitionId,
+          messageId: 100,
+          files: const [],
+        ),
+        'parent-folder': FolderPartition(
+          folderId: 'parent-folder',
+          messageId: 200,
+          files: const [],
+        ),
+        'child-folder': FolderPartition(
+          folderId: 'child-folder',
+          messageId: 210,
+          files: [
+            _orphanRef(
+              id: 'snapshot-file',
+              metadataMessageId: 60,
+              metadataFileId: 'snapshot_meta',
+            ),
+          ],
+        ),
+      },
+      telegram,
+    );
+
+    final reconciler = StorageReconciler(
+      metadata,
+      telegram,
+      HiveService.instance,
+    );
+    final report = await reconciler.reconcileAndCleanRemoteStorage();
+
+    expect(telegram.deletedMessageIds, isEmpty);
+    expect(metadata.updatedPartitions, isEmpty);
+    expect(meta.folderPartitionsMap['child-folder'], equals(210));
+    expect(report.partitionsCleaned, equals(0));
+    expect(report.orphanedFilesCleaned, equals(0));
+  });
+
+  test('pending folder creation protects its remote partition', () async {
+    await pendingBox.put(
+      'create-folder',
+      PendingAction(
+        id: 'create-folder',
+        actionType: AppConstants.actionCreateFolder,
+        payload: {'id': 'new-folder', 'name': 'New', 'parentId': null},
+        timestamp: DateTime(2026),
+      ),
+    );
+    final meta = _metadata();
+    meta.folderPartitionsMap['new-folder'] = 220;
+    final metadata = _ReconcileMetadata(
+      meta,
+      {
+        AppConstants.rootFolderPartitionId: FolderPartition(
+          folderId: AppConstants.rootFolderPartitionId,
+          messageId: 100,
+          files: const [],
+        ),
+        'new-folder': FolderPartition(
+          folderId: 'new-folder',
+          messageId: 220,
+          files: const [],
+        ),
+      },
+      telegram,
+    );
+
+    final reconciler = StorageReconciler(
+      metadata,
+      telegram,
+      HiveService.instance,
+    );
+    await reconciler.reconcileAndCleanRemoteStorage();
+
+    expect(telegram.deletedMessageIds, isEmpty);
+    expect(meta.folderPartitionsMap['new-folder'], equals(220));
   });
 
   test('copy orphan removes its metadata but keeps shared chunks', () async {

@@ -415,7 +415,9 @@ class FileManagerService {
     required String newName,
     required String? targetFolderId,
   }) async {
-    final record = _hive.getFile(originalFileId);
+    // The optimistic local copy shares the source metadata until this queued
+    // sync runs. Fall back to it when the source was deleted in the meantime.
+    final record = _hive.getFile(originalFileId) ?? _hive.getFile(newFileId);
     if (record == null) return;
 
     final fileMeta = await _fetchFileMeta(

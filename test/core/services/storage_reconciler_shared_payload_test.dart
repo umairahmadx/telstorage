@@ -381,4 +381,56 @@ void main() {
 
     expect(telegram.deletedMessageIds, equals([60]));
   });
+
+  test('orphan purge decrements category counts and sizes', () async {
+    final meta = _metadata();
+    meta.totalFiles = 2;
+    meta.storageUsedMb = 5.0;
+    meta.categories = {
+      'images': CategoryStat(count: 1, sizeMb: 2.0),
+      'videos': CategoryStat(count: 1, sizeMb: 3.0),
+    };
+    final metadata = _ReconcileMetadata(
+      meta,
+      {
+        AppConstants.rootFolderPartitionId: FolderPartition(
+          folderId: AppConstants.rootFolderPartitionId,
+          messageId: 100,
+          files: [
+            FileRef(
+              fileId: 'orphan-image',
+              metaFileId: 'orphan-image-meta',
+              name: 'photo.jpg',
+              metadataMessageId: 60,
+              sizeMb: 2.0,
+              mimeType: 'image/jpeg',
+            ),
+            FileRef(
+              fileId: 'orphan-video',
+              metaFileId: 'orphan-video-meta',
+              name: 'clip.mp4',
+              metadataMessageId: 61,
+              sizeMb: 3.0,
+              mimeType: 'video/mp4',
+            ),
+          ],
+        ),
+      },
+      telegram,
+    );
+
+    final reconciler = StorageReconciler(
+      metadata,
+      telegram,
+      HiveService.instance,
+    );
+    await reconciler.reconcileAndCleanRemoteStorage();
+
+    expect(meta.totalFiles, equals(0));
+    expect(meta.storageUsedMb, equals(0.0));
+    expect(meta.categories['images']!.count, equals(0));
+    expect(meta.categories['images']!.sizeMb, equals(0.0));
+    expect(meta.categories['videos']!.count, equals(0));
+    expect(meta.categories['videos']!.sizeMb, equals(0.0));
+  });
 }

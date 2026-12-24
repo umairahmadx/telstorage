@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Decremented global category counts and sizes when storage reconciliation purges orphaned remote files, keeping category stats consistent with total file count and storage usage.
 - Fixed FastStart virtual projection of MP4/MOV files whose `moov` box uses a 64-bit extended size header, so chunk offsets are still patched instead of being left pointing into the old layout.
 - Restored persisted download and web-share tasks into the transfer queue during ServiceLocator startup, before initialization completed, so resumed transfers appear in active progress and notifications.
 - Allowed skip-policy downloads to re-enqueue when the previous completed download file is missing on disk, not just bypassing the conflict probe.

@@ -184,14 +184,17 @@ class MetadataSyncCoordinator {
       await previousFlush.catchError((_) {});
     }
 
+    var additions = <Map<String, dynamic>>[];
+    var removals = <_PendingRemoval>[];
+    var updates = <_PendingUpdate>[];
+    var metadataUpdateStarted = false;
     try {
       if (!hasPending) return;
 
       // Extract snapshots of pending changes
-      final additions =
-          List<Map<String, dynamic>>.from(_pendingAdditions.values);
-      final removals = List<_PendingRemoval>.from(_pendingRemovals.values);
-      final updates = List<_PendingUpdate>.from(_pendingUpdates.values);
+      additions = List<Map<String, dynamic>>.from(_pendingAdditions.values);
+      removals = List<_PendingRemoval>.from(_pendingRemovals.values);
+      updates = List<_PendingUpdate>.from(_pendingUpdates.values);
 
       _pendingAdditions.clear();
       _pendingRemovals.clear();
@@ -334,17 +337,56 @@ class MetadataSyncCoordinator {
       }
 
       // 4. Update Global Metadata pinned index on Telegram (Single update!)
+      metadataUpdateStarted = true;
       await _metadataService.update(latestMeta);
       AppLogger.i(
         'Coalesced metadata committed successfully (${affectedFolders.length} partitions updated)',
         tag: 'MetadataSyncCoordinator',
       );
     } catch (e) {
+      if (!metadataUpdateStarted) {
+        _restorePending(additions, removals, updates);
+      }
       AppLogger.e('Failed to commit coalesced metadata: $e',
           tag: 'MetadataSyncCoordinator', error: e);
       rethrow;
     } finally {
       completer.complete();
+    }
+  }
+
+  void _restorePending(
+    List<Map<String, dynamic>> additions,
+    List<_PendingRemoval> removals,
+    List<_PendingUpdate> updates,
+  ) {
+    for (final addition in additions) {
+      final id = addition['file_id'] as String?;
+      if (id == null ||
+          _pendingAdditions.containsKey(id) ||
+          _pendingRemovals.containsKey(id) ||
+          _pendingUpdates.containsKey(id)) {
+        continue;
+      }
+      _pendingAdditions[id] = addition;
+    }
+    for (final removal in removals) {
+      final id = removal.fileId;
+      if (_pendingAdditions.containsKey(id) ||
+          _pendingRemovals.containsKey(id) ||
+          _pendingUpdates.containsKey(id)) {
+        continue;
+      }
+      _pendingRemovals[id] = removal;
+    }
+    for (final update in updates) {
+      final id = update.ref.fileId;
+      if (_pendingAdditions.containsKey(id) ||
+          _pendingRemovals.containsKey(id) ||
+          _pendingUpdates.containsKey(id)) {
+        continue;
+      }
+      _pendingUpdates[id] = update;
     }
   }
 

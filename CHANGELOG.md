@@ -95,6 +95,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cleared the in-memory thumbnail cache and cancelled in-flight thumbnail repopulation when users clear the thumbnail cache partition.
 - Left folder partition sync uncached when a partition fetch fails so subsequent syncs retry instead of skipping the folder until its remote message changes.
 - Invalidated in-flight image and document viewer downloads on cache clear and cleared web viewer memory caches so cleared content cannot repopulate disk or RAM.
+- Preserved pending metadata sync mutations when a flush fails before committing the metadata index, so transient fetch or partition errors retry instead of dropping local changes.
 - Cleared download, share, upload-resume, pending-action, and backup-lease boxes on logout/account reset so prior-account work never resumes.
 - Folded rename/move metadata updates into pending debounced additions so rapid post-upload edits are not overwritten by stale file snapshots.
 - Restored folder-share task status transitions to `sharing` while the folder ZIP uploads.

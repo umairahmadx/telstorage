@@ -68,6 +68,17 @@ class _MockPartitionService extends MetadataPartitionService {
   }
 }
 
+class _FlakyFetchMetadataService extends _MockMetadataService {
+  bool Function() shouldFail;
+  _FlakyFetchMetadataService(super.currentMeta, this.shouldFail);
+
+  @override
+  Future<AppMetadata> fetch() async {
+    if (shouldFail()) throw Exception('transient fetch failure');
+    return super.fetch();
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -362,6 +373,48 @@ void main() {
       expect(categories['documents']!.sizeMb, equals(2.0));
       expect(categories['others']!.count, equals(1));
       expect(categories['others']!.sizeMb, equals(1.0));
+    });
+
+    test('TC-08: failed flush restores pending additions for retry', () async {
+      var failFetch = true;
+      final metadata = _FlakyFetchMetadataService(
+        mockMetadataService.currentMeta,
+        () => failFetch,
+      );
+      final retryCoordinator = MetadataSyncCoordinator(
+        metadata,
+        mockPartitionService,
+        debounceDuration: const Duration(milliseconds: 100),
+      );
+      addTearDown(retryCoordinator.dispose);
+
+      retryCoordinator.enqueueAddFile(
+        {
+          'file_id': 'retry_file',
+          'name': 'retry.txt',
+          'metadata_file_id': 'meta_retry',
+          'size_mb': 1.0,
+          'mime_type': 'text/plain',
+          'uploaded_at': DateTime.now().toIso8601String(),
+        },
+        debounce: false,
+      );
+
+      await expectLater(retryCoordinator.flush(), throwsA(isA<Exception>()));
+      expect(retryCoordinator.hasPending, isTrue);
+      expect(metadata.updateCallCount, equals(0));
+
+      failFetch = false;
+      await retryCoordinator.flush();
+
+      expect(retryCoordinator.hasPending, isFalse);
+      expect(metadata.updateCallCount, equals(1));
+      expect(metadata.currentMeta.totalFiles, equals(1));
+      expect(
+        mockPartitionService
+            .partitions[AppConstants.rootFolderPartitionId]?.single.fileId,
+        equals('retry_file'),
+      );
     });
 
     test(

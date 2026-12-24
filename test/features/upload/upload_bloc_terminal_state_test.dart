@@ -121,5 +121,43 @@ void main() {
           .firstWhere((t) => t.id == task.id);
       expect(queued.status, TransferStatus.cancelled);
     });
+
+    test('failed upload only marks the matching task when names repeat',
+        () async {
+      final now = DateTime.now();
+      TransferQueueService.instance.addTask(TransferTask(
+        id: 'dup_fail_task',
+        name: 'same.jpg',
+        type: TransferType.upload,
+        sizeMb: 1.0,
+        addedAt: now,
+        status: TransferStatus.uploading,
+      ));
+      TransferQueueService.instance.addTask(TransferTask(
+        id: 'dup_other_task',
+        name: 'same.jpg',
+        type: TransferType.upload,
+        sizeMb: 1.0,
+        addedAt: now,
+        status: TransferStatus.uploading,
+      ));
+
+      bloc.add(UploadFailed(
+        'upload failed',
+        fileName: 'same.jpg',
+        taskId: 'dup_fail_task',
+      ));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      final tasks = TransferQueueService.instance.tasks;
+      expect(
+        tasks.firstWhere((t) => t.id == 'dup_fail_task').status,
+        TransferStatus.failed,
+      );
+      expect(
+        tasks.firstWhere((t) => t.id == 'dup_other_task').status,
+        TransferStatus.uploading,
+      );
+    });
   });
 }

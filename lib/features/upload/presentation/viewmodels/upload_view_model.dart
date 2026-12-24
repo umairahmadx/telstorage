@@ -290,7 +290,7 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
           error: 'File inaccessible: ${task.name}',
         );
         _safeAdd(UploadFailed('File inaccessible: ${task.name}',
-            fileName: task.name));
+            fileName: task.name, taskId: task.id));
         return;
       }
       bytes = null;
@@ -307,7 +307,7 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
           error: 'Failed to read bytes for ${task.name}: $e',
         );
         _safeAdd(UploadFailed('File inaccessible: ${task.name}',
-            fileName: task.name));
+            fileName: task.name, taskId: task.id));
         return;
       }
     }
@@ -383,7 +383,8 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
             status: TransferStatus.failed,
             error: failure.message,
           );
-          _safeAdd(UploadFailed(failure.message, fileName: task.name));
+          _safeAdd(UploadFailed(failure.message,
+              fileName: task.name, taskId: task.id));
         }
     }
   }
@@ -415,8 +416,12 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
     _completedCount++;
     _activeWorkers--;
     final queue = TransferQueueService.instance;
+    final failedTaskId = event.taskId;
     for (final task in queue.tasks) {
-      if (task.name == event.fileName &&
+      final matches = failedTaskId != null
+          ? task.id == failedTaskId
+          : task.name == event.fileName;
+      if (matches &&
           task.status != TransferStatus.completed &&
           task.status != TransferStatus.cancelled &&
           task.status != TransferStatus.failed) {
@@ -425,6 +430,7 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
           status: TransferStatus.failed,
           error: event.message,
         );
+        if (failedTaskId != null) break;
       }
     }
     emit(UploadSingleError(fileName: event.fileName, message: event.message));

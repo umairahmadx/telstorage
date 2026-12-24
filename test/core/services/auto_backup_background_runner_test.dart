@@ -23,6 +23,10 @@ import 'package:telstorage/core/services/upload_service.dart';
 
 class _FakeBackupService extends AutoBackupService {
   final BackupUploadItem upload;
+  List<BackupUploadItem>? planUploads;
+  int skippedKnown = 0;
+  bool planCapped = false;
+  int skippedUnresolvable = 0;
   bool failWatermark = false;
   int watermarkCalls = 0;
 
@@ -50,7 +54,13 @@ class _FakeBackupService extends AutoBackupService {
   }) async {
     return Success(
       BackupCollectResult(
-        plan: BackupPlan(uploads: [upload], adoptions: const []),
+        plan: BackupPlan(
+          uploads: planUploads ?? [upload],
+          adoptions: const [],
+          skippedKnown: skippedKnown,
+          capped: planCapped,
+        ),
+        skippedUnresolvable: skippedUnresolvable,
       ),
     );
   }
@@ -284,6 +294,67 @@ void main() {
     expect(backup.watermarkCalls, 1);
     expect(rulesBox.get('camera')!.lastResult, 'failed');
     expect(ledgerBox.get(asset.assetId), isNull);
+  });
+
+  test('empty background run stamps completed outcome and skip counters',
+      () async {
+    final staleRunAt = DateTime(2020, 1, 1);
+    final staleRule = rule()
+      ..lastResult = 'failed'
+      ..lastRunAt = staleRunAt
+      ..lastFailedUploads = 1;
+    await rulesBox.put('camera', staleRule);
+    await stateBox.put(AppConstants.autoBackupDueKey, true);
+    final backup = _FakeBackupService(ledgerBox, upload)
+      ..planUploads = const []
+      ..skippedKnown = 2;
+    final uploads = _FakeUploadService();
+
+    final outcome = await runner(backup, uploads).run();
+
+    expect(outcome.status, BackupRunStatus.ran);
+    expect(outcome.needsRetry, isFalse);
+    expect(backup.watermarkCalls, 1);
+    expect(uploads.commitCalls, 0);
+    final stored = rulesBox.get('camera')!;
+    expect(stored.lastResult, 'completed');
+    expect(stored.lastFailedUploads, 0);
+    expect(stored.lastSkippedKnown, 2);
+    expect(stored.lastRunAt!.isAfter(staleRunAt), isTrue);
+    expect(stateBox.get(AppConstants.autoBackupDueKey), isFalse);
+  });
+
+  test('capped empty background run stamps partial and keeps retry armed',
+      () async {
+    await rulesBox.put('camera', rule());
+    await stateBox.put(AppConstants.autoBackupDueKey, true);
+    final backup = _FakeBackupService(ledgerBox, upload)
+      ..planUploads = const []
+      ..planCapped = true;
+    final uploads = _FakeUploadService();
+
+    final outcome = await runner(backup, uploads).run();
+
+    expect(outcome.status, BackupRunStatus.ran);
+    expect(outcome.needsRetry, isTrue);
+    expect(backup.watermarkCalls, 1);
+    expect(rulesBox.get('camera')!.lastResult, 'partial');
+    expect(stateBox.get(AppConstants.autoBackupDueKey), isTrue);
+  });
+
+  test('empty background run keeps retry armed when watermark fails', () async {
+    await rulesBox.put('camera', rule());
+    await stateBox.put(AppConstants.autoBackupDueKey, true);
+    final backup = _FakeBackupService(ledgerBox, upload)
+      ..planUploads = const []
+      ..failWatermark = true;
+
+    final outcome = await runner(backup, _FakeUploadService()).run();
+
+    expect(outcome.needsRetry, isTrue);
+    expect(backup.watermarkCalls, 1);
+    expect(rulesBox.get('camera')!.lastResult, isNull);
+    expect(stateBox.get(AppConstants.autoBackupDueKey), isTrue);
   });
 
   test('metadata commit failure preserves retry state and ledger safety',

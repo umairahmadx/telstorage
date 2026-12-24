@@ -260,13 +260,27 @@ class AutoBackupBackgroundRunner {
     }
     final result = collected.dataOrNull!;
     if (result.uploads.isEmpty) {
-      // Unreadable assets are permanent skips; only a capped batch means the
-      // next scheduled pass has more work (F2).
+      // Stamp the run so the dashboard reports the latest outcome and skips
+      // instead of leaving an older failure or run timestamp in place.
+      final watermark = await _backup.advanceWatermark(
+        rule: rule,
+        uploads: const [],
+        destFileIdsByAssetId: const {},
+        skippedKnown: result.plan.skippedKnown,
+        skippedBackfill: result.plan.skippedBackfill,
+        skippedCloudAdopted: result.plan.skippedCloudAdopted,
+        skippedOversized: result.plan.skippedOversized,
+        skippedType: result.plan.skippedType,
+        skippedUnreadable: result.skippedUnresolvable,
+        planCapped: result.plan.capped,
+      );
+      // Unreadable assets are permanent skips; only a capped batch or a failed
+      // watermark means the next scheduled pass has more work (F2).
       return BackupRunOutcome(
         status: BackupRunStatus.ran,
         label: 'Already up to date',
         skippedUnresolvable: result.skippedUnresolvable,
-        needsRetry: result.plan.capped,
+        needsRetry: result.plan.capped || watermark.isFailure,
       );
     }
 

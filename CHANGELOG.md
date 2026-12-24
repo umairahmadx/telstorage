@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Purged empty orphaned folder partitions during remote storage reconciliation instead of leaving their Telegram partition messages and catalog entries behind.
 - Released in-flight video streaming chunk tasks and cancelled the network subscription when a partial HTTP range completes early or the stream aborts, preventing duplicate chunk requests from waiting forever.
 - Fixed Web compilation of SVG image viewing by avoiding `dart:io` `File` in `flutter_svg`.
 - Replaced deprecated `dart:html` downloads with `package:web` / `dart:js_interop`.

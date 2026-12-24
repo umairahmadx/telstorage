@@ -129,11 +129,12 @@ class StorageReconciler {
         if (partition == null) continue;
 
         final survivingFiles = <FileRef>[];
-        bool partitionModified = false;
-
         final isOrphanFolder = pId != AppConstants.rootFolderPartitionId &&
             !localFolderIds.contains(pId) &&
             !protectedFolderIds.contains(pId);
+        // Mark orphan partitions modified even when they are empty so their
+        // remote message and catalog entry are purged, not left behind.
+        bool partitionModified = isOrphanFolder;
 
         for (final ref in partition.files) {
           final isOrphanFile = isOrphanFolder ||

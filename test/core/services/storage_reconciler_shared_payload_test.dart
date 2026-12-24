@@ -195,6 +195,39 @@ void main() {
     expect(metadata.updatedPartitions.single, isEmpty);
   });
 
+  test('removes an empty orphan folder partition and its catalog entry',
+      () async {
+    final meta = _metadata();
+    meta.folderPartitionsMap['orphan-folder'] = 200;
+    final metadata = _ReconcileMetadata(
+      meta,
+      {
+        AppConstants.rootFolderPartitionId: FolderPartition(
+          folderId: AppConstants.rootFolderPartitionId,
+          messageId: 100,
+          files: const [],
+        ),
+        'orphan-folder': FolderPartition(
+          folderId: 'orphan-folder',
+          messageId: 200,
+          files: const [],
+        ),
+      },
+      telegram,
+    );
+
+    final reconciler = StorageReconciler(
+      metadata,
+      telegram,
+      HiveService.instance,
+    );
+    final report = await reconciler.reconcileAndCleanRemoteStorage();
+
+    expect(telegram.deletedMessageIds, equals([200]));
+    expect(meta.folderPartitionsMap.containsKey('orphan-folder'), isFalse);
+    expect(report.partitionsCleaned, equals(1));
+  });
+
   test('copy orphan removes its metadata but keeps shared chunks', () async {
     await HiveService.instance.saveFile(_localFile(
       id: 'original',

@@ -2,7 +2,6 @@
  * File: download_queue_service.dart
  * Description: Manages concurrent downloads (max 3), queue lifecycle, pause/resume, and Hive state persistence across app restarts.
  */
-
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -26,14 +25,10 @@ import '../utils/native_save_stub.dart'
 class DownloadQueueService {
   final DownloadService _downloadService;
   final String _boxName;
-
   DownloadQueueService(this._downloadService, this._boxName);
-
   Box<DownloadJob> get _box => Hive.box<DownloadJob>(_boxName);
-
   final Map<String, bool> _activeCancellationTokens = {};
   final Map<String, bool> _activePauseTokens = {};
-
   final Map<String, DownloadConflictPolicy> _inFlightPolicies = {};
   // Track currently downloading futures to manage concurrency limit (max 3)
   final Set<String> _runningFileIds = {};
@@ -72,9 +67,14 @@ class DownloadQueueService {
 
   /// Checks whether a file with the given record already exists in download history or on disk.
   Future<bool> checkFileConflict(FileRecord file, {String? subpath}) async {
-    final existingJob = _box.get(file.fileId);
-    if (existingJob != null && existingJob.isComplete) {
-      if (kIsWeb || existingJob.subpath == subpath) return true;
+    final job = _box.get(file.fileId);
+    if (job != null && job.isComplete) {
+      final path = job.localPath;
+      if (kIsWeb) return true;
+      if (job.subpath == subpath &&
+          (path == null || checkLocalFileExists(path))) {
+        return true;
+      }
     }
     return !kIsWeb && await doesTargetFileExist(file.name, subpath: subpath);
   }

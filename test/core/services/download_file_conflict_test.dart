@@ -327,6 +327,47 @@ void main() {
       expect(await queueService.checkFileConflict(file), isTrue);
     });
 
+    test('checkFileConflict ignores completed jobs whose local file is gone',
+        () async {
+      final unique = DateTime.now().microsecondsSinceEpoch;
+      final file = FileRecord(
+        fileId: 'conflict_missing_$unique',
+        name: 'missing_$unique.pdf',
+        mimeType: 'application/pdf',
+        sizeMb: 1.0,
+        uploadedAt: DateTime.now(),
+        metadataMessageId: 106,
+        chunkCount: 1,
+        sha256Hash: 'hash6',
+      );
+      final localFile = File('${tempDir.path}/downloaded_$unique.pdf');
+      await localFile.writeAsBytes([1, 2, 3]);
+      await downloadsBox.put(
+        file.fileId,
+        DownloadJob(
+          fileId: file.fileId,
+          name: file.name,
+          mimeType: file.mimeType,
+          sizeMb: file.sizeMb,
+          status: 'completed',
+          progress: 1.0,
+          subpath: 'documents',
+          localPath: localFile.path,
+          addedAt: DateTime.now(),
+        ),
+      );
+
+      expect(
+        await queueService.checkFileConflict(file, subpath: 'documents'),
+        isTrue,
+      );
+      await localFile.delete();
+      expect(
+        await queueService.checkFileConflict(file, subpath: 'documents'),
+        isFalse,
+      );
+    });
+
     test('checkFileConflict scopes completed jobs to their subpath', () async {
       final file = FileRecord(
         fileId: 'conflict_subpath_1',

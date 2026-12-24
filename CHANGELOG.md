@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Preserved nested folder ancestry when restoring browser-selected backup items, so files from deeper backup subfolders no longer flatten to the source root.
 - Recorded completed no-op background backup runs so the dashboard updates its last-run outcome and skip counts instead of retaining an older failure or timestamp.
 - Kept blocking eligibility reasons ahead of stale last-run results in the backup source status card, so a source waiting for charger, network, permission, or its backup window no longer reads as ready simply because a previous run completed.
 - Prevented on-demand folder partition sync from restoring files whose folder deletion is still pending, matching full-sync protection for pending folder delete snapshots.

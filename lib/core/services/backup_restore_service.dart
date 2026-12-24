@@ -166,63 +166,120 @@ String _stripRootSegment(String subpath) {
   return idx == -1 ? '' : subpath.substring(idx + 1);
 }
 
-/// Returns the name of the backup source folder [folderId] sits under, or
-/// null when [folderId] is not inside a root `Backup` tree.
+/// Returns the id of the backup source folder [folderId] sits under, or null
+/// when [folderId] is not inside a root `Backup` tree.
 ///
-/// Used by the browser to offer Restore only for backup folders, and to name
-/// the restore destination after that source. The source is the direct child
-/// of the root `Backup` folder, not every ancestor on the way up.
-String? backupSourceNameForFolder({
+/// The source is the direct child of the root `Backup` folder, not every
+/// ancestor on the way up.
+String? backupSourceFolderIdForFolder({
   required String folderId,
   required List<FolderRecord> allFolders,
 }) {
   final byId = {for (final f in allFolders) f.id: f};
-  String? previousName;
   var current = byId[folderId];
   var depth = 0;
   while (current != null && depth < 64) {
     depth++;
     final parentId = current.parentId;
-    if (parentId == null) {
-      return current.name == 'Backup' && previousName != null
-          ? previousName
-          : null;
-    }
+    if (parentId == null) return null;
     final parent = byId[parentId];
     if (parent == null) return null;
     if (parent.name == 'Backup' && parent.parentId == null) {
-      // `current` is the direct child of Backup — the source folder.
-      return current.name;
+      return current.id;
     }
-    previousName = current.name;
     current = parent;
+  }
+  return null;
+}
+
+/// Returns the name of the backup source folder [folderId] sits under, or
+/// null when [folderId] is not inside a root `Backup` tree.
+///
+/// Used by the browser to offer Restore only for backup folders, and to name
+/// the restore destination after that source.
+String? backupSourceNameForFolder({
+  required String folderId,
+  required List<FolderRecord> allFolders,
+}) {
+  final sourceId = backupSourceFolderIdForFolder(
+    folderId: folderId,
+    allFolders: allFolders,
+  );
+  if (sourceId == null) return null;
+  for (final folder in allFolders) {
+    if (folder.id == sourceId) return folder.name;
   }
   return null;
 }
 
 /// Plans a restore of an arbitrary set of selected files/folders.
 ///
-/// [sourceRootId] is the backup source folder the selection sits within; its
-/// folder name is stripped from the traversal subpath so files keep their
-/// tree position under `Backup/<source>`.
+/// [sourceRootId], when supplied, rebases each selected item relative to the
+/// backup source folder so nested selections keep their full tree position
+/// under `Backup/<source>`.
 BackupRestorePlan planSelectionRestore({
   required Set<String> folderIds,
   required Set<String> fileIds,
   required List<FolderRecord> allFolders,
   required List<FileRecord> allFiles,
+  String? sourceRootId,
 }) {
-  final items = FolderTraversalService.resolveMultiSelection(
+  final rawItems = FolderTraversalService.resolveMultiSelection(
     folderIds: folderIds,
     fileIds: fileIds,
     allFolders: allFolders,
     allFiles: allFiles,
   );
+  final items = sourceRootId == null
+      ? rawItems
+      : _rebaseSelectionItems(rawItems, sourceRootId, allFolders);
   final stats = FolderTraversalService.calculateStats(items);
   return BackupRestorePlan(
     items: items,
     totalFiles: stats.totalFiles,
     totalSizeMb: stats.totalSizeMb,
   );
+}
+
+List<FolderFileItem> _rebaseSelectionItems(
+  List<FolderFileItem> items,
+  String sourceRootId,
+  List<FolderRecord> allFolders,
+) {
+  final byId = {for (final folder in allFolders) folder.id: folder};
+  return items.map((item) {
+    final relativeFolder = _relativePathFromSource(
+      item.file.folderId,
+      sourceRootId,
+      byId,
+    );
+    if (relativeFolder == null) return item;
+    final fileName = FolderTraversalService.sanitizeSegment(item.file.name);
+    return FolderFileItem(
+      file: item.file,
+      relativePath:
+          relativeFolder.isEmpty ? fileName : '$relativeFolder/$fileName',
+      subpath: relativeFolder,
+    );
+  }).toList();
+}
+
+String? _relativePathFromSource(
+  String? folderId,
+  String sourceRootId,
+  Map<String, FolderRecord> byId,
+) {
+  if (folderId == null) return null;
+  final segments = <String>[];
+  var current = byId[folderId];
+  var depth = 0;
+  while (current != null && depth < 64) {
+    depth++;
+    if (current.id == sourceRootId) return segments.reversed.join('/');
+    segments.add(FolderTraversalService.sanitizeSegment(current.name));
+    current = current.parentId == null ? null : byId[current.parentId];
+  }
+  return null;
 }
 
 /// Coordinates a whole-source restore with the offline and missing-source guards.

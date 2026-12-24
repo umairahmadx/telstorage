@@ -261,6 +261,42 @@ void main() {
       expect(summary.skipped, 0);
     });
 
+    test('nested selection restore keeps ancestry under the backup source',
+        () async {
+      final folders = [
+        folder('root', 'Backup'),
+        folder('cam', 'Camera', parentId: 'root'),
+        folder('year', '2024', parentId: 'cam'),
+        folder('trip', 'Trip', parentId: 'year'),
+      ];
+      final files = [
+        file('f1', 'a.jpg', 'trip'),
+        file('f2', 'b.jpg', 'year'),
+      ];
+      final plan = planSelectionRestore(
+        folderIds: const {'trip'},
+        fileIds: const {'f2'},
+        allFolders: folders,
+        allFiles: files,
+        sourceRootId: 'cam',
+      );
+
+      await enqueueBackupRestore(
+        plan: plan,
+        sourceName: 'Camera',
+        policy: DownloadConflictPolicy.keepBoth,
+        stripRootSegment: false,
+        enqueue: queue.enqueue,
+        checkConflict: queue.checkConflict,
+      );
+
+      final byId = {for (final c in queue.calls) c.fileId: c};
+      expect(byId['f1']!.subpath, 'Backup/Camera/2024/Trip',
+          reason: 'Nested folder ancestry must be preserved');
+      expect(byId['f2']!.subpath, 'Backup/Camera/2024',
+          reason: 'A file selected inside a nested folder keeps its path');
+    });
+
     test('a selection restore keeps its own first folder segment', () async {
       // Selections resolve relative to the chosen folder, so a nested folder's
       // name must not be stripped (stripRootSegment: false).
@@ -322,6 +358,24 @@ void main() {
 
       expect(
         backupSourceNameForFolder(folderId: 'sub', allFolders: folders),
+        isNull,
+      );
+    });
+
+    test('resolves the backup source folder id for nested folders', () {
+      final folders = [
+        folder('root', 'Backup'),
+        folder('cam', 'Camera', parentId: 'root'),
+        folder('year', '2024', parentId: 'cam'),
+        folder('trip', 'Trip', parentId: 'year'),
+      ];
+
+      expect(
+        backupSourceFolderIdForFolder(folderId: 'trip', allFolders: folders),
+        'cam',
+      );
+      expect(
+        backupSourceFolderIdForFolder(folderId: 'root', allFolders: folders),
         isNull,
       );
     });

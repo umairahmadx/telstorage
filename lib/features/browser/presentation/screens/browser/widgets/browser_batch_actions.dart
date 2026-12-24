@@ -135,17 +135,22 @@ abstract final class BrowserBatchActions {
     final allFolders = repo.currentFolders;
     final allFiles = repo.currentFiles;
 
+    final sourceFolderId = backupSourceFolderIdForFolder(
+      folderId: currentFolderId,
+      allFolders: allFolders,
+    );
     final sourceName = backupSourceNameForFolder(
       folderId: currentFolderId,
       allFolders: allFolders,
     );
-    if (sourceName == null) return;
+    if (sourceFolderId == null || sourceName == null) return;
 
     final plan = planSelectionRestore(
       folderIds: state.selectedFolderIds,
       fileIds: state.selectedFileIds,
       allFolders: allFolders,
       allFiles: allFiles,
+      sourceRootId: sourceFolderId,
     );
     if (plan.totalFiles == 0) {
       if (!context.mounted) return;

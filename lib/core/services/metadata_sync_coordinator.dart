@@ -187,7 +187,6 @@ class MetadataSyncCoordinator {
     var additions = <Map<String, dynamic>>[];
     var removals = <_PendingRemoval>[];
     var updates = <_PendingUpdate>[];
-    var metadataUpdateStarted = false;
     try {
       if (!hasPending) return;
 
@@ -337,16 +336,13 @@ class MetadataSyncCoordinator {
       }
 
       // 4. Update Global Metadata pinned index on Telegram (Single update!)
-      metadataUpdateStarted = true;
       await _metadataService.update(latestMeta);
       AppLogger.i(
         'Coalesced metadata committed successfully (${affectedFolders.length} partitions updated)',
         tag: 'MetadataSyncCoordinator',
       );
     } catch (e) {
-      if (!metadataUpdateStarted) {
-        _restorePending(additions, removals, updates);
-      }
+      _restorePending(additions, removals, updates);
       AppLogger.e('Failed to commit coalesced metadata: $e',
           tag: 'MetadataSyncCoordinator', error: e);
       rethrow;

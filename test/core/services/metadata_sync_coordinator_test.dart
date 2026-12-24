@@ -3,6 +3,8 @@
  * Description: Unit tests validating debounced metadata sync, coalesced partition updates, explicit flush, and net-zero burst cancelation.
  */
 
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:telstorage/core/constants/app_constants.dart';
 import 'package:telstorage/core/models/app_metadata.dart';
@@ -76,6 +78,25 @@ class _FlakyFetchMetadataService extends _MockMetadataService {
   Future<AppMetadata> fetch() async {
     if (shouldFail()) throw Exception('transient fetch failure');
     return super.fetch();
+  }
+}
+
+class _FlakyUpdateMetadataService extends _MockMetadataService {
+  bool shouldFail;
+  _FlakyUpdateMetadataService(super.currentMeta, this.shouldFail);
+
+  @override
+  Future<AppMetadata> fetch() async {
+    fetchCallCount++;
+    final copy =
+        jsonDecode(jsonEncode(currentMeta.toJson())) as Map<String, dynamic>;
+    return AppMetadata.fromJson(copy);
+  }
+
+  @override
+  Future<void> update(AppMetadata meta) async {
+    if (shouldFail) throw Exception('transient update failure');
+    return super.update(meta);
   }
 }
 
@@ -414,6 +435,50 @@ void main() {
         mockPartitionService
             .partitions[AppConstants.rootFolderPartitionId]?.single.fileId,
         equals('retry_file'),
+      );
+    });
+
+    test('TC-09: failed metadata update restores pending additions for retry',
+        () async {
+      final metadata = _FlakyUpdateMetadataService(
+        mockMetadataService.currentMeta,
+        true,
+      );
+      final retryCoordinator = MetadataSyncCoordinator(
+        metadata,
+        mockPartitionService,
+        debounceDuration: const Duration(milliseconds: 100),
+      );
+      addTearDown(retryCoordinator.dispose);
+
+      retryCoordinator.enqueueAddFile(
+        {
+          'file_id': 'retry_update_file',
+          'name': 'retry-update.txt',
+          'metadata_file_id': 'meta_retry_update',
+          'size_mb': 2.0,
+          'mime_type': 'text/plain',
+          'uploaded_at': DateTime.now().toIso8601String(),
+        },
+        debounce: false,
+      );
+
+      await expectLater(retryCoordinator.flush(), throwsA(isA<Exception>()));
+      expect(retryCoordinator.hasPending, isTrue);
+      expect(metadata.currentMeta.totalFiles, equals(0));
+
+      metadata.shouldFail = false;
+      await retryCoordinator.flush();
+
+      expect(retryCoordinator.hasPending, isFalse);
+      expect(metadata.updateCallCount, equals(1));
+      expect(metadata.currentMeta.totalFiles, equals(1));
+      expect(metadata.currentMeta.storageUsedMb, equals(2.0));
+      expect(
+        mockPartitionService.partitions[AppConstants.rootFolderPartitionId]
+            ?.where((ref) => ref.fileId == 'retry_update_file')
+            .length,
+        equals(1),
       );
     });
 

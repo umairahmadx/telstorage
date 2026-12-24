@@ -252,7 +252,10 @@ class ServiceLocator {
       await NotificationService.instance.init();
       await NotificationService.instance.requestPermissions();
 
-      _transferQueue.loadFromPersistence();
+      _transferQueue.loadFromPersistence(
+        downloads: _downloadQueue.activeJobs,
+        shares: _webShareQueue.allShares,
+      );
       unawaited(_downloadQueue.resumePendingDownloads());
       unawaited(_webShareQueue.resumePendingShares());
 

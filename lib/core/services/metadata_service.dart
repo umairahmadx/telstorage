@@ -447,12 +447,13 @@ class MetadataService {
       categories: {
         'images': CategoryStat(count: 0, sizeMb: 0),
         'videos': CategoryStat(count: 0, sizeMb: 0),
-        'docs': CategoryStat(count: 0, sizeMb: 0),
+        'documents': CategoryStat(count: 0, sizeMb: 0),
+        'audio': CategoryStat(count: 0, sizeMb: 0),
+        'archives': CategoryStat(count: 0, sizeMb: 0),
         'others': CategoryStat(count: 0, sizeMb: 0),
       },
       lastSynced: DateTime.now(),
     );
-
     final bytes = Uint8List.fromList(utf8.encode(jsonEncode(meta.toJson())));
     final result = await _telegram.uploadBytesWithFileId(
         bytes, AppConstants.metadataFileName);
@@ -476,7 +477,6 @@ class MetadataService {
     final bytes = await _telegram.downloadByFileId(fileId);
     final json = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
     final meta = AppMetadata.fromJson(json);
-
     // Restore metadataMessageId from secure storage
     final msgIdStr = await _storage.read(key: 'metadata_message_id');
     meta.metadataMessageId = int.tryParse(msgIdStr ?? '') ?? 0;

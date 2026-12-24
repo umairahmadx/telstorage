@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Surfaced partial backup runs as “completed with errors” in source status and treated legacy `error` outcomes as health issues instead of reporting Ready.
 - Refreshed backup source status lines while the Backup screen stays open, so charger, network, and backup-window changes update without leaving stale eligibility labels.
 - Preserved nested folder ancestry when restoring browser-selected backup items, so files from deeper backup subfolders no longer flatten to the source root.
 - Recorded completed no-op background backup runs so the dashboard updates its last-run outcome and skip counts instead of retaining an older failure or timestamp.

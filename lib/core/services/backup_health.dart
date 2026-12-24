@@ -78,7 +78,10 @@ class BackupHealth {
 
   /// Whether the last run left something the user should notice.
   bool get hasIssues =>
-      (lastResult == 'failed' || lastResult == 'partial') || failedUploads > 0;
+      (lastResult == 'failed' ||
+          lastResult == 'partial' ||
+          lastResult == 'error') ||
+      failedUploads > 0;
 
   /// Human-readable result label.
   String get resultLabel {

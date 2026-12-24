@@ -167,9 +167,10 @@ void main() {
       expect(health.hasIssues, isFalse);
     });
 
-    test('failed and partial results surface as issues', () {
+    test('failed, partial, and error results surface as issues', () {
       final failed = albumRule()..lastResult = 'failed';
       final partial = albumRule()..lastResult = 'partial';
+      final error = albumRule()..lastResult = 'error';
       expect(
         backupHealthSummary(rule: failed, ledger: const [], allFiles: const [])
             .hasIssues,
@@ -177,6 +178,11 @@ void main() {
       );
       expect(
         backupHealthSummary(rule: partial, ledger: const [], allFiles: const [])
+            .hasIssues,
+        isTrue,
+      );
+      expect(
+        backupHealthSummary(rule: error, ledger: const [], allFiles: const [])
             .hasIssues,
         isTrue,
       );

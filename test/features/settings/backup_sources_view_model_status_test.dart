@@ -131,5 +131,23 @@ void main() {
 
       expect(status, 'Last run: 3 item(s) backed up');
     });
+
+    test('surfaces partial last run instead of Ready when eligible', () async {
+      final viewModel = BackupSourcesViewModel(
+        probes: BackupStatusProbes(
+          permissionChecker: () async => true,
+          connectionChecker: () async => true,
+          unmeteredChecker: () async => true,
+          chargingChecker: () async => true,
+        ),
+      );
+      addTearDown(viewModel.dispose);
+
+      final status = await viewModel.statusFor(
+        _rule(lastResult: 'partial', lastUploadedCount: 2),
+      );
+
+      expect(status, 'Last run: completed with errors');
+    });
   });
 }

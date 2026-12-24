@@ -270,6 +270,9 @@ class BackupSourcesViewModel extends ChangeNotifier {
         permissionGranted: permission,
       );
       if (!eligibility.isEligible) return eligibility.label;
+      if (rule.lastResult == 'partial') {
+        return 'Last run: completed with errors';
+      }
       if (rule.lastResult == 'completed') {
         return 'Last run: ${rule.lastUploadedCount} item(s) backed up';
       }

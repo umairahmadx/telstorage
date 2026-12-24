@@ -37,6 +37,7 @@ import '../events/domain_event_bus.dart';
 import 'video_stream_server.dart';
 import 'upload_dedupe.dart';
 import 'upload_service_contract.dart';
+import 'upload_batch_sync.dart';
 
 /// Handles chunked and streaming uploads to Telegram with non-blocking hashing and STORE ZIP packaging.
 class UploadService implements UploadServiceContract {
@@ -493,7 +494,6 @@ class UploadService implements UploadServiceContract {
   }
 
   /// Batch update global metadata in 1 single API call for multi-file uploads.
-  Future<void> commitUploadBatch(
-          List<Map<String, dynamic>> filesDataList) async =>
-      await _metadata.addBatchFiles(filesDataList);
+  Future<void> commitUploadBatch(List<Map<String, dynamic>> filesDataList) =>
+      commitUploadBatchWithFallback(_metadata, filesDataList);
 }

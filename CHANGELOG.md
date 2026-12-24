@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Stopped cancelled multipart web-share uploads from calling the remote complete-multipart endpoint after the final part finished.
 - Queued pending metadata sync actions when multi-file upload batch metadata commits fail, preventing uploaded files from being silently missing from the remote index.
 - Completed queued file copies using the optimistic copy record when the source file was deleted locally before sync ran, avoiding permanently unsynced copies.
 - Purged empty orphaned folder partitions during remote storage reconciliation instead of leaving their Telegram partition messages and catalog entries behind.

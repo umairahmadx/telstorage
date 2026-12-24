@@ -268,6 +268,10 @@ class WebShareApiClient {
         completedParts.add({'partNumber': partNumber, 'etag': etag});
       }
 
+      if (TransferQueueService.instance.isCancelled(transferId)) {
+        throw Exception('Share cancelled by user');
+      }
+
       await _dio.post(
         '/upload/complete-multipart',
         data: {'upload_id': uploadId, 'parts': completedParts},

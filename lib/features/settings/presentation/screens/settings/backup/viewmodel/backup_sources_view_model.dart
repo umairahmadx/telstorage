@@ -240,25 +240,39 @@ class BackupSourcesViewModel extends ChangeNotifier {
       if (progress != null) return progress.label;
       if (isRunInProgress) return 'Backing up…';
       // Permission precedes network, mirroring the engine's gate precedence.
+      final now = DateTime.now();
       final permission = rule.isDirectory || await probes.permissionChecker();
+      final baseEligibility = evaluateEligibility(
+        rule: rule,
+        now: now,
+        unmetered: true,
+        charging: true,
+        permissionGranted: permission,
+      );
+      if (!baseEligibility.isEligible &&
+          baseEligibility.reason == BackupBlockReason.permissionDenied) {
+        return baseEligibility.label;
+      }
       final connected = await probes.connectionChecker();
       if (!connected) return 'Waiting for network';
-      final unmetered = rule.wifiOnly ? await probes.unmeteredChecker() : true;
-      final charging =
-          rule.chargingOnly ? await probes.chargingChecker() : true;
       if (rule.lastResult == 'failed' || rule.lastResult == 'error') {
         return 'Last run failed';
       }
-      if (rule.lastResult == 'completed') {
-        return 'Last run: ${rule.lastUploadedCount} item(s) backed up';
-      }
+      if (!baseEligibility.isEligible) return baseEligibility.label;
+      final unmetered = rule.wifiOnly ? await probes.unmeteredChecker() : true;
+      final charging =
+          rule.chargingOnly ? await probes.chargingChecker() : true;
       final eligibility = evaluateEligibility(
         rule: rule,
-        now: DateTime.now(),
+        now: now,
         unmetered: unmetered,
         charging: charging,
         permissionGranted: permission,
       );
+      if (!eligibility.isEligible) return eligibility.label;
+      if (rule.lastResult == 'completed') {
+        return 'Last run: ${rule.lastUploadedCount} item(s) backed up';
+      }
       return eligibility.label;
     } catch (_) {
       return 'Status unavailable';

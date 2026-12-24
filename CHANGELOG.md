@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Kept blocking eligibility reasons ahead of stale last-run results in the backup source status card, so a source waiting for charger, network, permission, or its backup window no longer reads as ready simply because a previous run completed.
 - Prevented on-demand folder partition sync from restoring files whose folder deletion is still pending, matching full-sync protection for pending folder delete snapshots.
 - Allocated distinct 32-bit notification ids for completion notices posted within the same second, so rapid batch completions no longer overwrite each other.
 - Marked only the failing upload task as failed in the transfer queue when multiple queued files share the same name, instead of failing every task with that name.

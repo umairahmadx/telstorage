@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Prevented on-demand folder partition sync from restoring files whose folder deletion is still pending, matching full-sync protection for pending folder delete snapshots.
 - Allocated distinct 32-bit notification ids for completion notices posted within the same second, so rapid batch completions no longer overwrite each other.
 - Marked only the failing upload task as failed in the transfer queue when multiple queued files share the same name, instead of failing every task with that name.
 - Kept consuming pending auto-backup work when re-arming the iOS background schedule fails on app resume, and prevented resume callback failures from escaping as unhandled async errors.

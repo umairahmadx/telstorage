@@ -317,5 +317,58 @@ void main() {
       expect(fileInHive, isNotNull);
       expect(fileInHive!.folderId, 'folder_finance');
     });
+
+    test(
+        'TC-05: syncFolderPartition does NOT restore snapshot files of a pending folder delete',
+        () async {
+      final remoteRef = FileRef(
+        fileId: 'file_005',
+        metaFileId: 'meta_005',
+        name: 'deleted_folder_photo.jpg',
+        folderId: 'folder_deleting',
+        sizeMb: 3.0,
+      );
+      final fakeMeta = AppMetadata(
+        owner: 'test@user.com',
+        storageUsedMb: 3.0,
+        totalFiles: 1,
+        metadataMessageId: 100,
+        folders: [],
+        categories: {},
+        folderPartitionsMap: {'folder_deleting': 210},
+        lastSynced: DateTime.now(),
+      );
+      final metadataService = FakeMetadataService(
+        mockMeta: fakeMeta,
+        partitions: {
+          'folder_deleting': FolderPartition(
+            folderId: 'folder_deleting',
+            messageId: 210,
+            files: [remoteRef],
+          ),
+        },
+      );
+      await pendingBox.put(
+        'pending_del_folder_2',
+        PendingAction(
+          id: 'pending_del_folder_2',
+          actionType: AppConstants.actionDeleteFolder,
+          payload: {
+            'folderId': 'folder_deleting',
+            'fileSnapshots': [
+              {'fileId': 'file_005', 'folderId': 'folder_deleting'}
+            ],
+          },
+          timestamp: DateTime.now(),
+        ),
+      );
+
+      final syncService = SyncService(metadataService, hiveService);
+      await syncService.syncFolderPartition('folder_deleting', meta: fakeMeta);
+
+      expect(hiveService.getFile('file_005'), isNull,
+          reason:
+              'Pending folder delete must not be reverted by partition sync');
+    });
   });
 }

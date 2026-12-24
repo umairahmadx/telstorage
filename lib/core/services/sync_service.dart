@@ -419,6 +419,14 @@ class SyncService {
           if (actionType == AppConstants.actionDeleteFile &&
               p['fileId'] != null) {
             pendingDeletedFileIds.add(p['fileId'].toString());
+          } else if (actionType == AppConstants.actionDeleteFolder) {
+            if (p['fileSnapshots'] is List) {
+              for (final snap in p['fileSnapshots'] as List) {
+                if (snap is Map && snap['fileId'] != null) {
+                  pendingDeletedFileIds.add(snap['fileId'].toString());
+                }
+              }
+            }
           } else if (actionType == AppConstants.actionRenameFile ||
               actionType == AppConstants.actionMoveFile) {
             if (p['fileId'] != null) {

@@ -31,10 +31,12 @@ import 'web_share_folder_uploader.dart';
 class WebShareQueueService {
   final DownloadServiceContract _downloadService;
   final String _boxName;
-  final WebShareApiClient _apiClient = WebShareApiClient();
+  final WebShareApiClient _apiClient;
   bool _isProcessing = false;
 
-  WebShareQueueService(this._downloadService, this._boxName);
+  WebShareQueueService(this._downloadService, this._boxName,
+      {WebShareApiClient? apiClient})
+      : _apiClient = apiClient ?? WebShareApiClient();
 
   Box get _box => Hive.box(_boxName);
 
@@ -348,13 +350,37 @@ class WebShareQueueService {
         );
       }
 
-      // ── Step 3: Save Share Record ─────────────────────────────────────────
+      // Persist remote identifiers first so settings resolve the owner token;
+      // mark completed only after requested protections are applied.
       current = current.copyWith(
-        status: 'completed',
-        progress: 1.0,
         shareUrl: uploadResult['share_url'] as String,
         ownerToken: uploadResult['owner_token'] as String,
         storageToId: uploadResult['id'] as String,
+      );
+      await _box.put(current.fileId, current.toMap());
+      TransferQueueService.instance.updateTask(
+        current.fileId,
+        currentStage: 'Applying share settings…',
+      );
+
+      // ── Step 3: Apply Security & Vanity Settings ──────────────────────────
+      if (current.password != null) {
+        await setPassword(current.fileId, current.password!);
+      }
+      if (current.maxDownloads != null) {
+        await setMaxDownloads(current.fileId, current.maxDownloads!);
+      }
+      if (current.expiryDays != null) {
+        await setExpiry(current.fileId, current.expiryDays!);
+      }
+      if (current.vanitySlug != null && current.vanitySlug!.isNotEmpty) {
+        await setVanitySlug(current.fileId, current.vanitySlug!);
+      }
+
+      // ── Step 4: Save Share Record ─────────────────────────────────────────
+      current = current.copyWith(
+        status: 'completed',
+        progress: 1.0,
         completedAt: DateTime.now(),
       );
       await _box.put(current.fileId, current.toMap());
@@ -384,7 +410,7 @@ class WebShareQueueService {
         ],
       );
 
-      // ── Step 4: Upload Thumbnail ──────────────────────────────────────────
+      // ── Step 5: Upload Thumbnail ──────────────────────────────────────────
       final cachedFile =
           Hive.box<FileRecord>(AppConstants.filesBox).get(current.fileId);
       if (cachedFile?.thumbnailFileId != null) {
@@ -415,52 +441,38 @@ class WebShareQueueService {
         }
       }
 
-      // ── Step 5: Apply Security & Vanity Settings ─────────────────────────
-      if (current.password != null) {
-        try {
-          await setPassword(current.fileId, current.password!);
-        } catch (_) {}
-      }
-      if (current.maxDownloads != null) {
-        try {
-          await setMaxDownloads(current.fileId, current.maxDownloads!);
-        } catch (_) {}
-      }
-      if (current.expiryDays != null) {
-        try {
-          await setExpiry(current.fileId, current.expiryDays!);
-        } catch (_) {}
-      }
-      if (current.vanitySlug != null && current.vanitySlug!.isNotEmpty) {
-        try {
-          await setVanitySlug(current.fileId, current.vanitySlug!);
-        } catch (_) {}
-      }
-
       DomainEventBus.instance.fire(
         WebShareCompletedEvent(current.fileId, current.shareUrl ?? ''),
       );
 
       AppLogger.i('Share complete: ${current.name}', tag: 'WebShareQueue');
     } catch (e) {
-      final wasCancelled = TransferQueueService.instance.isCancelled(
-        current.fileId,
-      );
+      final stopped = TransferQueueService.instance.isCancelled(current.fileId);
+      if (!stopped &&
+          current.storageToId != null &&
+          current.ownerToken != null) {
+        try {
+          await _apiClient.deleteShareRemote(
+              current.storageToId!, current.ownerToken!);
+        } catch (e) {
+          AppLogger.w('Web share cleanup failed: $e', tag: 'WebShareQueue');
+        }
+      }
       AppLogger.e(
-        'Web share ${wasCancelled ? 'cancelled' : 'failed'} for ${current.name}: $e',
+        'Web share ${stopped ? 'cancelled' : 'failed'} for ${current.name}: $e',
         tag: 'WebShareQueue',
       );
       current = current.copyWith(
-        status: wasCancelled ? 'cancelled' : 'failed',
-        error: wasCancelled ? null : e.toString(),
+        status: stopped ? 'cancelled' : 'failed',
+        error: stopped ? null : e.toString(),
       );
       await _box.put(current.fileId, current.toMap());
       TransferQueueService.instance.updateTask(
         current.fileId,
-        status: wasCancelled ? TransferStatus.cancelled : TransferStatus.failed,
-        error: wasCancelled ? null : e.toString(),
+        status: stopped ? TransferStatus.cancelled : TransferStatus.failed,
+        error: stopped ? null : e.toString(),
       );
-      if (!wasCancelled) {
+      if (!stopped) {
         await NotificationService.instance.showCompletionNotification(
           title: 'Share Failed',
           body: 'Failed to share ${current.name}',

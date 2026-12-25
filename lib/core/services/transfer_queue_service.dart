@@ -103,14 +103,25 @@ class TransferQueueService {
       }
     }
 
+    final clearMetrics = status != null &&
+        status != TransferStatus.uploading &&
+        status != TransferStatus.downloading &&
+        status != TransferStatus.sharing;
+    if (clearMetrics) {
+      speed = 0.0;
+      eta = null;
+    }
+
     final updatedTask = task.copyWith(
       progress: progress,
       status: status,
       currentStage: currentStage,
       error: error,
+      clearError: status != null && status != TransferStatus.failed,
       completedAt: status == TransferStatus.completed ? DateTime.now() : null,
       speedKbps: speed,
       eta: eta,
+      clearEta: clearMetrics,
     );
 
     final statusChanged = status != null && status != task.status;

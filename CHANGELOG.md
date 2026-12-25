@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cleared stale transfer task error, speed, and ETA values when pausing, retrying, or completing, so paused transfers no longer show outdated throughput or failure text.
 - Prevented the backup daily-window slider from saving a zero-length start=end window that never matched, keeping at least a 30-minute window within day bounds.
 - Cleared previous video position, duration, buffer, dimensions, audio/subtitle tracks, and subtitle delay when initializing a new video, so switching or retrying videos no longer shows stale playback state.
 - Surfaced Home download, share, rename, and delete failures returned as repository `Result` failures instead of silently reporting success, clearing stale errors after a successful retry.

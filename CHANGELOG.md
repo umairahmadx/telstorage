@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Propagated downloaded-file cleanup failures after best-effort Hive cleanup, so Transfers no longer reports success when the local copy could not be deleted or the queue record could not be removed.
 - Scoped album backup ledger lookups to the rule's destination folder, so moving an asset between albums no longer skips uploading it to the new album's backup.
 - Surfaced partial backup runs in the Settings Auto Backup aggregate status instead of showing Ready while a source's last run had errors.
 - Synced selected folder trees before counting batch download items, so nested files in unsynced folders are included in the confirmation and the download starts instead of reporting no files.

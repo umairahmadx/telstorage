@@ -25,7 +25,10 @@ import '../utils/native_save_stub.dart'
 class DownloadQueueService {
   final DownloadService _downloadService;
   final String _boxName;
-  DownloadQueueService(this._downloadService, this._boxName);
+  final Future<bool> Function(String path) _deleteLocalFile;
+  DownloadQueueService(this._downloadService, this._boxName,
+      {Future<bool> Function(String path)? deleteLocalFile})
+      : _deleteLocalFile = deleteLocalFile ?? deleteLocalFileIfExists;
   Box<DownloadJob> get _box => Hive.box<DownloadJob>(_boxName);
   final Map<String, bool> _activeCancellationTokens = {};
   final Map<String, bool> _activePauseTokens = {};
@@ -36,13 +39,10 @@ class DownloadQueueService {
 
   /// ValueNotifier / ValueListenable to expose the list of jobs
   ValueListenable<Box<DownloadJob>> get listenable => _box.listenable();
-
   List<DownloadJob> get allJobs =>
       _box.values.toList()..sort((a, b) => b.addedAt.compareTo(a.addedAt));
-
   List<DownloadJob> get activeJobs =>
       _box.values.where((j) => _activeStatuses.contains(j.status)).toList();
-
   List<DownloadJob> get completedJobs =>
       _box.values.where((j) => j.status == 'completed').toList();
 
@@ -90,7 +90,6 @@ class DownloadQueueService {
 
   /// Check if a download is cancelled
   bool isCancelled(String fileId) => _activeCancellationTokens[fileId] == true;
-
   bool _isCancelled(String fileId) =>
       isCancelled(fileId) || TransferQueueService.instance.isCancelled(fileId);
 
@@ -219,21 +218,27 @@ class DownloadQueueService {
   /// Delete a job and its local file from disk.
   Future<void> deleteJobAndLocalFile(String fileId) async {
     final job = _box.get(fileId);
+    (Object, StackTrace)? failure;
     if (job != null && job.localPath != null && !kIsWeb) {
       try {
-        if (await deleteLocalFileIfExists(job.localPath!)) {
+        if (await _deleteLocalFile(job.localPath!)) {
           AppLogger.i('Deleted local file: ${job.localPath}',
               tag: 'DownloadQueue');
         }
-      } catch (e) {
+      } catch (e, st) {
+        failure = (e, st);
         AppLogger.w('Could not delete local file: $e', tag: 'DownloadQueue');
       }
     }
     try {
       await removeJob(fileId);
-    } catch (e) {
+    } catch (e, st) {
+      failure ??= (e, st);
       AppLogger.e('Could not remove download job from Hive: $e',
           tag: 'DownloadQueue');
+    }
+    if (failure != null) {
+      Error.throwWithStackTrace(failure.$1, failure.$2);
     }
   }
 
@@ -322,10 +327,8 @@ class DownloadQueueService {
   void _processQueue() {
     final maxSlots = TransferConcurrencyCoordinator.instance.maxConcurrent;
     if (maxSlots <= 0) return;
-
     final queuedJobs = _box.values.where((j) => j.status == 'queued').toList()
       ..sort((a, b) => a.addedAt.compareTo(b.addedAt));
-
     for (final job in queuedJobs) {
       final fileId = job.fileId;
       if (_runningFileIds.contains(fileId)) continue;
@@ -337,7 +340,6 @@ class DownloadQueueService {
 
   Future<void> _startDownload(DownloadJob job) async {
     final fileId = job.fileId;
-
     // Retrieve FileRecord from Hive
     final fileRecord = ServiceLocator.instance.hive.getFile(fileId);
     if (fileRecord == null) {
@@ -353,11 +355,9 @@ class DownloadQueueService {
       _processQueue();
       return;
     }
-
     job.status = 'downloading';
     job.progress = 0.0;
     await job.save();
-
     TransferQueueService.instance.updateTask(fileId,
         status: TransferStatus.downloading, currentStage: 'Downloading…');
 

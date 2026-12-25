@@ -203,12 +203,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
                           onDownload: () =>
                               BrowserBatchActions.handleBatchDownload(
                                   context, state),
-                          onRestore: state.currentFolderId != null &&
-                                  backupSourceNameForFolder(
-                                        folderId: state.currentFolderId!,
-                                        allFolders: state.folders,
-                                      ) !=
-                                      null
+                          onRestore: _canRestoreFromCurrentFolder(state)
                               ? () => BrowserBatchActions.handleBatchRestore(
                                   context, state)
                               : null,
@@ -254,6 +249,31 @@ class _BrowserScreenState extends State<BrowserScreen> {
         );
       },
     );
+  }
+
+  /// Whether the current folder sits inside a root `Backup` tree.
+  ///
+  /// Uses every indexed folder rather than [state.folders], which only holds
+  /// direct children of the current directory and cannot resolve its ancestor
+  /// chain to the backup source.
+  bool _canRestoreFromCurrentFolder(BrowserState state) {
+    final folderId = state.currentFolderId;
+    if (folderId == null) return false;
+    try {
+      final allFolders =
+          ServiceLocator.instance.storageRepository.currentFolders;
+      return backupSourceNameForFolder(
+            folderId: folderId,
+            allFolders: allFolders,
+          ) !=
+          null;
+    } catch (_) {
+      return backupSourceNameForFolder(
+            folderId: folderId,
+            allFolders: state.folders,
+          ) !=
+          null;
+    }
   }
 
   /// Builds horizontal scrollable category filter pills.

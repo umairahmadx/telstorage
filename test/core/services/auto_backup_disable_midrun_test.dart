@@ -157,7 +157,7 @@ void main() {
       backfillDone: false,
       createdAt: DateTime(2025, 6, 1),
       windowStartMinutes: 0,
-      windowEndMinutes: 1439,
+      windowEndMinutes: 1440,
     );
     await rulesBox.put('camera', rule);
     final storedRule = rulesBox.get('camera')!;

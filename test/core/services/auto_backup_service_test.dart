@@ -101,7 +101,7 @@ void main() {
         backfillDone: true,
         createdAt: DateTime(2025, 6, 1),
         windowStartMinutes: 0,
-        windowEndMinutes: 1439,
+        windowEndMinutes: 1440,
       );
 
   MediaAlbum cameraAlbum() => const MediaAlbum(
@@ -169,7 +169,7 @@ void main() {
 
       rule
         ..windowStartMinutes = 0
-        ..windowEndMinutes = 1439;
+        ..windowEndMinutes = 1440;
       final metered = await service.isEligibleNow(
         rule,
         now: DateTime(2026, 1, 1, 3, 0),

@@ -97,6 +97,7 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
       LoadDirectory event, Emitter<BrowserState> emit) async {
     if (_foldersSubscription == null) _initSubscriptions();
     final isFolderChange = event.folderId != state.currentFolderId;
+    final clearSelection = isFolderChange || event.category != state.category;
     final activeQuery = isFolderChange ? '' : state.searchQuery;
     final local = BrowserFilterHelper.loadAndFilterContents(
       repository: _repository,
@@ -106,7 +107,6 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
       sortOption: state.sortOption,
       sortAscending: state.sortAscending,
     );
-
     emit(state.copyWith(
       isLoading: true,
       currentFolderId: event.folderId,
@@ -118,8 +118,9 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
       files: local.files,
       folderItemCounts: local.folderItemCounts,
       clearErrorMessage: true,
+      selectedFolderIds: clearSelection ? <String>{} : null,
+      selectedFileIds: clearSelection ? <String>{} : null,
     ));
-
     try {
       if (_isCustomRepo) {
         _reloadContents(emit, isOffline: false);

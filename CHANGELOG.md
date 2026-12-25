@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cleared browser multi-selection when navigating to another folder or category, so hidden selections from the previous view no longer leak into batch actions.
 - Restored visibility of the browser batch Restore action inside backup folders by resolving the backup source from all indexed folders instead of only the current directory's children.
 - Surfaced partial backup runs as “completed with errors” in source status and treated legacy `error` outcomes as health issues instead of reporting Ready.
 - Refreshed backup source status lines while the Backup screen stays open, so charger, network, and backup-window changes update without leaving stale eligibility labels.

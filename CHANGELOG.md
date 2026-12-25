@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Propagated folder-creation and nested file-copy failures from folder copy operations, so copying a folder no longer reports success when part of the tree could not be created or copied.
 - Failed web-share jobs and removed the remote share when requested password, expiry, download cap, or vanity settings cannot be applied, instead of reporting a ready link without the requested protections.
 - Continued syncing the remaining selected backup folders when one folder's tree sync fails, so one offline/rejected folder no longer blocks restoring files from the other selected folders.
 - Surfaced failed folder/file deletions and file copies in browser batch actions instead of clearing the selection and reporting success when the repository rejected an item.

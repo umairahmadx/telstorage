@@ -315,11 +315,12 @@ class StorageRepository implements StorageRepositoryContract {
       renameRoot ? '${folder.name}_copy' : folder.name,
       parentId: targetParentId,
     );
-    final newFolderId = createRes.dataOrNull;
-    if (newFolderId == null) return null;
+    final newFolderId = createRes.fold<String>(
+        (id) => id, (failure) => throw Exception(failure.message));
 
     for (final file in _hive.filesInFolder(folderId)) {
-      await copyFile(file.fileId, newFolderId);
+      final result = await copyFile(file.fileId, newFolderId);
+      result.fold((_) {}, (failure) => throw Exception(failure.message));
     }
 
     for (final child in _hive.subfolders(folderId)) {

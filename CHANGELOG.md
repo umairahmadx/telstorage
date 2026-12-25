@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Surfaced Home download, share, rename, and delete failures returned as repository `Result` failures instead of silently reporting success, clearing stale errors after a successful retry.
 - Cleared previous track position, duration, and buffered ranges when loading a new audio track, so switching tracks no longer shows stale playback timing.
 - Preserved the original source folder when coalescing a pending file move followed by a rename, so partitions and folder item counts no longer drift.
 - Cleared browser multi-selection when navigating to another folder or category, so hidden selections from the previous view no longer leak into batch actions.

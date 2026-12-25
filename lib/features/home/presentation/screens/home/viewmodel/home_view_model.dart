@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../../../core/errors/result.dart';
 import '../../../../../../core/events/domain_event_bus.dart';
 import '../../../../../../core/models/app_metadata.dart';
 import '../../../../../../core/models/download_conflict_policy.dart';
@@ -147,6 +148,17 @@ class HomeCubit extends Cubit<HomeState> {
   /// Emits state only while this cubit has not been closed.
   void _safeEmit(HomeState next) {
     if (!isClosed) emit(next);
+  }
+
+  /// Surfaces repository failures and clears stale errors after a success.
+  void _emitOperationResult(Result<void> result, String errorPrefix) {
+    final failure = result.failureOrNull;
+    if (failure != null) {
+      _safeEmit(
+          state.copyWith(errorMessage: '$errorPrefix: ${failure.message}'));
+    } else if (state.errorMessage != null) {
+      _safeEmit(state.copyWith(clearErrorMessage: true));
+    }
   }
 
   /// Constructs HomeCubit and binds event bus listener.
@@ -360,7 +372,12 @@ class HomeCubit extends Cubit<HomeState> {
     DownloadConflictPolicy policy = DownloadConflictPolicy.overwrite,
   }) async {
     try {
-      await _repository.enqueueDownload(file, subpath: subpath, policy: policy);
+      final result = await _repository.enqueueDownload(
+        file,
+        subpath: subpath,
+        policy: policy,
+      );
+      _emitOperationResult(result, 'Failed to start download');
     } catch (e) {
       _safeEmit(state.copyWith(errorMessage: 'Failed to start download: $e'));
     }
@@ -373,11 +390,12 @@ class HomeCubit extends Cubit<HomeState> {
       String? vanitySlug,
       int? maxDownloads}) async {
     try {
-      await _repository.enqueueWebShare(file,
+      final result = await _repository.enqueueWebShare(file,
           password: password,
           expiryDays: expiryDays,
           vanitySlug: vanitySlug,
           maxDownloads: maxDownloads);
+      _emitOperationResult(result, 'Failed to start sharing');
     } catch (e) {
       _safeEmit(state.copyWith(errorMessage: 'Failed to start sharing: $e'));
     }
@@ -391,8 +409,9 @@ class HomeCubit extends Cubit<HomeState> {
   /// Renames a file by ID.
   Future<void> renameFile(String fileId, String newName) async {
     try {
-      await _repository.renameFile(fileId, newName);
-      await refreshLocalData();
+      final result = await _repository.renameFile(fileId, newName);
+      _emitOperationResult(result, 'Failed to rename file');
+      if (result.isSuccess) await refreshLocalData();
     } catch (e) {
       _safeEmit(state.copyWith(errorMessage: 'Failed to rename file: $e'));
     }
@@ -401,8 +420,9 @@ class HomeCubit extends Cubit<HomeState> {
   /// Deletes a file by ID.
   Future<void> deleteFile(String fileId) async {
     try {
-      await _repository.deleteFile(fileId);
-      await refreshLocalData();
+      final result = await _repository.deleteFile(fileId);
+      _emitOperationResult(result, 'Failed to delete file');
+      if (result.isSuccess) await refreshLocalData();
     } catch (e) {
       _safeEmit(state.copyWith(errorMessage: 'Failed to delete file: $e'));
     }

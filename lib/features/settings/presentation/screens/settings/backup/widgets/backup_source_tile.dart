@@ -223,7 +223,7 @@ class _BackupSourceTileState extends State<BackupSourceTile> {
 
   /// Shows the restore confirmation and enqueues the restore.
   Future<void> _startRestore(BackupRule rule) async {
-    final plan = widget.viewModel.planRestoreFor(rule);
+    final plan = await widget.viewModel.planRestoreFor(rule);
     if (!mounted) return;
     if (plan == null || plan.totalFiles == 0) {
       ScaffoldMessenger.of(context).showSnackBar(

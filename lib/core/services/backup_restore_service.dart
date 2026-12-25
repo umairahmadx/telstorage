@@ -324,6 +324,60 @@ Future<Result<BackupRestoreSummary>> restoreBackupSource({
   return Success(summary);
 }
 
+/// Plans a full-source restore after optionally syncing the source folder
+/// tree so nested partitions from another device are indexed locally first.
+Future<BackupRestorePlan?> planRestoreSource({
+  required BackupRule rule,
+  required List<FolderRecord> Function() loadFolders,
+  required List<FileRecord> Function() loadFiles,
+  Future<void> Function(String sourceFolderId)? syncSourceTree,
+}) async {
+  var folders = loadFolders();
+  final sourceFolderId = resolveBackupSourceFolder(
+    rule: rule,
+    allFolders: folders,
+  );
+  if (sourceFolderId == null) return null;
+  if (syncSourceTree != null) {
+    try {
+      await syncSourceTree(sourceFolderId);
+      folders = loadFolders();
+      if (!folders.any((folder) => folder.id == sourceFolderId)) return null;
+    } catch (e) {
+      AppLogger.w('Could not sync backup source tree: $e',
+          tag: 'BackupRestore');
+    }
+  }
+  return planBackupRestore(
+    sourceFolderId: sourceFolderId,
+    allFolders: folders,
+    allFiles: loadFiles(),
+  );
+}
+
+/// Production adapter that syncs the source tree on demand before planning.
+Future<BackupRestorePlan?> planRestoreSourceViaSync({
+  required BackupRule rule,
+  required bool online,
+}) async {
+  final HiveService hive;
+  try {
+    hive = HiveService.instance;
+  } catch (e) {
+    AppLogger.w('Restore planning unavailable: $e', tag: 'BackupRestore');
+    return null;
+  }
+  return planRestoreSource(
+    rule: rule,
+    loadFolders: () => hive.allFolders,
+    loadFiles: () => hive.allFiles,
+    syncSourceTree: online
+        ? (folderId) =>
+            ServiceLocator.instance.syncService.ensureFolderTreeSynced(folderId)
+        : null,
+  );
+}
+
 /// Production adapter that restores a source through the app's download queue.
 ///
 /// Kept in core so presentation code never reaches ServiceLocator directly.

@@ -16,7 +16,6 @@ import 'package:telstorage/core/models/backup_ledger_entry.dart';
 import 'package:telstorage/core/models/backup_rule.dart';
 import 'package:telstorage/core/models/download_conflict_policy.dart';
 import 'package:telstorage/core/models/file_record.dart';
-import 'package:telstorage/core/models/folder_record.dart';
 import 'package:telstorage/core/services/auto_backup_engine.dart';
 import 'package:telstorage/core/services/auto_backup_scheduler.dart';
 import 'package:telstorage/core/services/auto_backup_types.dart';
@@ -186,24 +185,11 @@ class BackupSourcesViewModel extends ChangeNotifier {
 
   /// Plans a restore of [rule]'s backup tree, or null when nothing is backed up.
   ///
-  /// Returns the plan so the UI can show the count/size before confirming.
-  BackupRestorePlan? planRestoreFor(BackupRule rule) {
-    final List<FolderRecord> folders;
-    final List<FileRecord> files;
-    try {
-      final hive = HiveService.instance;
-      folders = hive.allFolders;
-      files = hive.allFiles;
-    } catch (_) {
-      return null;
-    }
-    final sourceId = resolveBackupSourceFolder(rule: rule, allFolders: folders);
-    if (sourceId == null) return null;
-    return planBackupRestore(
-      sourceFolderId: sourceId,
-      allFolders: folders,
-      allFiles: files,
-    );
+  /// Syncs the source tree first while online so nested partitions created on
+  /// another device are available before showing the confirmation dialog.
+  Future<BackupRestorePlan?> planRestoreFor(BackupRule rule) async {
+    final online = await probes.connectionChecker();
+    return planRestoreSourceViaSync(rule: rule, online: online);
   }
 
   /// Enqueues a restore of [rule]'s tree through the app download queue.

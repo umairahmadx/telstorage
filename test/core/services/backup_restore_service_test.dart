@@ -402,6 +402,65 @@ void main() {
     });
   });
 
+  group('planRestoreSource sync', () {
+    test('syncs the source tree and plans freshly indexed nested files',
+        () async {
+      final folders = [
+        folder('root', 'Backup'),
+        folder('cam', 'Camera', parentId: 'root'),
+        folder('year', '2024', parentId: 'cam'),
+      ];
+      final files = <FileRecord>[];
+      final synced = <String>[];
+
+      final plan = await planRestoreSource(
+        rule: cameraRule(albumFolderId: 'cam'),
+        loadFolders: () => folders,
+        loadFiles: () => files,
+        syncSourceTree: (folderId) async {
+          synced.add(folderId);
+          files.add(file('nested', 'trip.jpg', 'year', mb: 4));
+        },
+      );
+
+      expect(synced, equals(['cam']));
+      expect(plan, isNotNull);
+      expect(plan!.totalFiles, equals(1));
+      expect(plan.totalSizeMb, closeTo(4.0, 0.001));
+    });
+
+    test('does not sync when no source folder resolves', () async {
+      var syncCalled = false;
+      final plan = await planRestoreSource(
+        rule: cameraRule(),
+        loadFolders: () => [folder('root', 'Backup')],
+        loadFiles: () => const [],
+        syncSourceTree: (_) async => syncCalled = true,
+      );
+
+      expect(plan, isNull);
+      expect(syncCalled, isFalse);
+    });
+
+    test('falls back to locally indexed files when tree sync fails', () async {
+      final folders = [
+        folder('root', 'Backup'),
+        folder('cam', 'Camera', parentId: 'root')
+      ];
+      final files = [file('local', 'local.jpg', 'cam')];
+
+      final plan = await planRestoreSource(
+        rule: cameraRule(albumFolderId: 'cam'),
+        loadFolders: () => folders,
+        loadFiles: () => files,
+        syncSourceTree: (_) async => throw Exception('offline'),
+      );
+
+      expect(plan, isNotNull);
+      expect(plan!.totalFiles, equals(1));
+    });
+  });
+
   group('offline guard', () {
     test('returns a failure and enqueues nothing when offline', () async {
       final queue = _RecordingDownloadQueue();

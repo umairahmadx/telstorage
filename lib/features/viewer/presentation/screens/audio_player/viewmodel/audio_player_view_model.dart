@@ -33,13 +33,10 @@ class AudioPlayerViewModel extends ChangeNotifier {
 
   bool _isInitialized = false, _isPlaying = false;
   bool _isBuffering = false, _disposed = false;
-  Duration _position = Duration.zero;
-  Duration _duration = Duration.zero;
-  List<DurationRange> _buffered = const [];
+  Duration _position = Duration.zero, _duration = Duration.zero;
+  List<DurationRange> _buffered = const [], _mergedBuffered = const [];
   Set<int> _cachedChunks = const {};
-  List<DurationRange> _mergedBuffered = const [];
-  double _volume = 1.0;
-  double _playbackSpeed = 1.0;
+  double _volume = 1.0, _playbackSpeed = 1.0;
   AudioRepeatMode _repeatMode = AudioRepeatMode.off;
   String? _errorMessage;
 
@@ -105,6 +102,9 @@ class AudioPlayerViewModel extends ChangeNotifier {
     _errorMessage = null;
     _isInitialized = false;
     _isPlaying = false;
+    _position = Duration.zero;
+    _duration = Duration.zero;
+    _buffered = const [];
     _cachedChunks = const {};
     _mergedBuffered = const [];
     _lyrics = const [];

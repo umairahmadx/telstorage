@@ -5,6 +5,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:telstorage/core/models/file_record.dart';
+import 'package:telstorage/core/services/video_stream_server.dart';
 import 'package:telstorage/features/viewer/presentation/screens/audio_player/viewmodel/audio_player_view_model.dart';
 
 void main() {
@@ -128,6 +129,33 @@ void main() {
       final lyricsFuture = vm.loadLyricsForCurrentTrack();
       vm.dispose();
       await expectLater(Future.wait([speedFuture, lyricsFuture]), completes);
+    });
+
+    test('TC-AVM-07: loading a track clears stale playback state', () async {
+      final vm = AudioPlayerViewModel();
+      final silentTrack = FileRecord(
+        fileId: 'track_state_reset',
+        name: '.mp3',
+        metadataMessageId: 104,
+        sizeMb: 1.0,
+        mimeType: 'audio/mpeg',
+        uploadedAt: DateTime.now(),
+        chunkCount: 1,
+        sha256Hash: 'hash4',
+      );
+      vm.setMockPlaylistForTesting([silentTrack], 0);
+      vm.setMockDurationForTesting(const Duration(minutes: 4));
+      vm.setMockPositionForTesting(const Duration(seconds: 75));
+
+      try {
+        await vm.initialize([silentTrack], 0);
+        expect(vm.errorMessage, isNotNull);
+        expect(vm.position, equals(Duration.zero));
+        expect(vm.duration, equals(Duration.zero));
+      } finally {
+        vm.dispose();
+        await VideoStreamServer.instance.stop();
+      }
     });
   });
 }

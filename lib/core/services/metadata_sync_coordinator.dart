@@ -147,10 +147,14 @@ class MetadataSyncCoordinator {
       }
       _pendingUpdates.remove(ref.fileId);
     } else {
+      final priorUpdate = _pendingUpdates[ref.fileId];
+      final preservePriorMove = priorUpdate?.folderChanged == true;
       _pendingUpdates[ref.fileId] = _PendingUpdate(
         ref: ref,
-        oldFolderId: oldFolderId,
-        folderChanged: folderChanged,
+        oldFolderId: preservePriorMove
+            ? priorUpdate!.oldFolderId
+            : (oldFolderId ?? priorUpdate?.oldFolderId),
+        folderChanged: folderChanged || preservePriorMove,
       );
     }
 

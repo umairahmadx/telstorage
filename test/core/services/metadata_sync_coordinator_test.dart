@@ -352,6 +352,83 @@ void main() {
       expect(recent.folderId, equals('folder_b'));
     });
 
+    test(
+        'TC-06b: coalescing a move then rename preserves the original source folder',
+        () async {
+      final now = DateTime.now();
+      mockMetadataService.currentMeta.folders.addAll([
+        Folder(
+          id: 'folder_a',
+          name: 'A',
+          createdAt: now,
+          itemCount: 1,
+        ),
+        Folder(
+          id: 'folder_b',
+          name: 'B',
+          createdAt: now,
+        ),
+      ]);
+      final originalRef = FileRef(
+        fileId: 'moved_file',
+        metaFileId: 'meta_old',
+        name: 'old.txt',
+        folderId: 'folder_a',
+        sizeMb: 1.0,
+        mimeType: 'text/plain',
+        uploadedAt: now.toIso8601String(),
+      );
+      mockMetadataService.currentMeta.totalFiles = 1;
+      mockMetadataService.currentMeta.storageUsedMb = 1.0;
+      mockMetadataService.currentMeta.recentFiles.add(originalRef);
+      mockPartitionService.partitions['folder_a'] = [originalRef];
+
+      coordinator.enqueueUpdateFileRef(
+        FileRef(
+          fileId: 'moved_file',
+          metaFileId: 'meta_moved',
+          name: 'old.txt',
+          folderId: 'folder_b',
+          sizeMb: 1.0,
+          mimeType: 'text/plain',
+          uploadedAt: now.toIso8601String(),
+        ),
+        oldFolderId: 'folder_a',
+        folderChanged: true,
+        debounce: false,
+      );
+      coordinator.enqueueUpdateFileRef(
+        FileRef(
+          fileId: 'moved_file',
+          metaFileId: 'meta_moved',
+          name: 'renamed.txt',
+          folderId: 'folder_b',
+          sizeMb: 1.0,
+          mimeType: 'text/plain',
+          uploadedAt: now.toIso8601String(),
+        ),
+        debounce: false,
+      );
+
+      await coordinator.flush();
+
+      expect(mockPartitionService.removeCallCount, equals(1));
+      expect(mockPartitionService.partitions['folder_a'], isEmpty);
+      final movedRef = mockPartitionService.partitions['folder_b']!
+          .firstWhere((ref) => ref.fileId == 'moved_file');
+      expect(movedRef.name, equals('renamed.txt'));
+      final folderA = mockMetadataService.currentMeta.folders
+          .firstWhere((folder) => folder.id == 'folder_a');
+      final folderB = mockMetadataService.currentMeta.folders
+          .firstWhere((folder) => folder.id == 'folder_b');
+      expect(folderA.itemCount, equals(0));
+      expect(folderB.itemCount, equals(1));
+      final recent = mockMetadataService.currentMeta.recentFiles
+          .firstWhere((ref) => ref.fileId == 'moved_file');
+      expect(recent.name, equals('renamed.txt'));
+      expect(recent.folderId, equals('folder_b'));
+    });
+
     test('TC-07: additions use canonical metadata category buckets', () async {
       final files = [
         {

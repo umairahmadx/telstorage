@@ -5,6 +5,7 @@
 
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:telstorage/core/errors/result.dart';
 import 'package:telstorage/core/events/domain_event_bus.dart';
 import 'package:telstorage/core/services/service_locator.dart';
 import 'package:telstorage/core/utils/connectivity.dart';
@@ -206,7 +207,6 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
       ToggleItemSelection event, Emitter<BrowserState> emit) {
     final selectedFolders = Set<String>.from(state.selectedFolderIds);
     final selectedFiles = Set<String>.from(state.selectedFileIds);
-
     if (event.isFolder) {
       if (!selectedFolders.remove(event.id)) selectedFolders.add(event.id);
     } else {
@@ -274,26 +274,26 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
 
   Future<void> _onEnqueueDownload(
       EnqueueDownload event, Emitter<BrowserState> emit) async {
-    try {
-      await _repository.enqueueDownload(event.file,
-          subpath: event.subpath, policy: event.policy);
-    } catch (e) {
-      emit(state.copyWith(errorMessage: 'Download failed to start: $e'));
+    final result = await _repository.enqueueDownload(event.file,
+        subpath: event.subpath, policy: event.policy);
+    if (result case Failure(:final failure)) {
+      emit(state.copyWith(
+          errorMessage: 'Download failed to start: ${failure.message}'));
     }
   }
 
   Future<void> _onEnqueueShare(
       EnqueueShare event, Emitter<BrowserState> emit) async {
-    try {
-      await _repository.enqueueWebShare(
-        event.file,
-        password: event.password,
-        expiryDays: event.expiryDays,
-        vanitySlug: event.vanitySlug,
-        maxDownloads: event.maxDownloads,
-      );
-    } catch (e) {
-      emit(state.copyWith(errorMessage: 'Sharing failed to start: $e'));
+    final result = await _repository.enqueueWebShare(
+      event.file,
+      password: event.password,
+      expiryDays: event.expiryDays,
+      vanitySlug: event.vanitySlug,
+      maxDownloads: event.maxDownloads,
+    );
+    if (result case Failure(:final failure)) {
+      emit(state.copyWith(
+          errorMessage: 'Sharing failed to start: ${failure.message}'));
     }
   }
 

@@ -512,6 +512,38 @@ void main() {
       expect(plan.totalFiles, equals(1));
       expect(plan.items.single.file.fileId, equals('local'));
     });
+
+    test('continues syncing remaining selected folders after one fails',
+        () async {
+      final folders = [
+        folder('root', 'Backup'),
+        folder('cam', 'Camera', parentId: 'root'),
+        folder('bad', 'Bad', parentId: 'cam'),
+        folder('good', 'Good', parentId: 'cam'),
+      ];
+      final files = [file('local', 'local.jpg', 'bad')];
+      final synced = <String>[];
+
+      final plan = await planSelectionRestoreWithSync(
+        folderIds: const {'bad', 'good'},
+        fileIds: const {},
+        sourceRootId: 'cam',
+        loadFolders: () => folders,
+        loadFiles: () => files,
+        syncFolderTree: (folderId) async {
+          synced.add(folderId);
+          if (folderId == 'bad') throw Exception('offline');
+          files.add(file('remote', 'remote.jpg', 'good'));
+        },
+      );
+
+      expect(synced, equals(['bad', 'good']));
+      expect(plan.totalFiles, equals(2));
+      expect(
+        plan.items.map((item) => item.file.fileId).toSet(),
+        equals({'local', 'remote'}),
+      );
+    });
   });
 
   group('offline guard', () {

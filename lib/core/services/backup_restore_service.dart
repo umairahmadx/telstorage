@@ -212,13 +212,12 @@ String? backupSourceNameForFolder({
   return null;
 }
 
-/// Plans a restore of an arbitrary set of selected files/folders.
+/// Plans a selection restore after syncing selected folder trees so nested
+/// folder partitions are available locally before resolving descendants.
 ///
 /// [sourceRootId], when supplied, rebases each selected item relative to the
 /// backup source folder so nested selections keep their full tree position
 /// under `Backup/<source>`.
-/// Plans a selection restore after syncing selected folder trees so nested
-/// folder partitions are available locally before resolving descendants.
 Future<BackupRestorePlan> planSelectionRestoreWithSync({
   required Set<String> folderIds,
   required Set<String> fileIds,
@@ -228,13 +227,13 @@ Future<BackupRestorePlan> planSelectionRestoreWithSync({
   Future<void> Function(String folderId)? syncFolderTree,
 }) async {
   if (folderIds.isNotEmpty && syncFolderTree != null) {
-    try {
-      for (final folderId in folderIds) {
+    for (final folderId in folderIds) {
+      try {
         await syncFolderTree(folderId);
+      } catch (e) {
+        AppLogger.w('Could not sync selected restore folder $folderId: $e',
+            tag: 'BackupRestore');
       }
-    } catch (e) {
-      AppLogger.w('Could not sync selected restore folders: $e',
-          tag: 'BackupRestore');
     }
   }
   return planSelectionRestore(

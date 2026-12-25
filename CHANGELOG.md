@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Continued syncing the remaining selected backup folders when one folder's tree sync fails, so one offline/rejected folder no longer blocks restoring files from the other selected folders.
 - Surfaced failed folder/file deletions and file copies in browser batch actions instead of clearing the selection and reporting success when the repository rejected an item.
 - Propagated downloaded-file cleanup failures after best-effort Hive cleanup, so Transfers no longer reports success when the local copy could not be deleted or the queue record could not be removed.
 - Scoped album backup ledger lookups to the rule's destination folder, so moving an asset between albums no longer skips uploading it to the new album's backup.

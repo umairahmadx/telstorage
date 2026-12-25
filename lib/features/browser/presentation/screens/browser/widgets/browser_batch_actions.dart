@@ -133,7 +133,6 @@ abstract final class BrowserBatchActions {
 
     final repo = ServiceLocator.instance.storageRepository;
     final allFolders = repo.currentFolders;
-    final allFiles = repo.currentFiles;
 
     final sourceFolderId = backupSourceFolderIdForFolder(
       folderId: currentFolderId,
@@ -145,13 +144,16 @@ abstract final class BrowserBatchActions {
     );
     if (sourceFolderId == null || sourceName == null) return;
 
-    final plan = planSelectionRestore(
+    final plan = await planSelectionRestoreWithSync(
       folderIds: state.selectedFolderIds,
       fileIds: state.selectedFileIds,
-      allFolders: allFolders,
-      allFiles: allFiles,
       sourceRootId: sourceFolderId,
+      loadFolders: () => repo.currentFolders,
+      loadFiles: () => repo.currentFiles,
+      syncFolderTree: (folderId) =>
+          ServiceLocator.instance.syncService.ensureFolderTreeSynced(folderId),
     );
+    final allFiles = repo.currentFiles;
     if (plan.totalFiles == 0) {
       if (!context.mounted) return;
       await AppDialogs.showInfo(

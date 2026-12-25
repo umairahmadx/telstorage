@@ -217,6 +217,35 @@ String? backupSourceNameForFolder({
 /// [sourceRootId], when supplied, rebases each selected item relative to the
 /// backup source folder so nested selections keep their full tree position
 /// under `Backup/<source>`.
+/// Plans a selection restore after syncing selected folder trees so nested
+/// folder partitions are available locally before resolving descendants.
+Future<BackupRestorePlan> planSelectionRestoreWithSync({
+  required Set<String> folderIds,
+  required Set<String> fileIds,
+  required List<FolderRecord> Function() loadFolders,
+  required List<FileRecord> Function() loadFiles,
+  String? sourceRootId,
+  Future<void> Function(String folderId)? syncFolderTree,
+}) async {
+  if (folderIds.isNotEmpty && syncFolderTree != null) {
+    try {
+      for (final folderId in folderIds) {
+        await syncFolderTree(folderId);
+      }
+    } catch (e) {
+      AppLogger.w('Could not sync selected restore folders: $e',
+          tag: 'BackupRestore');
+    }
+  }
+  return planSelectionRestore(
+    folderIds: folderIds,
+    fileIds: fileIds,
+    allFolders: loadFolders(),
+    allFiles: loadFiles(),
+    sourceRootId: sourceRootId,
+  );
+}
+
 BackupRestorePlan planSelectionRestore({
   required Set<String> folderIds,
   required Set<String> fileIds,

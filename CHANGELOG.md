@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Synced selected folder trees before planning browser batch restores, so files inside nested backup subfolders are included instead of reporting nothing to restore.
 - Synced a backup source folder tree on demand before showing the Restore dialog, so nested backup files from another device are included instead of planning only locally cached partitions.
 - Reported failed share-link and downloaded-file deletions in Transfers instead of showing a success snackbar when the action failed, and surfaced transfer-history clear failures.
 - Cleared stale transfer task error, speed, and ETA values when pausing, retrying, or completing, so paused transfers no longer show outdated throughput or failure text.

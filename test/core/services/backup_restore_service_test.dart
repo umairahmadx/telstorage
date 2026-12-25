@@ -461,6 +461,59 @@ void main() {
     });
   });
 
+  group('planSelectionRestoreWithSync', () {
+    test('syncs selected folders before resolving nested files', () async {
+      final folders = [
+        folder('root', 'Backup'),
+        folder('cam', 'Camera', parentId: 'root'),
+        folder('year', '2024', parentId: 'cam'),
+        folder('trip', 'Trip', parentId: 'year'),
+      ];
+      final files = <FileRecord>[];
+      final synced = <String>[];
+
+      final plan = await planSelectionRestoreWithSync(
+        folderIds: const {'year'},
+        fileIds: const {},
+        sourceRootId: 'cam',
+        loadFolders: () => folders,
+        loadFiles: () => files,
+        syncFolderTree: (folderId) async {
+          synced.add(folderId);
+          files.add(file('f1', 'a.jpg', 'year'));
+          files.add(file('f2', 'b.jpg', 'trip'));
+        },
+      );
+
+      expect(synced, equals(['year']));
+      expect(plan.totalFiles, equals(2));
+      final byId = {for (final item in plan.items) item.file.fileId: item};
+      expect(byId['f1']!.subpath, equals('2024'));
+      expect(byId['f2']!.subpath, equals('2024/Trip'));
+    });
+
+    test('falls back to local files when selected folder sync fails', () async {
+      final folders = [
+        folder('root', 'Backup'),
+        folder('cam', 'Camera', parentId: 'root'),
+        folder('year', '2024', parentId: 'cam'),
+      ];
+      final files = [file('local', 'local.jpg', 'year')];
+
+      final plan = await planSelectionRestoreWithSync(
+        folderIds: const {'year'},
+        fileIds: const {},
+        sourceRootId: 'cam',
+        loadFolders: () => folders,
+        loadFiles: () => files,
+        syncFolderTree: (_) async => throw Exception('offline'),
+      );
+
+      expect(plan.totalFiles, equals(1));
+      expect(plan.items.single.file.fileId, equals('local'));
+    });
+  });
+
   group('offline guard', () {
     test('returns a failure and enqueues nothing when offline', () async {
       final queue = _RecordingDownloadQueue();

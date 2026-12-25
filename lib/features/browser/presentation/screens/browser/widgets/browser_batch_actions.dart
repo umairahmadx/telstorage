@@ -9,6 +9,7 @@ import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/services/backup_restore_service.dart';
 import 'package:telstorage/core/services/folder_traversal_service.dart';
 import 'package:telstorage/core/services/service_locator.dart';
+import 'package:telstorage/core/utils/app_logger.dart';
 import 'package:telstorage/core/utils/connectivity.dart';
 import 'package:telstorage/features/browser/presentation/screens/browser/viewmodel/browser_view_model.dart';
 import 'package:telstorage/features/browser/presentation/screens/browser/widgets/browser_dialogs.dart';
@@ -61,6 +62,20 @@ abstract final class BrowserBatchActions {
     }
   }
 
+  /// Ensures selected folder trees are indexed before counting or restoring.
+  static Future<void> _syncSelectedFolders(Set<String> folderIds) async {
+    if (folderIds.isEmpty) return;
+    try {
+      for (final folderId in folderIds) {
+        await ServiceLocator.instance.syncService
+            .ensureFolderTreeSynced(folderId);
+      }
+    } catch (e) {
+      AppLogger.w('Could not sync selected folder trees: $e',
+          tag: 'BrowserBatchActions');
+    }
+  }
+
   /// Displays download confirmation dialog and initiates batch download of selected items.
   static Future<void> handleBatchDownload(
     BuildContext context,
@@ -81,6 +96,7 @@ abstract final class BrowserBatchActions {
       return;
     }
 
+    await _syncSelectedFolders(state.selectedFolderIds);
     final repo = ServiceLocator.instance.storageRepository;
     final items = FolderTraversalService.resolveMultiSelection(
       folderIds: state.selectedFolderIds,

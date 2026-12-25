@@ -300,6 +300,66 @@ void main() {
       expect(collected.plan.skippedKnown, 1);
     });
 
+    test('ledger row from another album does not skip upload', () async {
+      final asset = _FakeAsset(
+        id: 'cross-a1',
+        title: 'IMG_CROSS.jpg',
+        modifiedDateSecond: 1749000000,
+        fileSize: 1024,
+      );
+      final service = AutoBackupService(
+        ledgerBox: ledgerBox,
+        requestPermission: () async => true,
+        loadAlbums: () async => [cameraAlbum()],
+        loadPage: (album, page, pageSize) async => page == 0 ? [asset] : [],
+      );
+      const dto = BackupAsset(
+        assetId: 'cross-a1',
+        title: 'IMG_CROSS.jpg',
+        modifiedMs: 1749000000000,
+        sizeBytes: 1024,
+        isVideo: false,
+      );
+      await ledgerBox.put(
+        'cross-a1',
+        BackupLedgerEntry(
+          assetId: 'cross-a1',
+          fingerprint: dto.fingerprint,
+          destFileId: 'cloud-cross',
+          destFolderId: 'other-album-folder',
+          uploadedAt: DateTime(2025, 7, 1),
+        ),
+      );
+      await HiveService.instance.saveFile(FileRecord(
+        fileId: 'cloud-cross',
+        name: 'IMG_CROSS.jpg',
+        folderId: 'other-album-folder',
+        metadataMessageId: 1,
+        sizeMb: 0.001,
+        mimeType: 'image/jpeg',
+        uploadedAt: DateTime(2025, 7, 1),
+        chunkCount: 1,
+        sha256Hash: 'h',
+      ));
+      final rule = BackupRule(
+        id: 'camera',
+        albumName: 'Camera',
+        enabled: true,
+        backfillDone: true,
+        albumFolderId: 'camera-folder',
+        createdAt: DateTime(2025, 6, 1),
+        windowStartMinutes: 0,
+        windowEndMinutes: 1440,
+      );
+
+      final result = await service.collectDueAssets(rule);
+
+      expect(result.isSuccess, isTrue);
+      final collected = result.dataOrNull!;
+      expect(collected.plan.skippedKnown, 0);
+      expect(collected.uploads.map((u) => u.asset.assetId), ['cross-a1']);
+    });
+
     test('ledger hit whose cloud copy is gone is re-queued (A6)', () async {
       final gone = _FakeAsset(
         id: 'a1',

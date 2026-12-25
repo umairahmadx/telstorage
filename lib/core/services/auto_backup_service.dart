@@ -225,13 +225,16 @@ class AutoBackupService {
       final rootPrefix =
           rootPath.isEmpty || rootPath.endsWith('/') ? rootPath : '$rootPath/';
       for (final entry in _ledger.values) {
-        // Directory asset ids are absolute paths; scope path matching to
-        // this rule's tree so identical relative paths in other backed-up
-        // folders never adopt each other's ledger rows. Normalize separators
-        // because rule paths are stored with forward slashes on Windows too.
+        // Scope directory rows to this tree; album rows to this folder.
         if (rule.isDirectory &&
             (rootPrefix.isEmpty ||
                 !entry.assetId.replaceAll('\\', '/').startsWith(rootPrefix))) {
+          continue;
+        }
+        if (!rule.isDirectory &&
+            rule.albumFolderId != null &&
+            entry.destFolderId != null &&
+            entry.destFolderId != rule.albumFolderId) {
           continue;
         }
         byId[entry.assetId] = entry;

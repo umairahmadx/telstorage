@@ -279,8 +279,11 @@ class BackupSourcesViewModel extends ChangeNotifier {
     if (isRunInProgress) return 'Backing up…';
     for (final rule in enabled) {
       final label = await statusFor(rule);
-      // Surface a failed run ahead of any generic eligibility label.
-      if (label == 'Last run failed') return label;
+      // Surface failed or partial runs ahead of any generic eligibility label.
+      if (label == 'Last run failed' ||
+          label == 'Last run: completed with errors') {
+        return label;
+      }
       if (label != 'Ready' && !label.startsWith('Last run')) {
         return label;
       }

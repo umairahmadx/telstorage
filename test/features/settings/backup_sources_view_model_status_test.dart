@@ -27,6 +27,29 @@ BackupRule _rule({
   );
 }
 
+BackupStatusProbes _grantAllProbes({bool charging = true}) =>
+    BackupStatusProbes(
+      permissionChecker: () async => true,
+      connectionChecker: () async => true,
+      unmeteredChecker: () async => true,
+      chargingChecker: () async => charging,
+    );
+
+class _ViewModelWithRules extends BackupSourcesViewModel {
+  _ViewModelWithRules({
+    required this.ruleList,
+    super.probes,
+  });
+
+  final List<BackupRule> ruleList;
+
+  @override
+  List<BackupRule> get sources => ruleList;
+
+  @override
+  bool get isRunInProgress => false;
+}
+
 void main() {
   group('BackupSourcesViewModel.statusFor', () {
     test('reports charging block before a completed last run', () async {
@@ -148,6 +171,21 @@ void main() {
       );
 
       expect(status, 'Last run: completed with errors');
+    });
+  });
+
+  group('BackupSourcesViewModel.aggregateStatus', () {
+    test('surfaces a partial last run instead of Ready', () async {
+      final viewModel = _ViewModelWithRules(
+        ruleList: [_rule(lastResult: 'partial', lastUploadedCount: 2)],
+        probes: _grantAllProbes(),
+      );
+      addTearDown(viewModel.dispose);
+
+      expect(
+        await viewModel.aggregateStatus(),
+        equals('Last run: completed with errors'),
+      );
     });
   });
 }

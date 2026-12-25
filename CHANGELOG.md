@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Reported failed share-link and downloaded-file deletions in Transfers instead of showing a success snackbar when the action failed, and surfaced transfer-history clear failures.
 - Cleared stale transfer task error, speed, and ETA values when pausing, retrying, or completing, so paused transfers no longer show outdated throughput or failure text.
 - Prevented the backup daily-window slider from saving a zero-length start=end window that never matched, keeping at least a 30-minute window within day bounds.
 - Cleared previous video position, duration, buffer, dimensions, audio/subtitle tracks, and subtitle delay when initializing a new video, so switching or retrying videos no longer shows stale playback state.

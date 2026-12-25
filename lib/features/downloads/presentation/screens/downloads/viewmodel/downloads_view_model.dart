@@ -200,30 +200,36 @@ class TransferCubit extends Cubit<TransferState> {
     return ServiceLocator.instance.storageRepository.getWebShareJob(fileId);
   }
 
-  /// Deletes a web share by file ID.
-  Future<void> deleteShareJob(String fileId) async {
+  /// Deletes a web share by file ID and reports whether it succeeded.
+  Future<bool> deleteShareJob(String fileId) async {
     try {
       await ServiceLocator.instance.webShareQueue.deleteShare(fileId);
+      return true;
     } catch (e) {
       _safeEmit(state.copyWith(errorMessage: e.toString()));
+      return false;
     }
   }
 
   /// Deletes downloaded file on device storage and clears queue record.
-  Future<void> deleteDownloadedFile(String fileId) async {
+  Future<bool> deleteDownloadedFile(String fileId) async {
     try {
       await ServiceLocator.instance.downloadQueue.deleteJobAndLocalFile(fileId);
+      return true;
     } catch (e) {
       _safeEmit(state.copyWith(errorMessage: e.toString()));
+      return false;
     }
   }
 
   /// Clears all completed download records from local queue.
-  Future<void> clearCompletedDownloads() async {
+  Future<bool> clearCompletedDownloads() async {
     try {
       await ServiceLocator.instance.downloadQueue.clearCompleted();
+      return true;
     } catch (e) {
       _safeEmit(state.copyWith(errorMessage: e.toString()));
+      return false;
     }
   }
 

@@ -101,6 +101,16 @@ class VideoPlayerViewModel extends ChangeNotifier {
     _errorMessage = null;
     _isInitialized = false;
     _isPlaying = false;
+    _position = Duration.zero;
+    _duration = Duration.zero;
+    _buffered = const [];
+    _videoWidth = null;
+    _videoHeight = null;
+    _audioTracks = const [];
+    _selectedAudioTrack = null;
+    _subtitleTracks = const [];
+    _selectedSubtitleTrack = null;
+    _subtitleDelay = Duration.zero;
     _bufferSync.reset();
     _bufferSync.attach(
       fileId: file.fileId,
@@ -208,13 +218,11 @@ class VideoPlayerViewModel extends ChangeNotifier {
       _position = pos;
       notifyListeners();
     }));
-
     _subscriptions.add(p.stream.duration.listen((dur) {
       _duration = dur;
       _bufferSync.compute(_duration, _buffered);
       notifyListeners();
     }));
-
     _subscriptions.add(p.stream.playing.listen((playing) {
       _isPlaying = playing;
       if (playing) {
@@ -225,45 +233,37 @@ class VideoPlayerViewModel extends ChangeNotifier {
       }
       notifyListeners();
     }));
-
     _subscriptions.add(p.stream.buffering.listen((buffering) {
       _isBuffering = buffering;
       notifyListeners();
     }));
-
     _subscriptions.add(p.stream.buffer.listen((b) {
       _buffered = [DurationRange(Duration.zero, b)];
       _bufferSync.compute(_duration, _buffered);
       notifyListeners();
     }));
-
     _subscriptions.add(p.stream.tracks.listen((tracks) {
       _audioTracks = tracks.audio;
       _subtitleTracks = tracks.subtitle;
       notifyListeners();
     }));
-
     _subscriptions.add(p.stream.track.listen((track) {
       _selectedAudioTrack = track.audio;
       _selectedSubtitleTrack = track.subtitle;
       notifyListeners();
     }));
-
     _subscriptions.add(p.stream.rate.listen((rate) {
       _playbackSpeed = rate;
       notifyListeners();
     }));
-
     _subscriptions.add(p.stream.volume.listen((vol) {
       _volume = vol / 100.0;
       notifyListeners();
     }));
-
     _subscriptions.add(p.stream.width.listen((w) {
       _videoWidth = w;
       notifyListeners();
     }));
-
     _subscriptions.add(p.stream.height.listen((h) {
       _videoHeight = h;
       notifyListeners();

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cleared previous video position, duration, buffer, dimensions, audio/subtitle tracks, and subtitle delay when initializing a new video, so switching or retrying videos no longer shows stale playback state.
 - Surfaced Home download, share, rename, and delete failures returned as repository `Result` failures instead of silently reporting success, clearing stale errors after a successful retry.
 - Cleared previous track position, duration, and buffered ranges when loading a new audio track, so switching tracks no longer shows stale playback timing.
 - Preserved the original source folder when coalescing a pending file move followed by a rename, so partitions and folder item counts no longer drift.

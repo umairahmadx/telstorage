@@ -18,8 +18,6 @@ import '../utils/app_logger.dart';
 import '../utils/app_mime_helper.dart';
 import '../utils/file_id_sanitizer.dart';
 import '../utils/media_preview_helper.dart';
-import '../utils/thumbnail_helper_native.dart'
-    if (dart.library.js_interop) '../utils/thumbnail_helper_web.dart';
 import 'app_cache_manager.dart';
 import 'service_locator.dart';
 import 'telegram_rate_limiter.dart';
@@ -388,43 +386,23 @@ class ImageViewerCacheService {
         return;
       }
 
-      final cachedFile = await getCachedImageFile(file);
+      final cachedFile = await resolveNativeShareFile(file, onCacheMiss: () {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Downloading image to share…'),
+              duration: Duration(seconds: 1),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      });
       if (cachedFile != null) {
         await SharePlus.instance.share(
           ShareParams(files: [XFile(cachedFile.path)], text: file.name),
         );
-        return;
-      }
-      // If full file is not cached yet, check if thumbnail file is available
-      final thumbPath = await ThumbnailHelper.cachedThumbnailPath(file.fileId);
-      if (thumbPath != null && File(thumbPath).existsSync()) {
-        await SharePlus.instance.share(
-          ShareParams(files: [XFile(thumbPath)], text: file.name),
-        );
-        return;
-      }
-      // Otherwise download to cache first then share
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Downloading image to share…'),
-            duration: Duration(seconds: 1),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-      final downloaded = await downloadImageToCache(file, isPriority: true);
-      if (downloaded != null) {
-        await SharePlus.instance.share(
-          ShareParams(files: [XFile(downloaded.path)], text: file.name),
-        );
       } else if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to download image for sharing.'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        _showMessage(context, 'Failed to download image for sharing.');
       }
     } catch (e) {
       AppLogger.e(
@@ -432,6 +410,21 @@ class ImageViewerCacheService {
         tag: 'ImageViewerCacheService',
       );
     }
+  }
+
+  /// Resolves the full-resolution file to share on native platforms.
+  ///
+  /// A cache miss downloads the original image; sharing never substitutes the
+  /// thumbnail cache for the requested file.
+  @visibleForTesting
+  Future<File?> resolveNativeShareFile(
+    FileRecord file, {
+    VoidCallback? onCacheMiss,
+  }) async {
+    final cached = await getCachedImageFile(file);
+    if (cached != null) return cached;
+    onCacheMiss?.call();
+    return downloadImageToCache(file, isPriority: true);
   }
 
   /// Shows a floating snackbar message when [context] is still mounted.

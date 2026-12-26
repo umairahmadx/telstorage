@@ -29,6 +29,24 @@ class _GatedDownloadService extends Fake implements DownloadService {
   }
 }
 
+class _BytesDownloadService extends Fake implements DownloadService {
+  final Uint8List bytes;
+  final List<String> started = [];
+
+  _BytesDownloadService(this.bytes);
+
+  @override
+  Future<Uint8List> downloadFile(
+    FileRecord record,
+    Function(double progress, String status) onProgress, {
+    RequestPriority priority = RequestPriority.normal,
+  }) async {
+    started.add(record.fileId);
+    onProgress(1.0, 'Done');
+    return bytes;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -230,6 +248,41 @@ void main() {
       );
       final reservedTarget = await service.getCacheTargetFile(reserved);
       expect(reservedTarget.uri.pathSegments.last, equals('file_NUL.png'));
+    });
+
+    test('TC-06: native share downloads full image instead of thumbnail',
+        () async {
+      final fullBytes = Uint8List.fromList([9, 8, 7, 6]);
+      final downloadService = _BytesDownloadService(fullBytes);
+      ServiceLocator.instance.setInitializedForTesting(false);
+      ServiceLocator.instance.setDownloadServiceForTesting(downloadService);
+      final service = ImageViewerCacheService.instance;
+      final file = FileRecord(
+        fileId: 'share_full_res_image',
+        name: 'full_res.jpg',
+        metadataMessageId: 15,
+        sizeMb: 0.5,
+        mimeType: 'image/jpeg',
+        uploadedAt: DateTime(2026, 1, 1),
+        chunkCount: 1,
+        sha256Hash: 'hash_share',
+      );
+
+      final thumbFile = File('${tempDir.path}/thumbnails/${file.fileId}.jpg');
+      await thumbFile.parent.create(recursive: true);
+      await thumbFile.writeAsBytes([1, 2, 3], flush: true);
+
+      var cacheMisses = 0;
+      final resolved = await service.resolveNativeShareFile(
+        file,
+        onCacheMiss: () => cacheMisses++,
+      );
+
+      expect(cacheMisses, 1);
+      expect(downloadService.started, contains(file.fileId));
+      expect(resolved, isNotNull);
+      expect(resolved!.path, isNot(thumbFile.path));
+      expect(await resolved.readAsBytes(), fullBytes);
     });
   });
 }

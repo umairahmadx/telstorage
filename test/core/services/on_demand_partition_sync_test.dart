@@ -404,5 +404,60 @@ void main() {
         throwsA(isA<OfflineException>()),
       );
     });
+
+    test(
+        'TC-05: ensureFolderTreeSynced refreshes a cached folder with a newer cloud partition',
+        () async {
+      final oldRef = FileRef(
+        fileId: 'sub_old',
+        metaFileId: 'meta_old',
+        name: 'old.jpg',
+        folderId: 'folder_sub',
+        sizeMb: 1,
+        uploadedAt: DateTime.now().toIso8601String(),
+      );
+      final newRef = FileRef(
+        fileId: 'sub_new',
+        metaFileId: 'meta_new',
+        name: 'new.jpg',
+        folderId: 'folder_sub',
+        sizeMb: 1,
+        uploadedAt: DateTime.now().toIso8601String(),
+      );
+      final mockMeta = AppMetadata(
+        owner: 'test@user.com',
+        storageUsedMb: 2,
+        totalFiles: 2,
+        metadataMessageId: 100,
+        folders: [
+          Folder(id: 'folder_sub', name: 'Vacation', createdAt: DateTime.now()),
+        ],
+        folderPartitionsMap: {'folder_sub': 302},
+        recentFiles: [],
+        categories: {},
+        lastSynced: DateTime.now(),
+      );
+      final mockMetadataService = MockMetadataService(
+        mockMeta: mockMeta,
+        partitions: {
+          'folder_sub': FolderPartition(
+            folderId: 'folder_sub',
+            messageId: 302,
+            files: [oldRef, newRef],
+          ),
+        },
+        telegram: mockTelegram,
+      );
+      final syncService = SyncService(mockMetadataService, hiveService);
+      await hiveService.saveFolder(FolderRecord(
+          id: 'folder_sub', name: 'Vacation', createdAt: DateTime.now()));
+      await hiveService.setFolderPartitionMessageId('folder_sub', 301);
+
+      await syncService.ensureFolderTreeSynced('folder_sub');
+
+      expect(mockMetadataService.fetchPartitionCallCount, equals(1));
+      expect(hiveService.getFile('sub_new'), isNotNull);
+      expect(hiveService.getFolderPartitionMessageId('folder_sub'), 302);
+    });
   });
 }

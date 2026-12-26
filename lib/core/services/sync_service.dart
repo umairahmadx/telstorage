@@ -353,15 +353,17 @@ class SyncService {
   Future<void> ensureFolderTreeSynced(String folderId) async {
     final folderIds = _collectDescendantFolderIds(folderId);
     folderIds.add(folderId);
-
-    for (final fId in folderIds) {
-      final isCached = _hive.getFolderPartitionMessageId(fId) != null;
-      if (!isCached) {
-        if (!await Connectivity.hasConnection()) {
-          throw OfflineException('No internet connection');
-        }
-        await syncFolderPartition(fId);
+    if (!await Connectivity.hasConnection()) {
+      final hasUncached = folderIds
+          .any((fId) => _hive.getFolderPartitionMessageId(fId) == null);
+      if (hasUncached) {
+        throw OfflineException('No internet connection');
       }
+      return;
+    }
+    final meta = await _metadata.fetch();
+    for (final fId in folderIds) {
+      await syncFolderPartition(fId, meta: meta);
     }
   }
 

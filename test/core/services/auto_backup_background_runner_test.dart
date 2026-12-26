@@ -368,6 +368,9 @@ void main() {
     final outcome = await runner(backup, uploads).run();
 
     expect(outcome.needsRetry, isTrue);
+    expect(outcome.status, BackupRunStatus.failed);
+    expect(outcome.uploadedPhotos, 0);
+    expect(outcome.label, contains('1 upload(s) failed'));
     expect(stateBox.get(AppConstants.autoBackupDueKey), isTrue);
     // The upload failed, so the run is stamped failed and no ledger row is
     // written for the asset.

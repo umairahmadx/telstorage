@@ -406,6 +406,8 @@ class AutoBackupBackgroundRunner {
         completed.clear();
         destinationIds.clear();
         destinationFolders.clear();
+        photos = 0;
+        videos = 0;
       }
     }
 
@@ -436,9 +438,12 @@ class AutoBackupBackgroundRunner {
     // failures, upload failures, and capped batches are retried.
     final needsRetry =
         failed > 0 || unresolved > 0 || result.plan.capped || watermarkFailed;
+    final hasFailed = photos == 0 && videos == 0 && failed > 0;
     return BackupRunOutcome(
-      status: BackupRunStatus.ran,
-      label: 'Backed up $photos photos, $videos videos',
+      status: hasFailed ? BackupRunStatus.failed : BackupRunStatus.ran,
+      label: failed > 0
+          ? '$failed upload(s) failed'
+          : 'Backed up $photos photos, $videos videos',
       uploadedPhotos: photos,
       uploadedVideos: videos,
       skippedUnresolvable: skippedUnresolvable + unresolved,

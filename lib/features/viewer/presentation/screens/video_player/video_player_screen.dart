@@ -118,9 +118,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     }
   }
 
-  void _loadCurrentVideo() {
+  void _loadCurrentVideo({bool preserveSoftwareDecoding = false}) {
     final file = widget.videos[_currentIndex];
-    _viewModel.initialize(file);
+    _viewModel.initialize(file,
+        preserveSoftwareDecoding: preserveSoftwareDecoding);
   }
 
   @override
@@ -300,7 +301,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
             ),
             const SizedBox(height: 16),
             FilledButton.icon(
-              onPressed: _loadCurrentVideo,
+              onPressed: () => _loadCurrentVideo(
+                  preserveSoftwareDecoding: _viewModel.isSoftwareDecoding),
               icon: const Icon(Icons.refresh_rounded),
               label: const Text('Retry'),
             ),

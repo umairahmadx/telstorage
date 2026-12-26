@@ -433,13 +433,10 @@ class VideoPlayerViewModel extends ChangeNotifier {
   /// Checks if [errorText] represents a hardware acceleration or codec binding error.
   static bool isHardwareDecodeError(String errorText) {
     final lower = errorText.toLowerCase();
-    return lower.contains('mediacodec') ||
-        lower.contains('decoder') ||
-        lower.contains('hwdec') ||
-        lower.contains('surface') ||
-        lower.contains('hardware acceleration') ||
-        lower.contains('omx') ||
-        lower.contains('codec init failed');
+    const keywords = 'mediacodec|decoder|hwdec|surface|hardware acceleration|'
+        'omx|codec init failed|d3d|direct3d|dxva|gpu|vo/|video output|'
+        'vulkan|opengl|angle|egl|texture|could not open codec';
+    return keywords.split('|').any(lower.contains);
   }
 
   /// Toggles interactive control visibility.

@@ -40,6 +40,20 @@ void main() {
           VideoPlayerViewModel.isHardwareDecodeError(
               'hwdec configuration failed'),
           isTrue);
+      expect(
+          VideoPlayerViewModel.isHardwareDecodeError(
+              'vo/gpu/d3d11: failed to create swap chain'),
+          isTrue);
+      expect(
+          VideoPlayerViewModel.isHardwareDecodeError(
+              'Failed to create D3D11 device'),
+          isTrue);
+      expect(
+          VideoPlayerViewModel.isHardwareDecodeError(
+              'Failed to initialize video output'),
+          isTrue);
+      expect(VideoPlayerViewModel.isHardwareDecodeError('Could not open codec'),
+          isTrue);
 
       // Non-hardware errors should not trigger hardware fallback
       expect(VideoPlayerViewModel.isHardwareDecodeError('Connection refused'),

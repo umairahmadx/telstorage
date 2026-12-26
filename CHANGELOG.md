@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Matched Windows/desktop GPU and video-output player errors for automatic software-decoding fallback, and kept software decoding enabled when retrying a failed video.
 - Reported background backup runs with unresolved media paths as failed with an explicit resolution message instead of claiming an empty successful backup.
 - Removed local files belonging to folders deleted on another device during cloud sync, instead of leaving phantom files in local storage and file counts.
 - Cleared stale browser error messages on subsequent UI changes and successful enqueue actions, so a previous failure snackbar no longer repeats or persists after the user moves on.

@@ -142,14 +142,19 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     super.dispose();
   }
 
-  void _handleSave() {
+  Future<void> _handleSave() async {
     final file = widget.videos[_currentIndex];
-    if (ServiceLocator.instance.isInitialized) {
-      ServiceLocator.instance.downloadFileUseCase(file);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Download started for ${file.name}')),
-      );
-    }
+    if (!ServiceLocator.instance.isInitialized) return;
+    final result = await ServiceLocator.instance.downloadFileUseCase(file);
+    if (!mounted) return;
+    final failure = result.failureOrNull;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(failure == null
+            ? 'Download started for ${file.name}'
+            : 'Failed to start download: ${failure.message}'),
+      ),
+    );
   }
 
   void _toggleOrientation() {

@@ -140,6 +140,11 @@ class ServiceLocator {
     _initialized = val;
   }
 
+  /// Injects download-file use case instance for test isolation.
+  void setDownloadFileUseCaseForTesting(DownloadFileUseCase useCase) {
+    _downloadFileUseCase = useCase;
+  }
+
   /// Injects sync service instance for test isolation.
   void setSyncServiceForTesting(SyncService service) {
     _syncService = service;

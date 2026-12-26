@@ -114,17 +114,15 @@ abstract final class ZipArchiveService {
         if (isTaskCancelled(transferId)) {
           throw Exception('Share cancelled by user');
         }
-
         final item = items[i];
         onProgress?.call(
           total > 0 ? (i / total) * 0.7 : 0.0,
           'Preparing ${i + 1}/$total: ${item.file.name}',
         );
-
         final safeArchivePath =
             disambiguateArchivePath(item.relativePath, usedArchivePaths);
         final targetFile = File('${tempDir.path}/$safeArchivePath');
-        await downloadService.downloadFileToDisk(
+        final downloadResult = await downloadService.downloadFileToDisk(
           item.file,
           (chunkProgress, _) {
             final fileBase = total > 0 ? (i / total) * 0.7 : 0.0;
@@ -136,7 +134,9 @@ abstract final class ZipArchiveService {
           },
           explicitTargetPath: targetFile.path,
         );
-
+        if (!downloadResult.success) {
+          throw Exception(downloadResult.message);
+        }
         zipEntries
             .add(ZipEntry(file: targetFile, archivePath: safeArchivePath));
       }
@@ -271,18 +271,16 @@ abstract final class ZipArchiveService {
           final item = items[i];
           final itemProgressBase = i / (total > 0 ? total : 1);
           final itemProgressStep = 1.0 / (total > 0 ? total : 1);
-
           TransferQueueService.instance.updateTask(
             taskId,
             progress: itemProgressBase * 0.8,
             currentStage: 'Downloading ${i + 1}/$total: ${item.file.name}',
           );
-
           // EC-14: Disambiguate duplicate archive paths
           final safeArchivePath =
               disambiguateArchivePath(item.relativePath, usedArchivePaths);
           final targetFile = File('${tempDir.path}/$safeArchivePath');
-          await downloadService.downloadFileToDisk(
+          final downloadResult = await downloadService.downloadFileToDisk(
             item.file,
             (chunkProgress, _) {
               final overall =
@@ -292,11 +290,12 @@ abstract final class ZipArchiveService {
             },
             explicitTargetPath: targetFile.path,
           );
-
+          if (!downloadResult.success) {
+            throw Exception(downloadResult.message);
+          }
           zipEntries
               .add(ZipEntry(file: targetFile, archivePath: safeArchivePath));
         }
-
         if (isTaskCancelled(taskId)) {
           try {
             if (ServiceLocator.instance.isInitialized) {

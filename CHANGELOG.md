@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Failed folder ZIP exports and folder web-share packaging when an item download reports an unsuccessful save result, instead of silently producing an incomplete or empty archive.
 - Surfaced browser download and web-share enqueue failures returned by the repository instead of silently ignoring rejected requests.
 - Propagated folder-creation and nested file-copy failures from folder copy operations, so copying a folder no longer reports success when part of the tree could not be created or copied.
 - Failed web-share jobs and removed the remote share when requested password, expiry, download cap, or vanity settings cannot be applied, instead of reporting a ready link without the requested protections.

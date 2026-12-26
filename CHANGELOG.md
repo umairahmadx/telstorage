@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Preserved offline upload queue order and the three-upload concurrency limit after reconnect by keeping a single retry poller and claiming workers only once online.
 - Reported failed multi-rule backup runs as failed with a retry instead of masking a failed rule as a successful run when another rule uploaded files.
 - Made the image and video viewers' More options Rename and Delete actions work through confirmation dialogs and the storage repository instead of silently doing nothing or only closing the viewer.
 - Matched Windows/desktop GPU and video-output player errors for automatic software-decoding fallback, and kept software decoding enabled when retrying a failed video.

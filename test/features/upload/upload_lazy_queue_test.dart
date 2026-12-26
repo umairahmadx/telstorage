@@ -18,6 +18,7 @@ class _MockUploadService implements UploadService {
   int concurrentActive = 0;
   int peakConcurrent = 0;
   final List<String> uploadedFiles = [];
+  final List<String> startedFiles = [];
   final Map<String, String?> uploadedFolderIds = {};
   final Map<String, String?> uploadedFilePaths = {};
   final Map<String, Uint8List?> uploadedBytes = {};
@@ -44,6 +45,7 @@ class _MockUploadService implements UploadService {
     Uint8List? precomputedThumbnailBytes,
     String? thumbnailExtension,
   }) async {
+    startedFiles.add(name);
     concurrentActive++;
     if (concurrentActive > peakConcurrent) {
       peakConcurrent = concurrentActive;
@@ -366,6 +368,62 @@ void main() {
       expect(mockUploadService.uploadedBytes['large_stream_video.mp4'], isNull);
 
       await bloc.close();
+    });
+
+    test(
+        'Test 8: offline queue resumes once with bounded concurrency after reconnect',
+        () async {
+      final tasks = <UploadTask>[];
+      for (var i = 0; i < 4; i++) {
+        final f = File('${tempDir.path}/offline_order_$i.jpg');
+        await f.writeAsBytes(Uint8List.fromList([1, 2, 3, 4]));
+        tasks.add(UploadTask(
+          id: 'offline_order_$i',
+          path: f.path,
+          name: 'offline_order_$i.jpg',
+          size: 4,
+        ));
+      }
+
+      Connectivity.mockConnectionStatus = false;
+      final bloc = UploadBloc(retryDelay: const Duration(milliseconds: 20));
+      addTearDown(bloc.close);
+      var sawEarlySuccess = false;
+      final subscription = bloc.stream.listen((state) {
+        if (state is UploadSuccess &&
+            mockUploadService.uploadedFiles.length < 4) {
+          sawEarlySuccess = true;
+        }
+      });
+      addTearDown(subscription.cancel);
+      bloc.add(AddUploads(tasks));
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+
+      expect(bloc.state, isA<UploadWaitingForNetwork>());
+      expect(mockUploadService.startedFiles, isEmpty);
+
+      Connectivity.mockConnectionStatus = true;
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (mockUploadService.uploadedFiles.length < 4 &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+
+      expect(
+        mockUploadService.uploadedFiles.toSet(),
+        {
+          'offline_order_0.jpg',
+          'offline_order_1.jpg',
+          'offline_order_2.jpg',
+          'offline_order_3.jpg',
+        },
+      );
+      expect(mockUploadService.uploadedFiles, hasLength(4));
+      expect(mockUploadService.startedFiles, hasLength(4));
+      expect(mockUploadService.peakConcurrent, lessThanOrEqualTo(3));
+      expect(sawEarlySuccess, isFalse,
+          reason: 'Reconnect must not emit success before uploads finish');
     });
   });
 }

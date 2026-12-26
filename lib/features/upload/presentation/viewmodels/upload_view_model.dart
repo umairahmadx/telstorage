@@ -53,6 +53,12 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
   /// Flag indicating if background pre-processing loop is running.
   bool _isPreProcessing = false;
 
+  /// Flag ensuring only one network retry poller is active at a time.
+  bool _isRetryLoopActive = false;
+
+  /// Delay between online recovery polls.
+  final Duration _retryDelay;
+
   /// Maximum concurrent upload workers.
   static const int _maxConcurrentWorkers = 3;
 
@@ -70,7 +76,9 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
   }
 
   /// Constructs UploadBloc and registers event handlers.
-  UploadBloc() : super(UploadIdle()) {
+  UploadBloc({Duration retryDelay = const Duration(seconds: 5)})
+      : _retryDelay = retryDelay,
+        super(UploadIdle()) {
     on<StartUpload>(_onStartUpload);
     on<AddUploads>(_onAddUploads);
     on<CancelUploadTask>(_onCancelUploadTask);
@@ -255,20 +263,24 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
       return;
     }
 
+    final isOnline = await Connectivity.hasConnection();
+    if (!isOnline) {
+      _isWaitingForNetwork = true;
+      if (_queue.isNotEmpty) {
+        emit(UploadWaitingForNetwork(_queue.first.name));
+      }
+      _retryWhenOnline();
+      return;
+    }
+
+    if (_queue.isEmpty) return;
+    if (_activeWorkers >= _maxConcurrentWorkers) return;
+
     final task = _queue.removeAt(0);
 
     if (TransferQueueService.instance.isCancelled(task.id)) {
       await task.cleanupCacheFile();
       _safeAdd(ProcessNextUpload());
-      return;
-    }
-
-    final isOnline = await Connectivity.hasConnection();
-    if (!isOnline) {
-      _queue.insert(0, task);
-      _isWaitingForNetwork = true;
-      emit(UploadWaitingForNetwork(task.name));
-      _retryWhenOnline();
       return;
     }
 
@@ -461,18 +473,25 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
 
   /// Polling loop that resumes paused uploads upon network reconnection.
   Future<void> _retryWhenOnline() async {
-    while (!isClosed && _isWaitingForNetwork) {
-      await Future.delayed(const Duration(seconds: 5));
-      if (isClosed) return;
-      if (await Connectivity.hasConnection()) {
-        _isWaitingForNetwork = false;
-        for (int i = _activeWorkers;
-            i < _maxConcurrentWorkers && _queue.isNotEmpty;
-            i++) {
-          _safeAdd(ProcessNextUpload());
+    if (_isRetryLoopActive) return;
+    _isRetryLoopActive = true;
+    try {
+      while (!isClosed && _isWaitingForNetwork) {
+        await Future.delayed(_retryDelay);
+        if (isClosed) return;
+        if (await Connectivity.hasConnection()) {
+          if (isClosed) return;
+          _isWaitingForNetwork = false;
+          final available = _maxConcurrentWorkers - _activeWorkers;
+          final toSpawn = available < _queue.length ? available : _queue.length;
+          for (int i = 0; i < toSpawn; i++) {
+            _safeAdd(ProcessNextUpload());
+          }
+          break;
         }
-        break;
       }
+    } finally {
+      _isRetryLoopActive = false;
     }
   }
 }

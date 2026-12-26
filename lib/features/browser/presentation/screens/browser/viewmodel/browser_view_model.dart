@@ -138,7 +138,6 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
         folderId: event.folderId,
         isOffline: isOffline,
       );
-
       if (!isReady) {
         emit(state.copyWith(
           isLoading: false,
@@ -168,13 +167,13 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
       sortOption: state.sortOption,
       sortAscending: state.sortAscending,
     );
-
     emit(state.copyWith(
       isLoading: false,
       isInitialized: true,
       folders: result.folders,
       files: result.files,
       folderItemCounts: result.folderItemCounts,
+      errorMessage: isOffline ? 'No internet connection' : null,
       isOffline: isOffline,
       pendingActionsCount: ServiceLocator.instance.isInitialized
           ? ServiceLocator.instance.syncQueue.pendingCount
@@ -279,6 +278,8 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
     if (result case Failure(:final failure)) {
       emit(state.copyWith(
           errorMessage: 'Download failed to start: ${failure.message}'));
+    } else if (state.errorMessage != null) {
+      emit(state.copyWith(clearErrorMessage: true));
     }
   }
 
@@ -294,6 +295,8 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
     if (result case Failure(:final failure)) {
       emit(state.copyWith(
           errorMessage: 'Sharing failed to start: ${failure.message}'));
+    } else if (state.errorMessage != null) {
+      emit(state.copyWith(clearErrorMessage: true));
     }
   }
 
@@ -455,10 +458,8 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
   Future<void> _onPasteClipboard(
       PasteClipboard event, Emitter<BrowserState> emit) async {
     if (!state.hasClipboard) return;
-
     final targetFolderId = event.targetFolderId;
     final mode = state.clipboardMode;
-
     if (targetFolderId == state.clipboardSourceFolderId &&
         mode == ClipboardMode.move) {
       emit(state.copyWith(
@@ -469,7 +470,6 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
     }
 
     emit(state.copyWith(isLoading: true));
-
     try {
       if (mode != null) {
         await BrowserBatchHelper.executePasteClipboard(

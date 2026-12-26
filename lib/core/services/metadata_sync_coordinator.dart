@@ -53,6 +53,8 @@ class MetadataSyncCoordinator {
 
   Timer? _debounceTimer;
   Future<void>? _activeFlush;
+  int _debounceGeneration = 0;
+  Duration? _retryDelay;
 
   MetadataSyncCoordinator(
     this._metadataService,
@@ -165,10 +167,21 @@ class MetadataSyncCoordinator {
 
   void _scheduleDebounce() {
     _debounceTimer?.cancel();
-    _debounceTimer = Timer(debounceDuration, () {
-      flush().catchError((e) {
+    final generation = ++_debounceGeneration;
+    final delay = _retryDelay ?? debounceDuration;
+    _debounceTimer = Timer(delay, () {
+      _debounceTimer = null;
+      flush().then((_) {
+        _retryDelay = null;
+      }).catchError((e) {
         AppLogger.w('Debounced metadata flush failed: $e',
             tag: 'MetadataSyncCoordinator');
+        if (generation != _debounceGeneration || !hasPending) return;
+        final next = delay * 2;
+        _retryDelay = next > const Duration(minutes: 1)
+            ? const Duration(minutes: 1)
+            : next;
+        _scheduleDebounce();
       });
     });
   }
@@ -178,7 +191,10 @@ class MetadataSyncCoordinator {
     _debounceTimer?.cancel();
     _debounceTimer = null;
 
-    if (!hasPending) return;
+    if (!hasPending) {
+      _retryDelay = null;
+      return;
+    }
 
     final previousFlush = _activeFlush;
     final completer = Completer<void>();
@@ -341,6 +357,7 @@ class MetadataSyncCoordinator {
 
       // 4. Update Global Metadata pinned index on Telegram (Single update!)
       await _metadataService.update(latestMeta);
+      _retryDelay = null;
       AppLogger.i(
         'Coalesced metadata committed successfully (${affectedFolders.length} partitions updated)',
         tag: 'MetadataSyncCoordinator',
@@ -392,8 +409,10 @@ class MetadataSyncCoordinator {
 
   /// Cancels any scheduled debounce timer and clears pending in-memory mutations.
   void cancel() {
+    _debounceGeneration++;
     _debounceTimer?.cancel();
     _debounceTimer = null;
+    _retryDelay = null;
     _pendingAdditions.clear();
     _pendingRemovals.clear();
     _pendingUpdates.clear();

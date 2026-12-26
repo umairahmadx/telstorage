@@ -72,11 +72,15 @@ class _MockPartitionService extends MetadataPartitionService {
 
 class _FlakyFetchMetadataService extends _MockMetadataService {
   bool Function() shouldFail;
+  bool fetchedOnceWithFailure = false;
   _FlakyFetchMetadataService(super.currentMeta, this.shouldFail);
 
   @override
   Future<AppMetadata> fetch() async {
-    if (shouldFail()) throw Exception('transient fetch failure');
+    if (shouldFail()) {
+      fetchedOnceWithFailure = true;
+      throw Exception('transient fetch failure');
+    }
     return super.fetch();
   }
 }
@@ -513,6 +517,47 @@ void main() {
             .partitions[AppConstants.rootFolderPartitionId]?.single.fileId,
         equals('retry_file'),
       );
+    });
+
+    test('debounced failed flush retries automatically until it succeeds',
+        () async {
+      var failFetch = true;
+      final metadata = _FlakyFetchMetadataService(
+        mockMetadataService.currentMeta,
+        () => failFetch,
+      );
+      final retryCoordinator = MetadataSyncCoordinator(
+        metadata,
+        mockPartitionService,
+        debounceDuration: const Duration(milliseconds: 25),
+      );
+      addTearDown(retryCoordinator.dispose);
+
+      retryCoordinator.enqueueAddFile(
+        {
+          'file_id': 'auto_retry_file',
+          'name': 'auto_retry.txt',
+          'metadata_file_id': 'meta_auto_retry',
+          'size_mb': 1.0,
+          'mime_type': 'text/plain',
+          'uploaded_at': DateTime.now().toIso8601String(),
+        },
+      );
+
+      for (var i = 0; i < 20 && !metadata.fetchedOnceWithFailure; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(metadata.fetchedOnceWithFailure, isTrue);
+      expect(retryCoordinator.hasPending, isTrue);
+
+      failFetch = false;
+      for (var i = 0; i < 100 && metadata.updateCallCount == 0; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+
+      expect(metadata.updateCallCount, equals(1));
+      expect(retryCoordinator.hasPending, isFalse);
+      expect(metadata.currentMeta.totalFiles, equals(1));
     });
 
     test('TC-09: failed metadata update restores pending additions for retry',

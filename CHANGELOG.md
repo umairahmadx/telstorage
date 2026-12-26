@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Retried failed debounced metadata/partition commits with exponential backoff instead of leaving queued uploads, moves, and deletions uncommitted until another mutation happens.
 - Reported failed metadata commits in background backup outcomes instead of counting those uploads as backed up, and aligned background outcome labels and failure status with foreground runs.
 - Preserved skip counts and the capped-plan flag in foreground backup run stats, so the Backup dashboard reports the real last-run outcome instead of showing zero skips and a clean completion for capped batches.
 - Cleared a failed or cancelled web share's public URL after its remote share is removed, so the share sheet no longer presents a dead link as active.

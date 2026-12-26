@@ -113,60 +113,9 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
             allRequestedBackfillsComplete && outcome.backfillComplete;
       }
     }
-    return _mergeOutcomes(
+    return mergeBackupRunOutcomes(
       outcomes,
       backfillComplete: anyBackfillRequested && allRequestedBackfillsComplete,
-    );
-  }
-
-  /// Combines per-rule outcomes; a single rule keeps its exact outcome.
-  BackupRunOutcome _mergeOutcomes(
-    List<BackupRunOutcome> outcomes, {
-    required bool backfillComplete,
-  }) {
-    if (outcomes.length == 1) return outcomes.first;
-    var photos = 0;
-    var videos = 0;
-    var skipped = 0;
-    var needsRetry = false;
-    var anyRan = false;
-    var anyFailed = false;
-    var anyIneligible = false;
-    for (final outcome in outcomes) {
-      photos += outcome.uploadedPhotos;
-      videos += outcome.uploadedVideos;
-      skipped += outcome.skippedUnresolvable;
-      needsRetry = needsRetry || outcome.needsRetry;
-      anyRan = anyRan || outcome.status == BackupRunStatus.ran;
-      anyFailed = anyFailed || outcome.status == BackupRunStatus.failed;
-      anyIneligible =
-          anyIneligible || outcome.status == BackupRunStatus.ineligible;
-    }
-    final status = anyRan
-        ? BackupRunStatus.ran
-        : anyFailed
-            ? BackupRunStatus.failed
-            : anyIneligible
-                ? BackupRunStatus.ineligible
-                : outcomes.first.status;
-    final label = anyRan
-        ? (photos + videos > 0
-            ? 'Backed up $photos photos, $videos videos'
-            : 'Already up to date')
-        : outcomes
-            .firstWhere(
-              (o) => o.status == status,
-              orElse: () => outcomes.first,
-            )
-            .label;
-    return BackupRunOutcome(
-      status: status,
-      label: label,
-      uploadedPhotos: photos,
-      uploadedVideos: videos,
-      skippedUnresolvable: skipped,
-      backfillComplete: backfillComplete,
-      needsRetry: needsRetry,
     );
   }
 

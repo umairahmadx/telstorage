@@ -28,6 +28,7 @@ class _FakeBackupService extends AutoBackupService {
   bool planCapped = false;
   int skippedUnresolvable = 0;
   bool failWatermark = false;
+  final Set<String> failingRuleIds = {};
   int watermarkCalls = 0;
 
   _FakeBackupService(Box<BackupLedgerEntry> ledgerBox, this.upload)
@@ -52,6 +53,9 @@ class _FakeBackupService extends AutoBackupService {
     int maxBytes = AutoBackupService.defaultMaxBytes,
     bool includeBackfill = false,
   }) async {
+    if (failingRuleIds.contains(rule.id)) {
+      return const Failure(UnknownFailure('Backup scan failed'));
+    }
     return Success(
       BackupCollectResult(
         plan: BackupPlan(
@@ -357,6 +361,34 @@ void main() {
     expect(outcome.needsRetry, isTrue);
     expect(backup.watermarkCalls, 1);
     expect(rulesBox.get('camera')!.lastResult, isNull);
+    expect(stateBox.get(AppConstants.autoBackupDueKey), isTrue);
+  });
+
+  test('multi-rule partial failure keeps due flag and reports failure',
+      () async {
+    await rulesBox.put('camera', rule());
+    await rulesBox.put(
+      'album:Screenshots',
+      BackupRule(
+        id: 'album:Screenshots',
+        albumName: 'Screenshots',
+        enabled: true,
+        backfillDone: true,
+        windowStartMinutes: 0,
+        windowEndMinutes: 1440,
+      ),
+    );
+    await stateBox.put(AppConstants.autoBackupDueKey, true);
+    final backup = _FakeBackupService(ledgerBox, upload)
+      ..failingRuleIds.add('album:Screenshots');
+    final uploads = _FakeUploadService();
+
+    final outcome = await runner(backup, uploads).run();
+
+    expect(outcome.status, BackupRunStatus.failed);
+    expect(outcome.uploadedPhotos, 1);
+    expect(outcome.label, contains('Backup scan failed'));
+    expect(outcome.needsRetry, isTrue);
     expect(stateBox.get(AppConstants.autoBackupDueKey), isTrue);
   });
 

@@ -17,6 +17,7 @@ import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/models/folder_record.dart';
 import 'package:telstorage/core/models/pending_action.dart';
 import 'package:telstorage/core/services/auto_backup_engine.dart';
+import 'package:telstorage/core/services/auto_backup_outcome_merge.dart';
 import 'package:telstorage/core/services/auto_backup_service.dart';
 import 'package:telstorage/core/services/auto_backup_types.dart';
 import 'package:telstorage/core/services/backup_run_lease.dart';
@@ -168,7 +169,7 @@ class AutoBackupBackgroundRunner {
       for (final rule in rules) {
         outcomes.add(await _runRule(rule, now: now));
       }
-      final merged = _mergeOutcomes(outcomes);
+      final merged = mergeBackupRunOutcomes(outcomes);
       if (merged.status == BackupRunStatus.ran && !merged.needsRetry) {
         await _state.put(AppConstants.autoBackupDueKey, false);
       }
@@ -187,51 +188,6 @@ class AutoBackupBackgroundRunner {
     } catch (_) {
       return null;
     }
-  }
-
-  /// Combines per-rule outcomes; a single rule keeps its exact outcome.
-  static BackupRunOutcome _mergeOutcomes(List<BackupRunOutcome> outcomes) {
-    if (outcomes.length == 1) return outcomes.first;
-    var photos = 0;
-    var videos = 0;
-    var skipped = 0;
-    var needsRetry = false;
-    var anyRan = false;
-    var anyFailed = false;
-    var anyIneligible = false;
-    for (final outcome in outcomes) {
-      photos += outcome.uploadedPhotos;
-      videos += outcome.uploadedVideos;
-      skipped += outcome.skippedUnresolvable;
-      needsRetry = needsRetry || outcome.needsRetry;
-      anyRan = anyRan || outcome.status == BackupRunStatus.ran;
-      anyFailed = anyFailed || outcome.status == BackupRunStatus.failed;
-      anyIneligible =
-          anyIneligible || outcome.status == BackupRunStatus.ineligible;
-    }
-    final status = anyRan
-        ? BackupRunStatus.ran
-        : anyFailed
-            ? BackupRunStatus.failed
-            : anyIneligible
-                ? BackupRunStatus.ineligible
-                : outcomes.first.status;
-    final label = anyRan
-        ? 'Backed up $photos photos, $videos videos'
-        : outcomes
-            .firstWhere(
-              (o) => o.status == status,
-              orElse: () => outcomes.first,
-            )
-            .label;
-    return BackupRunOutcome(
-      status: status,
-      label: label,
-      uploadedPhotos: photos,
-      uploadedVideos: videos,
-      skippedUnresolvable: skipped,
-      needsRetry: needsRetry,
-    );
   }
 
   /// Runs one rule inside the background isolate.

@@ -73,6 +73,9 @@ class _FakeBackupService extends AutoBackupService {
   bool lastIncludeBackfill = false;
   bool failCollection = false;
 
+  /// Rule ids whose collection should fail (multi-rule partial failures).
+  final Set<String> failingRuleIds = {};
+
   /// Unresolvable-asset count reported by collectDueAssets.
   int skippedUnresolvable = 0;
 
@@ -123,7 +126,7 @@ class _FakeBackupService extends AutoBackupService {
     bool includeBackfill = false,
   }) async {
     lastIncludeBackfill = includeBackfill;
-    if (failCollection) {
+    if (failCollection || failingRuleIds.contains(rule.id)) {
       return const Failure(UnknownFailure('Backup scan failed'));
     }
     return Success(BackupCollectResult(
@@ -436,6 +439,47 @@ void main() {
       expect(outcome.status, BackupRunStatus.ran);
       expect(bloc.enqueued, hasLength(1));
       expect(bloc.enqueued.single.id, taskIdFor(photo));
+    });
+
+    test('multi-rule partial failure reports failed and keeps retry armed',
+        () async {
+      final photoA = asset('a1', 'IMG_A.jpg');
+      final photoB = asset('b1', 'IMG_B.jpg');
+      fakeService.planBuilder = (rule) => BackupPlan(
+            uploads: [
+              BackupUploadItem(
+                asset: rule.id == 'camera' ? photoA : photoB,
+                destinationName:
+                    rule.id == 'camera' ? 'IMG_A.jpg' : 'IMG_B.jpg',
+              ),
+            ],
+            adoptions: const [],
+          );
+      fakeService.failingRuleIds.add('album:Screenshots');
+      await rulesBox.put('camera', cameraRule());
+      await rulesBox.put(
+        'album:Screenshots',
+        BackupRule(
+          id: 'album:Screenshots',
+          albumName: 'Screenshots',
+          enabled: true,
+          backfillDone: true,
+          createdAt: DateTime(2025, 6, 1),
+          windowStartMinutes: 0,
+          windowEndMinutes: 1440,
+        ),
+      );
+      await stateBox.put(AppConstants.autoBackupDueKey, true);
+      final scheduler = buildScheduler();
+
+      final outcome = await scheduler.consumeDueFlag();
+
+      expect(outcome.status, BackupRunStatus.failed);
+      expect(outcome.uploadedPhotos, 1);
+      expect(outcome.label, contains('Backup scan failed'));
+      expect(outcome.needsRetry, isTrue);
+      expect(stateBox.get(AppConstants.autoBackupDueKey), isTrue,
+          reason: 'The failed rule must be retried on the next pass');
     });
 
     test('manual run backs up every enabled rule in one pass', () async {

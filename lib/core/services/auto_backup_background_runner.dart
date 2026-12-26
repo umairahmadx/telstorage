@@ -438,12 +438,16 @@ class AutoBackupBackgroundRunner {
     // failures, upload failures, and capped batches are retried.
     final needsRetry =
         failed > 0 || unresolved > 0 || result.plan.capped || watermarkFailed;
-    final hasFailed = photos == 0 && videos == 0 && failed > 0;
+    final hasFailed =
+        photos == 0 && videos == 0 && (failed > 0 || unresolved > 0);
+    final label = failed > 0
+        ? '$failed upload(s) failed'
+        : unresolved > 0
+            ? 'Could not resolve $unresolved media file(s)'
+            : 'Backed up $photos photos, $videos videos';
     return BackupRunOutcome(
       status: hasFailed ? BackupRunStatus.failed : BackupRunStatus.ran,
-      label: failed > 0
-          ? '$failed upload(s) failed'
-          : 'Backed up $photos photos, $videos videos',
+      label: label,
       uploadedPhotos: photos,
       uploadedVideos: videos,
       skippedUnresolvable: skippedUnresolvable + unresolved,

@@ -273,6 +273,8 @@ void main() {
     ).run();
 
     expect(resolverCalls, 1);
+    expect(outcome.status, BackupRunStatus.failed);
+    expect(outcome.label, contains('Could not resolve 1 media file'));
     expect(outcome.skippedUnresolvable, 1);
     expect(outcome.needsRetry, isTrue);
     expect(stateBox.get(AppConstants.autoBackupDueKey), isTrue);

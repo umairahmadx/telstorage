@@ -362,7 +362,6 @@ class WebShareQueueService {
         current.fileId,
         currentStage: 'Applying share settings…',
       );
-
       // ── Step 3: Apply Security & Vanity Settings ──────────────────────────
       if (current.password != null) {
         await setPassword(current.fileId, current.password!);
@@ -376,7 +375,10 @@ class WebShareQueueService {
       if (current.vanitySlug != null && current.vanitySlug!.isNotEmpty) {
         await setVanitySlug(current.fileId, current.vanitySlug!);
       }
-
+      final storedJob = _box.get(current.fileId);
+      if (storedJob != null) {
+        current = WebShareJob.fromMap(Map<dynamic, dynamic>.from(storedJob));
+      }
       // ── Step 4: Save Share Record ─────────────────────────────────────────
       current = current.copyWith(
         status: 'completed',
@@ -390,7 +392,6 @@ class WebShareQueueService {
         progress: 1.0,
         currentStage: 'Share Link Ready!',
       );
-
       await NotificationService.instance.showCompletionNotification(
         title: 'Share Link Ready',
         body: 'Link for ${current.name} is ready to copy.',
@@ -409,7 +410,6 @@ class WebShareQueueService {
           ),
         ],
       );
-
       // ── Step 5: Upload Thumbnail ──────────────────────────────────────────
       final cachedFile =
           Hive.box<FileRecord>(AppConstants.filesBox).get(current.fileId);

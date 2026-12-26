@@ -162,6 +162,14 @@ class SyncService {
                 tag: 'SyncService');
             continue;
           }
+          for (final file in _hive.filesInFolder(local.id).toList()) {
+            if (pendingProtectedFileIds.contains(file.fileId) ||
+                pendingDeletedFileIds.contains(file.fileId)) {
+              continue;
+            }
+            await _hive.deleteFile(file.fileId);
+            removed++;
+          }
           await _hive.deleteFolder(local.id);
           await _hive.removeFolderPartitionMessageId(local.id);
           removed++;

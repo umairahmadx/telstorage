@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Removed local files belonging to folders deleted on another device during cloud sync, instead of leaving phantom files in local storage and file counts.
 - Cleared stale browser error messages on subsequent UI changes and successful enqueue actions, so a previous failure snackbar no longer repeats or persists after the user moves on.
 - Cleared the upload queue's waiting-for-network state when its last queued task is cancelled offline, instead of leaving the upload UI stuck waiting for a reconnect.
 - Retried failed debounced metadata/partition commits with exponential backoff instead of leaving queued uploads, moves, and deletions uncommitted until another mutation happens.

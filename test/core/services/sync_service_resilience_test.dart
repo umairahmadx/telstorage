@@ -370,5 +370,52 @@ void main() {
           reason:
               'Pending folder delete must not be reverted by partition sync');
     });
+
+    test('TC-06: syncFromTelegram removes files inside deleted remote folders',
+        () async {
+      final fakeMeta = AppMetadata(
+        owner: 'test@user.com',
+        storageUsedMb: 0.0,
+        totalFiles: 0,
+        metadataMessageId: 100,
+        folders: [],
+        categories: {},
+        folderPartitionsMap: {'root': 200},
+        lastSynced: DateTime.now(),
+      );
+      final metadataService = FakeMetadataService(
+        mockMeta: fakeMeta,
+        partitions: {
+          'root': FolderPartition(
+            folderId: 'root',
+            messageId: 200,
+            files: const [],
+          ),
+        },
+      );
+      await hiveService.saveFolder(FolderRecord(
+        id: 'folder_deleted_remote',
+        name: 'Old Folder',
+        createdAt: DateTime.now(),
+      ));
+      await hiveService.saveFile(FileRecord(
+        fileId: 'file_in_deleted_folder',
+        name: 'old.jpg',
+        folderId: 'folder_deleted_remote',
+        metadataMessageId: 1,
+        metadataFileId: 'meta_old',
+        sizeMb: 1.0,
+        mimeType: 'image/jpeg',
+        uploadedAt: DateTime.now(),
+        chunkCount: 1,
+        sha256Hash: 'hash',
+      ));
+
+      final syncService = SyncService(metadataService, hiveService);
+      await syncService.syncFromTelegram();
+
+      expect(hiveService.getFolder('folder_deleted_remote'), isNull);
+      expect(hiveService.getFile('file_in_deleted_folder'), isNull);
+    });
   });
 }

@@ -162,6 +162,14 @@ class SyncService {
                 tag: 'SyncService');
             continue;
           }
+          for (final file in _hive.filesInFolder(local.id).toList()) {
+            if (pendingProtectedFileIds.contains(file.fileId) ||
+                pendingDeletedFileIds.contains(file.fileId)) {
+              continue;
+            }
+            await _hive.deleteFile(file.fileId);
+            removed++;
+          }
           await _hive.deleteFolder(local.id);
           await _hive.removeFolderPartitionMessageId(local.id);
           removed++;
@@ -281,9 +289,9 @@ class SyncService {
 
     final partition = await _metadata.fetchFolderPartition(folderId);
     if (partition == null) {
-      // Partition fetch returned null; preserve local state without cleaning.
-      await _hive.setFolderPartitionMessageId(folderId, cloudMessageId);
-      return true;
+      // Partition fetch failed; preserve local state and leave ETag unset so
+      // the next sync retries instead of treating the folder as cached.
+      return false;
     }
 
     final List<FileRecord> records = [];
@@ -353,15 +361,17 @@ class SyncService {
   Future<void> ensureFolderTreeSynced(String folderId) async {
     final folderIds = _collectDescendantFolderIds(folderId);
     folderIds.add(folderId);
-
-    for (final fId in folderIds) {
-      final isCached = _hive.getFolderPartitionMessageId(fId) != null;
-      if (!isCached) {
-        if (!await Connectivity.hasConnection()) {
-          throw OfflineException('No internet connection');
-        }
-        await syncFolderPartition(fId);
+    if (!await Connectivity.hasConnection()) {
+      final hasUncached = folderIds
+          .any((fId) => _hive.getFolderPartitionMessageId(fId) == null);
+      if (hasUncached) {
+        throw OfflineException('No internet connection');
       }
+      return;
+    }
+    final meta = await _metadata.fetch();
+    for (final fId in folderIds) {
+      await syncFolderPartition(fId, meta: meta);
     }
   }
 
@@ -419,6 +429,14 @@ class SyncService {
           if (actionType == AppConstants.actionDeleteFile &&
               p['fileId'] != null) {
             pendingDeletedFileIds.add(p['fileId'].toString());
+          } else if (actionType == AppConstants.actionDeleteFolder) {
+            if (p['fileSnapshots'] is List) {
+              for (final snap in p['fileSnapshots'] as List) {
+                if (snap is Map && snap['fileId'] != null) {
+                  pendingDeletedFileIds.add(snap['fileId'].toString());
+                }
+              }
+            }
           } else if (actionType == AppConstants.actionRenameFile ||
               actionType == AppConstants.actionMoveFile) {
             if (p['fileId'] != null) {

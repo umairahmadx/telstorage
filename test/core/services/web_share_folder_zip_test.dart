@@ -19,8 +19,21 @@ import 'package:telstorage/core/services/telegram_rate_limiter.dart';
 import 'package:telstorage/core/services/folder_traversal_service.dart';
 import 'package:telstorage/core/services/transfer_queue_service.dart';
 import 'package:telstorage/core/services/web_share_api_client.dart';
+import 'package:telstorage/core/services/web_share_queue_service.dart';
 import 'package:telstorage/core/services/web_share_settings_service.dart';
 import 'package:telstorage/core/services/zip_archive_service.dart';
+import 'package:telstorage/core/utils/connectivity.dart';
+
+class _FailingRemoteApiClient extends Fake implements WebShareApiClient {
+  bool shouldFail = false;
+  int deleteCalls = 0;
+
+  @override
+  Future<void> deleteShareRemote(String storageToId, String ownerToken) async {
+    deleteCalls++;
+    if (shouldFail) throw Exception('offline');
+  }
+}
 
 class FakeDownloadService implements DownloadServiceContract {
   @override
@@ -233,6 +246,236 @@ void main() {
       final updated = TransferQueueService.instance.activeTasks.first;
       expect(updated.progress, equals(0.90));
       expect(updated.currentStage, equals('Uploading to Web… 90%'));
+    });
+
+    test(
+        'TC-05: cancelled queued web share is marked cancelled and never downloaded',
+        () async {
+      final boxName =
+          'test_web_share_queue_${DateTime.now().millisecondsSinceEpoch}';
+      final box = await Hive.openBox(boxName);
+      try {
+        final job = WebShareJob(
+          fileId: 'cancelled_share',
+          name: 'cancelled.bin',
+          mimeType: 'application/octet-stream',
+          sizeMb: 1.0,
+          status: 'queued',
+          addedAt: DateTime.now(),
+        );
+        await box.put(job.fileId, job.toMap());
+        TransferQueueService.instance.addTask(TransferTask(
+          id: job.fileId,
+          name: job.name,
+          type: TransferType.share,
+          sizeMb: job.sizeMb,
+          addedAt: DateTime.now(),
+          status: TransferStatus.cancelled,
+        ));
+
+        final service = WebShareQueueService(FakeDownloadService(), boxName);
+        await service.resumePendingShares();
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+
+        final stored = WebShareJob.fromMap(
+            Map<dynamic, dynamic>.from(box.get(job.fileId) as Map));
+        expect(stored.status, equals('cancelled'));
+      } finally {
+        await box.close();
+      }
+    });
+
+    test('TC-06: getActiveShare exposes in-progress and failed jobs', () async {
+      final boxName =
+          'test_web_share_lookup_${DateTime.now().millisecondsSinceEpoch}';
+      final box = await Hive.openBox(boxName);
+      try {
+        final baseJob = WebShareJob(
+          fileId: 'polled_share',
+          name: 'polled.bin',
+          mimeType: 'application/octet-stream',
+          sizeMb: 2.0,
+          status: 'uploading',
+          progress: 0.4,
+          addedAt: DateTime.now(),
+        );
+        await box.put(baseJob.fileId, baseJob.toMap());
+
+        final service = WebShareQueueService(FakeDownloadService(), boxName);
+        final uploading = service.getActiveShare(baseJob.fileId);
+        expect(uploading, isNotNull);
+        expect(uploading!.status, equals('uploading'));
+        expect(uploading.progress, equals(0.4));
+
+        await box.put(
+          baseJob.fileId,
+          baseJob.copyWith(status: 'failed', error: 'network down').toMap(),
+        );
+        final failed = service.getActiveShare(baseJob.fileId);
+        expect(failed, isNotNull);
+        expect(failed!.status, equals('failed'));
+        expect(failed.error, equals('network down'));
+      } finally {
+        await box.close();
+      }
+    });
+
+    test(
+        'TC-08: activeCompleteShares excludes expired, failed, and URL-less jobs',
+        () async {
+      final boxName =
+          'test_web_share_active_${DateTime.now().millisecondsSinceEpoch}';
+      final box = await Hive.openBox(boxName);
+      try {
+        final active = WebShareJob(
+          fileId: 'active-share',
+          name: 'active.bin',
+          mimeType: 'application/octet-stream',
+          sizeMb: 1.0,
+          status: 'completed',
+          progress: 1.0,
+          shareUrl: 'https://storage.to/v/active',
+          completedAt: DateTime.now(),
+          expiryDays: 7,
+          addedAt: DateTime.now(),
+        );
+        final expired = WebShareJob(
+          fileId: 'expired-share',
+          name: 'expired.bin',
+          mimeType: 'application/octet-stream',
+          sizeMb: 1.0,
+          status: 'completed',
+          progress: 1.0,
+          shareUrl: 'https://storage.to/v/expired',
+          completedAt: DateTime.now().subtract(const Duration(days: 5)),
+          expiryDays: 1,
+          addedAt: DateTime.now(),
+        );
+        final failed = WebShareJob(
+          fileId: 'failed-share',
+          name: 'failed.bin',
+          mimeType: 'application/octet-stream',
+          sizeMb: 1.0,
+          status: 'failed',
+          addedAt: DateTime.now(),
+        );
+        final noUrl = WebShareJob(
+          fileId: 'nourl-share',
+          name: 'nourl.bin',
+          mimeType: 'application/octet-stream',
+          sizeMb: 1.0,
+          status: 'completed',
+          progress: 1.0,
+          completedAt: DateTime.now(),
+          addedAt: DateTime.now(),
+        );
+        for (final job in [active, expired, failed, noUrl]) {
+          await box.put(job.fileId, job.toMap());
+        }
+
+        final service = WebShareQueueService(FakeDownloadService(), boxName);
+        expect(
+          service.activeCompleteShares.map((j) => j.fileId),
+          equals(['active-share']),
+        );
+      } finally {
+        await box.close();
+      }
+    });
+
+    test('TC-09: remote delete failure keeps the local share record for retry',
+        () async {
+      final boxName =
+          'test_web_share_delete_${DateTime.now().millisecondsSinceEpoch}';
+      final box = await Hive.openBox(boxName);
+      try {
+        final job = WebShareJob(
+          fileId: 'delete_retry_share',
+          name: 'retry.bin',
+          mimeType: 'application/octet-stream',
+          sizeMb: 1.0,
+          status: 'completed',
+          shareUrl: 'https://storage.to/v/retry',
+          storageToId: 'remote-id',
+          ownerToken: 'owner-token',
+          completedAt: DateTime.now(),
+          addedAt: DateTime.now(),
+        );
+        await box.put(job.fileId, job.toMap());
+        final api = _FailingRemoteApiClient()..shouldFail = true;
+        final settings = WebShareSettingsService(apiClient: api, box: box);
+
+        await expectLater(
+          () => settings.deleteShare(job.fileId),
+          throwsA(isA<Exception>()),
+        );
+        expect(box.containsKey(job.fileId), isTrue);
+        expect(api.deleteCalls, 1);
+
+        api.shouldFail = false;
+        await settings.deleteShare(job.fileId);
+        expect(box.containsKey(job.fileId), isFalse);
+        expect(api.deleteCalls, 2);
+      } finally {
+        await box.close();
+      }
+    });
+
+    test('TC-07: expired completed share is re-enqueued as a fresh job',
+        () async {
+      final boxName =
+          'test_web_share_expired_${DateTime.now().millisecondsSinceEpoch}';
+      final box = await Hive.openBox(boxName);
+      Connectivity.mockConnectionStatus = false;
+      addTearDown(() => Connectivity.mockConnectionStatus = null);
+      try {
+        final expired = WebShareJob(
+          fileId: 'expired_share',
+          name: 'old.bin',
+          mimeType: 'application/octet-stream',
+          sizeMb: 1.0,
+          status: 'completed',
+          progress: 1.0,
+          shareUrl: 'https://storage.to/v/old-link',
+          completedAt: DateTime.now().subtract(const Duration(days: 10)),
+          expiryDays: 1,
+          password: 'old-password',
+          maxDownloads: 5,
+          vanitySlug: 'old-slug',
+          addedAt: DateTime.now().subtract(const Duration(days: 11)),
+        );
+        await box.put(expired.fileId, expired.toMap());
+
+        final service = WebShareQueueService(FakeDownloadService(), boxName);
+        expect(service.getActiveShare(expired.fileId), isNull);
+
+        final file = FileRecord(
+          fileId: expired.fileId,
+          name: expired.name,
+          mimeType: expired.mimeType,
+          sizeMb: expired.sizeMb,
+          metadataMessageId: 1,
+          uploadedAt: DateTime.now(),
+          chunkCount: 1,
+          sha256Hash: 'hash',
+        );
+        await service.enqueueShare(file);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+
+        final stored = WebShareJob.fromMap(
+            Map<dynamic, dynamic>.from(box.get(expired.fileId) as Map));
+        expect(stored.status, isNot(equals('completed')));
+        expect(stored.shareUrl, isNull);
+        expect(stored.completedAt, isNull);
+        expect(stored.password, isNull);
+        expect(stored.maxDownloads, isNull);
+        expect(
+          TransferQueueService.instance.tasks.any((t) => t.id == file.fileId),
+          isTrue,
+        );
+      } finally {
+        await box.close();
+      }
     });
   });
 }

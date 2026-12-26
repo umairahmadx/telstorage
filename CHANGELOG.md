@@ -7,12 +7,156 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- First-class Web, Linux, and Windows platform handling, including a desktop navigation rail for wide windows, platform capability gating, and platform-specific notification settings for Android, iOS/macOS, Linux, Windows, and Web.
+- Web fallbacks for media playback and document/image viewing via in-memory downloads, user-triggered downloads, in-memory folder ZIP export, byte-backed sharing and storage.to uploads, and blob-based local subtitles.
+- CI release build jobs for Web, Linux, and Windows.
+- Linux `.deb` and Windows Inno Setup installer packaging scripts with CI artifacts for desktop installs.
+
 ### Changed
 
 - Made the Dart formatting check a blocking quality gate now that the tree is format-clean.
+- Upload file pickers use the native `file_picker` on desktop/web and the in-app picker on mobile; local folders are blocked on web with user feedback.
+- Backup scheduling and scanning disable device-media and background-workman paths where unsupported; desktop/web backup is folder-based only.
+- Updated Linux, Windows, and Web app metadata and window titles to TelStorage; web manifest orientation is now `any`.
+- Hid the folder-upload action, empty backup-source add card, and unavailable backup controls on Web instead of exposing dead actions.
 
 ### Fixed
 
+- Removed local files belonging to folders deleted on another device during cloud sync, instead of leaving phantom files in local storage and file counts.
+- Cleared stale browser error messages on subsequent UI changes and successful enqueue actions, so a previous failure snackbar no longer repeats or persists after the user moves on.
+- Cleared the upload queue's waiting-for-network state when its last queued task is cancelled offline, instead of leaving the upload UI stuck waiting for a reconnect.
+- Retried failed debounced metadata/partition commits with exponential backoff instead of leaving queued uploads, moves, and deletions uncommitted until another mutation happens.
+- Reported failed metadata commits in background backup outcomes instead of counting those uploads as backed up, and aligned background outcome labels and failure status with foreground runs.
+- Preserved skip counts and the capped-plan flag in foreground backup run stats, so the Backup dashboard reports the real last-run outcome instead of showing zero skips and a clean completion for capped batches.
+- Cleared a failed or cancelled web share's public URL after its remote share is removed, so the share sheet no longer presents a dead link as active.
+- Preserved a completed web share's formatted vanity URL and slug after share settings are applied, instead of overwriting them with the raw upload URL and slug.
+- Preserved web-share enqueue failures through `GenerateWebShareUseCase`, so Transfers reports failed share requests instead of treating them as successful.
+- Refreshed stale LRU-cached folder partitions when the cloud partition message id changed, so sync and partition edits no longer reuse or overwrite older partition contents.
+- Removed the remote storage.to share when a share job is cancelled after upload, avoiding orphaned public shares.
+- Surfaced failed video download enqueue requests in the player instead of always showing a “Download started” snackbar.
+- Refreshed cached folder partitions during on-demand folder-tree sync when the cloud partition ID changed, so newer files from another device appear in browser downloads, restores, and ZIP exports.
+- Failed folder ZIP exports and folder web-share packaging when an item download reports an unsuccessful save result, instead of silently producing an incomplete or empty archive.
+- Surfaced browser download and web-share enqueue failures returned by the repository instead of silently ignoring rejected requests.
+- Propagated folder-creation and nested file-copy failures from folder copy operations, so copying a folder no longer reports success when part of the tree could not be created or copied.
+- Failed web-share jobs and removed the remote share when requested password, expiry, download cap, or vanity settings cannot be applied, instead of reporting a ready link without the requested protections.
+- Continued syncing the remaining selected backup folders when one folder's tree sync fails, so one offline/rejected folder no longer blocks restoring files from the other selected folders.
+- Surfaced failed folder/file deletions and file copies in browser batch actions instead of clearing the selection and reporting success when the repository rejected an item.
+- Propagated downloaded-file cleanup failures after best-effort Hive cleanup, so Transfers no longer reports success when the local copy could not be deleted or the queue record could not be removed.
+- Scoped album backup ledger lookups to the rule's destination folder, so moving an asset between albums no longer skips uploading it to the new album's backup.
+- Surfaced partial backup runs in the Settings Auto Backup aggregate status instead of showing Ready while a source's last run had errors.
+- Synced selected folder trees before counting batch download items, so nested files in unsynced folders are included in the confirmation and the download starts instead of reporting no files.
+- Synced selected folder trees before planning browser batch restores, so files inside nested backup subfolders are included instead of reporting nothing to restore.
+- Synced a backup source folder tree on demand before showing the Restore dialog, so nested backup files from another device are included instead of planning only locally cached partitions.
+- Reported failed share-link and downloaded-file deletions in Transfers instead of showing a success snackbar when the action failed, and surfaced transfer-history clear failures.
+- Cleared stale transfer task error, speed, and ETA values when pausing, retrying, or completing, so paused transfers no longer show outdated throughput or failure text.
+- Prevented the backup daily-window slider from saving a zero-length start=end window that never matched, keeping at least a 30-minute window within day bounds.
+- Cleared previous video position, duration, buffer, dimensions, audio/subtitle tracks, and subtitle delay when initializing a new video, so switching or retrying videos no longer shows stale playback state.
+- Surfaced Home download, share, rename, and delete failures returned as repository `Result` failures instead of silently reporting success, clearing stale errors after a successful retry.
+- Cleared previous track position, duration, and buffered ranges when loading a new audio track, so switching tracks no longer shows stale playback timing.
+- Preserved the original source folder when coalescing a pending file move followed by a rename, so partitions and folder item counts no longer drift.
+- Cleared browser multi-selection when navigating to another folder or category, so hidden selections from the previous view no longer leak into batch actions.
+- Restored visibility of the browser batch Restore action inside backup folders by resolving the backup source from all indexed folders instead of only the current directory's children.
+- Surfaced partial backup runs as “completed with errors” in source status and treated legacy `error` outcomes as health issues instead of reporting Ready.
+- Refreshed backup source status lines while the Backup screen stays open, so charger, network, and backup-window changes update without leaving stale eligibility labels.
+- Preserved nested folder ancestry when restoring browser-selected backup items, so files from deeper backup subfolders no longer flatten to the source root.
+- Recorded completed no-op background backup runs so the dashboard updates its last-run outcome and skip counts instead of retaining an older failure or timestamp.
+- Kept blocking eligibility reasons ahead of stale last-run results in the backup source status card, so a source waiting for charger, network, permission, or its backup window no longer reads as ready simply because a previous run completed.
+- Prevented on-demand folder partition sync from restoring files whose folder deletion is still pending, matching full-sync protection for pending folder delete snapshots.
+- Allocated distinct 32-bit notification ids for completion notices posted within the same second, so rapid batch completions no longer overwrite each other.
+- Marked only the failing upload task as failed in the transfer queue when multiple queued files share the same name, instead of failing every task with that name.
+- Kept consuming pending auto-backup work when re-arming the iOS background schedule fails on app resume, and prevented resume callback failures from escaping as unhandled async errors.
+- Restored pending metadata additions, removals, and updates when the final pinned metadata update fails, so a transient upload error no longer drops the batch without a retry.
+- Initialized fresh metadata with the canonical image, video, document, audio, archive, and other category buckets instead of a legacy `docs` key that never received document uploads.
+- Decremented global category counts and sizes when storage reconciliation purges orphaned remote files, keeping category stats consistent with total file count and storage usage.
+- Fixed FastStart virtual projection of MP4/MOV files whose `moov` box uses a 64-bit extended size header, so chunk offsets are still patched instead of being left pointing into the old layout.
+- Restored persisted download and web-share tasks into the transfer queue during ServiceLocator startup, before initialization completed, so resumed transfers appear in active progress and notifications.
+- Allowed skip-policy downloads to re-enqueue when the previous completed download file is missing on disk, not just bypassing the conflict probe.
+- Prevented upload deduplication from linking new files to existing records whose metadata file id was empty or whitespace-only.
+- Stopped completed download records with deleted local files from being treated as conflicts on native platforms, so skip-policy downloads can restore missing files.
+- Protected remote partitions and snapshot files referenced by pending folder create/delete actions during storage reconciliation, preventing premature purges and double metadata count adjustments.
+- Stopped cancelled multipart web-share uploads from calling the remote complete-multipart endpoint after the final part finished.
+- Queued pending metadata sync actions when multi-file upload batch metadata commits fail, preventing uploaded files from being silently missing from the remote index.
+- Completed queued file copies using the optimistic copy record when the source file was deleted locally before sync ran, avoiding permanently unsynced copies.
+- Purged empty orphaned folder partitions during remote storage reconciliation instead of leaving their Telegram partition messages and catalog entries behind.
+- Released in-flight video streaming chunk tasks and cancelled the network subscription when a partial HTTP range completes early or the stream aborts, preventing duplicate chunk requests from waiting forever.
+- Fixed Web compilation of SVG image viewing by avoiding `dart:io` `File` in `flutter_svg`.
+- Replaced deprecated `dart:html` downloads with `package:web` / `dart:js_interop`.
+- Cleared the player buffering state when audio/video initialization fails, and prevented late progress callbacks from notifying disposed player view models.
+- Hardened completion notifications so unsupported or failing platform plugins cannot turn a completed export/share into a false failure.
+- Skipped queued web-share jobs that were cancelled before processing, preventing stale shares from downloading and uploading after cancellation.
+- Wired the share-sheet cancel action to the transfer queue and stop storage.to uploads from confirming after cancellation.
+- Respect download cancellation after the final chunk and on Web before reassembly/save, and avoid spawning duplicate download workers after pause/resume.
+- Restrict temporary cache cleanup to TelStorage-owned prefixes so desktop builds do not delete unrelated files in the shared system temp directory.
+- Restrict temporary cache size accounting to TelStorage-owned entries so shared desktop temp files do not distort cache usage or trigger unnecessary eviction.
+- Preserve cancelled status for active uploads instead of letting UploadBloc overwrite it with failed and emit an error state.
+- Guarded async share-sheet cancel/delete actions with mounted checks so dismissing the sheet mid-request cannot trigger a setState-after-dispose error.
+- Guarded cache settings, Sync Center, and storage reconciliation async updates with mounted checks to avoid setState-after-dispose errors.
+- Ignored empty file-picker paths in the desktop/web media picker fallback.
+- Prevented directory upload traversal from recursing forever through symbolic-link cycles and fixed the upload progress label on native folder shares.
+- Disposed stale video/audio players when initialization fails, and guarded player async callbacks and lyrics/chunk refreshes from notifying after disposal or track switches.
+- Guarded DocumentViewerViewModel against notifying after disposal and fixed download-queue slot accounting so queued downloads cannot starve when global transfer permits are released.
+- Guarded HomeCubit and TransferCubit against emitting state after close when async connectivity, sync, or queue operations finish late.
+- Restore skip-policy conflict checks now probe the actual `Backup/<source>/<tree>` destination subpath instead of the default download subfolder.
+- Prevented transient Telegram errors while discovering the pinned metadata message from triggering first-time metadata initialization that could overwrite an existing channel index.
+- Prevented downloads cancelled while waiting for a global transfer permit from starting or overwriting their cancelled state when the permit later becomes available.
+- Fixed the public-share sheet so live progress, cancellation, and failure states update during upload instead of polling only completed jobs.
+- Prevented stale image downloads and thumbnails from a previous page from replacing the newly selected image after rapid gallery navigation.
+- Renamed temporary subtitle, QR, thumbnail, and staged-ZIP entries to a single `telstorage_` prefix so desktop temp cleanup only removes files owned by TelStorage.
+- Fixed Web media uploads and local subtitle picking by reading `PlatformFile.bytes` instead of accessing `PlatformFile.path`, which throws in browsers.
+- Normalized Windows path separators when matching folder-backup ledger entries so repeated backups on Windows recognize already-uploaded files.
+- Made Web folder ZIP export reject empty folders with the same failure state as native export instead of downloading an empty archive.
+- Prevented thumbnail downloads that were in flight when a file was deleted from re-creating the evicted thumbnail in memory or on disk.
+- Prevented full-resolution image downloads that were in flight during deletion from re-writing evicted image cache files.
+- Fixed expired public-share links being treated as already completed on re-share; re-sharing now creates a fresh share job with cleared link and security settings.
+- Excluded expired public-share links from repository lookups so Share sheets open the configuration state instead of presenting an expired link as active.
+- Evicted cached document files when their files are deleted, including invalidating in-flight document downloads so deleted content is not re-cached.
+- Excluded expired, failed, and URL-less share jobs from the Downloads shared-links list and total share count.
+- Guarded download filenames and folder paths against Windows reserved device names such as CON, NUL, COM1, and LPT1.
+- Kept public-share records when remote deletion fails so users can retry revoking the link instead of silently losing ownership while the remote link stays active.
+- Stopped upload and Telegram request retry loops from retrying user-cancelled operations, avoiding cancel delays and duplicate upload attempts.
+- Included cached video thumbnails in cache-limit LRU eviction so `video_thumbs` entries no longer bypass the configured cache ceiling.
+- Swept orphaned download staging files across all TelStorage subfolders on resume instead of only the default `other` folder.
+- Fixed Linux builds with newer Clang (`json.hpp` literal-operator warning), Windows CMake 4 configuration for the pdfx plugin, and MSVC experimental-coroutine plugin errors, and enabled CI triggers for `umair` and feature branches.
+- Sanitized and uniquified temporary video source filenames so filenames with path separators or duplicates cannot fail or collide during thumbnail generation.
+- Scoped download conflict checks and re-enqueued jobs to their target subpath so backup/folder restores do not skip files or save into a previous download's folder.
+- Honored the skip conflict policy only when a completed download matches the requested target subpath, allowing restores to a different folder to proceed.
+- Re-sharing a failed or cancelled job now creates a fresh job so cleared password, expiry, download-limit, and vanity settings do not carry over from the previous attempt.
+- Clearing a public share's maximum download limit now persists the unlimited state locally instead of retaining the previous cap.
+- Share-sheet cancellation now exits the progress state and reports record-cleanup errors instead of leaving the spinner stuck with the polling timer stopped.
+- Treated storage.to API responses with `success: false` as remote share deletion failures so local share records are not dropped while the public link remains active.
+- Avoided deleting active recent download staging files during stale-temp cleanup and awaited cleanup before resuming downloads.
+- Saved QR code images through the platform save helper so Android/iOS/desktop exports land in the user-accessible TelStorage folder instead of app-private documents storage.
+- Delayed revoking browser download object URLs so slower browsers finish starting downloads, and sanitized Windows reserved folder/file segment names before ZIP or local export.
+- Fixed the Unlimited downloads quota option on the share sheet so selecting it clears the configured download limit instead of being ignored as a cancelled menu selection.
+- Hardened video chunk cache folder names against `.`/`..` traversal, illegal characters, and Windows reserved device names.
+- Sanitized thumbnail cache file identifiers so traversal segments and Windows reserved device names cannot escape the thumbnails cache directory.
+- Sanitized document and image viewer cache identifiers (including eviction matching) so viewer cache files cannot escape their cache partitions or use invalid Windows names.
+- Prevented directory auto-backup from adopting a same-named root-level cloud file for a nested file with a different tree-relative path.
+- Enforced the directory backup scan file cap inside large single directories instead of only between directories.
+- Normalized directory backup source paths in backup health summaries so Windows backslash and trailing-slash paths report the correct backed-up files and sizes.
+- Failed partition saves instead of overwriting an unreadable folder partition with only the incoming refs, and failed removals instead of silently leaving stale refs after a transient fetch error.
+- Preserved shared Telegram metadata, chunks, and thumbnails when deleting a deduplicated or copied file that still has another local copy referencing the same remote payload.
+- Kept newer thumbnail request deduplication intact when a cancelled request finishes after a fresh request for the same file has been queued.
+- Deferred a re-enqueued download until its cancelled in-flight run has unwound, preventing duplicate concurrent downloads and stale run state from overwriting the new job.
+- Removed files safely when their MIME-derived category is missing from the metadata category map instead of crashing before metadata is updated.
+- Aligned debounced metadata sync category keys with direct metadata updates so archives, documents, and uncategorized files update the same category buckets.
+- Re-queued completed public-share records that are missing a share URL instead of treating them as active shares and ignoring the share action.
+- Preserved shared Telegram metadata messages, chunks, and thumbnails during storage reconciliation when a surviving local file still references the same payload as an orphaned partition entry.
+- Kept backfill pending when a backup rule is disabled mid-run so cancelled uploads are not marked complete.
+- Stopped login from surfacing `NotInitializedError` when `.env` is missing by reading `SCRIPT_URL` safely and reporting a clear configuration message (with `--dart-define=SCRIPT_URL=...` fallback).
+- Preserved shared per-file metadata messages when renaming or moving a deduplicated file that still has another local copy referencing the same remote metadata.
+- Queued a background metadata sync when instant deduplication links a file but the metadata index update fails, instead of silently leaving the copy out of the remote catalog.
+- Treated failure to delete the previous metadata message as non-fatal after the new metadata file is uploaded, pinned, and persisted.
+- Cleared the in-memory thumbnail cache and cancelled in-flight thumbnail repopulation when users clear the thumbnail cache partition.
+- Left folder partition sync uncached when a partition fetch fails so subsequent syncs retry instead of skipping the folder until its remote message changes.
+- Invalidated in-flight image and document viewer downloads on cache clear and cleared web viewer memory caches so cleared content cannot repopulate disk or RAM.
+- Preserved pending metadata sync mutations when a flush fails before committing the metadata index, so transient fetch or partition errors retry instead of dropping local changes.
+- Cleared download, share, upload-resume, pending-action, and backup-lease boxes on logout/account reset so prior-account work never resumes.
+- Folded rename/move metadata updates into pending debounced additions so rapid post-upload edits are not overwritten by stale file snapshots.
+- Restored folder-share task status transitions to `sharing` while the folder ZIP uploads.
+- Removed `dart:io` runtime dependencies from Web-reachable audio/video playback, document viewing, sharing, and QR download paths.
 - Formatted all Dart sources under `lib/` and `test/` with the CI Dart formatter and split large files into helpers/extensions to keep every file under the 500-line limit.
 - Removed the broken Android CMake cache restore step from Flutter CI that produced false `/usr/bin/tar` cache restore failure annotations.
 

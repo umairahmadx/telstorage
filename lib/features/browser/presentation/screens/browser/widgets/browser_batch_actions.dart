@@ -9,6 +9,7 @@ import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/services/backup_restore_service.dart';
 import 'package:telstorage/core/services/folder_traversal_service.dart';
 import 'package:telstorage/core/services/service_locator.dart';
+import 'package:telstorage/core/utils/app_logger.dart';
 import 'package:telstorage/core/utils/connectivity.dart';
 import 'package:telstorage/features/browser/presentation/screens/browser/viewmodel/browser_view_model.dart';
 import 'package:telstorage/features/browser/presentation/screens/browser/widgets/browser_dialogs.dart';
@@ -61,6 +62,20 @@ abstract final class BrowserBatchActions {
     }
   }
 
+  /// Ensures selected folder trees are indexed before counting or restoring.
+  static Future<void> _syncSelectedFolders(Set<String> folderIds) async {
+    if (folderIds.isEmpty) return;
+    try {
+      for (final folderId in folderIds) {
+        await ServiceLocator.instance.syncService
+            .ensureFolderTreeSynced(folderId);
+      }
+    } catch (e) {
+      AppLogger.w('Could not sync selected folder trees: $e',
+          tag: 'BrowserBatchActions');
+    }
+  }
+
   /// Displays download confirmation dialog and initiates batch download of selected items.
   static Future<void> handleBatchDownload(
     BuildContext context,
@@ -81,6 +96,7 @@ abstract final class BrowserBatchActions {
       return;
     }
 
+    await _syncSelectedFolders(state.selectedFolderIds);
     final repo = ServiceLocator.instance.storageRepository;
     final items = FolderTraversalService.resolveMultiSelection(
       folderIds: state.selectedFolderIds,
@@ -133,20 +149,27 @@ abstract final class BrowserBatchActions {
 
     final repo = ServiceLocator.instance.storageRepository;
     final allFolders = repo.currentFolders;
-    final allFiles = repo.currentFiles;
 
+    final sourceFolderId = backupSourceFolderIdForFolder(
+      folderId: currentFolderId,
+      allFolders: allFolders,
+    );
     final sourceName = backupSourceNameForFolder(
       folderId: currentFolderId,
       allFolders: allFolders,
     );
-    if (sourceName == null) return;
+    if (sourceFolderId == null || sourceName == null) return;
 
-    final plan = planSelectionRestore(
+    final plan = await planSelectionRestoreWithSync(
       folderIds: state.selectedFolderIds,
       fileIds: state.selectedFileIds,
-      allFolders: allFolders,
-      allFiles: allFiles,
+      sourceRootId: sourceFolderId,
+      loadFolders: () => repo.currentFolders,
+      loadFiles: () => repo.currentFiles,
+      syncFolderTree: (folderId) =>
+          ServiceLocator.instance.syncService.ensureFolderTreeSynced(folderId),
     );
+    final allFiles = repo.currentFiles;
     if (plan.totalFiles == 0) {
       if (!context.mounted) return;
       await AppDialogs.showInfo(
@@ -186,12 +209,14 @@ abstract final class BrowserBatchActions {
       enqueue: (file,
               {String? subpath, policy = DownloadConflictPolicy.overwrite}) =>
           queue.enqueueDownload(file, subpath: subpath, policy: policy),
-      checkConflict: (fileId) async {
+      checkConflict: (fileId, {subpath}) async {
         final file = allFiles.firstWhere(
           (f) => f.fileId == fileId,
           orElse: () => FileRecord.empty(),
         );
-        return file.fileId.isEmpty ? false : queue.checkFileConflict(file);
+        return file.fileId.isEmpty
+            ? false
+            : queue.checkFileConflict(file, subpath: subpath);
       },
     );
     if (!context.mounted) return;

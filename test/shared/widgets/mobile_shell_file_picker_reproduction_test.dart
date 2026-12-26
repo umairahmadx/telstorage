@@ -3,8 +3,8 @@
  * Description: Verification test confirming zero-copy DeviceFilePickerSheet integration and concurrency mutex locking.
  */
 
-import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +19,7 @@ import 'package:telstorage/features/upload/presentation/viewmodels/upload_file_p
 import 'package:telstorage/features/upload/presentation/viewmodels/upload_view_model.dart';
 import 'package:telstorage/shared/widgets/device_file_picker/device_file_picker_sheet.dart';
 import 'package:telstorage/shared/widgets/mobile_shell.dart';
+import 'package:telstorage/shared/widgets/mobile_shell/desktop_nav_rail.dart';
 import 'package:telstorage/shared/widgets/mobile_shell/mobile_bottom_nav.dart';
 
 class MockThrowingFilePicker extends FilePicker {
@@ -142,85 +143,110 @@ void main() {
           BlocProvider<HomeCubit>.value(value: homeCubit),
           BlocProvider<TransferCubit>.value(value: transferCubit),
         ],
-        child: const Scaffold(
-          body: MobileShell(),
-        ),
+        child: const Scaffold(body: MobileShell()),
       ),
     );
   }
 
-  testWidgets(
-      'Upload Files uses in-app DeviceFilePickerSheet directly and bypasses FilePicker.pickFiles',
-      (tester) async {
+  testWidgets('wide windows use the desktop nav rail instead of bottom bar', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     await tester.pumpWidget(buildTestWidget());
     await tester.pumpAndSettle();
 
-    // Open add menu
-    tester.widget<MobileNavBar>(find.byType(MobileNavBar)).onTap(2);
-    await tester.pumpAndSettle();
-
-    // Tap "Upload Files" action item
-    await tester.tap(find.text('Upload Files'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    // Verify DeviceFilePickerSheet is displayed
-    expect(find.byType(DeviceFilePickerSheet), findsOneWidget,
-        reason: 'DeviceFilePickerSheet should be opened directly');
-
-    // Verify third-party FilePicker.platform.pickFiles is NEVER called
-    expect(mockPicker.totalCalls, 0,
-        reason: 'External FilePicker.pickFiles should not be invoked');
-
-    // Tap Close button on the sheet
-    await tester.tap(find.byIcon(AppIcons.close));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    // Sheet should be dismissed
-    expect(find.byType(DeviceFilePickerSheet), findsNothing);
-    expect(UploadFilePickerHelper.isPicking, isFalse);
+    expect(find.byType(DesktopNavRail), findsOneWidget);
+    expect(find.byType(MobileNavBar), findsNothing);
   });
 
   testWidgets(
-      'Re-entrancy mutex lock prevents concurrent file picker sheet invocations',
-      (tester) async {
-    await tester.pumpWidget(buildTestWidget());
-    await tester.pumpAndSettle();
+    'Upload Files uses in-app DeviceFilePickerSheet directly and bypasses FilePicker.pickFiles',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      await tester.pumpWidget(buildTestWidget());
+      await tester.pumpAndSettle();
 
-    // First tap on add menu
-    tester.widget<MobileNavBar>(find.byType(MobileNavBar)).onTap(2);
-    await tester.pumpAndSettle();
+      // Open add menu
+      tester.widget<MobileNavBar>(find.byType(MobileNavBar)).onTap(2);
+      await tester.pumpAndSettle();
 
-    // Tap "Upload Files" - opens DeviceFilePickerSheet
-    await tester.tap(find.text('Upload Files'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(milliseconds: 300));
+      // Tap "Upload Files" action item
+      await tester.tap(find.text('Upload Files'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
 
-    // While sheet is open, isPicking is true
-    expect(UploadFilePickerHelper.isPicking, isTrue);
+      // Verify DeviceFilePickerSheet is displayed
+      expect(
+        find.byType(DeviceFilePickerSheet),
+        findsOneWidget,
+        reason: 'DeviceFilePickerSheet should be opened directly',
+      );
 
-    // Attempting a second pickAndUploadFiles call while isPicking is true exits immediately
-    final buildContext = tester.element(find.byType(MobileShell));
-    await UploadFilePickerHelper.pickAndUploadFiles(
-      context: buildContext,
-      folderId: null,
-      uploadBloc: uploadBloc,
-    );
+      // Verify third-party FilePicker.platform.pickFiles is NEVER called
+      expect(
+        mockPicker.totalCalls,
+        0,
+        reason: 'External FilePicker.pickFiles should not be invoked',
+      );
 
-    // Still exactly one sheet open, no crashes
-    expect(find.byType(DeviceFilePickerSheet), findsOneWidget);
+      // Tap Close button on the sheet
+      await tester.tap(find.byIcon(AppIcons.close));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
 
-    // Dismiss sheet
-    await tester.tap(find.byIcon(AppIcons.close));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(milliseconds: 300));
+      // Sheet should be dismissed
+      expect(find.byType(DeviceFilePickerSheet), findsNothing);
+      expect(UploadFilePickerHelper.isPicking, isFalse);
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
 
-    // Mutex lock is properly released
-    expect(UploadFilePickerHelper.isPicking, isFalse);
-  });
+  testWidgets(
+    'Re-entrancy mutex lock prevents concurrent file picker sheet invocations',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      await tester.pumpWidget(buildTestWidget());
+      await tester.pumpAndSettle();
+
+      // First tap on add menu
+      tester.widget<MobileNavBar>(find.byType(MobileNavBar)).onTap(2);
+      await tester.pumpAndSettle();
+
+      // Tap "Upload Files" - opens DeviceFilePickerSheet
+      await tester.tap(find.text('Upload Files'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // While sheet is open, isPicking is true
+      expect(UploadFilePickerHelper.isPicking, isTrue);
+
+      // Attempting a second pickAndUploadFiles call while isPicking is true exits immediately
+      final buildContext = tester.element(find.byType(MobileShell));
+      await UploadFilePickerHelper.pickAndUploadFiles(
+        context: buildContext,
+        folderId: null,
+        uploadBloc: uploadBloc,
+      );
+
+      // Still exactly one sheet open, no crashes
+      expect(find.byType(DeviceFilePickerSheet), findsOneWidget);
+
+      // Dismiss sheet
+      await tester.tap(find.byIcon(AppIcons.close));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // Mutex lock is properly released
+      expect(UploadFilePickerHelper.isPicking, isFalse);
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
 }

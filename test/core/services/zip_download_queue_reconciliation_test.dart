@@ -533,5 +533,33 @@ void main() {
           reason:
               'Hive record must be cleanly removed even when local file is missing/fails');
     });
+
+    test('Test 8: local file deletion failure is reported after Hive cleanup',
+        () async {
+      final job = DownloadJob(
+        fileId: 'job_locked_file_3',
+        name: 'locked.zip',
+        mimeType: 'application/zip',
+        sizeMb: 1.0,
+        status: 'completed',
+        localPath: '/locked/path.zip',
+        addedAt: now,
+        completedAt: now,
+      );
+      await downloadsBox.put(job.fileId, job);
+      final failingQueue = DownloadQueueService(
+        DownloadService(TelegramService()),
+        AppConstants.downloadsBox,
+        deleteLocalFile: (_) async => throw Exception('local delete locked'),
+      );
+
+      await expectLater(
+        failingQueue.deleteJobAndLocalFile(job.fileId),
+        throwsA(isA<Exception>().having(
+            (e) => e.toString(), 'message', contains('local delete locked'))),
+      );
+      expect(downloadsBox.containsKey(job.fileId), isFalse,
+          reason: 'Hive record is removed even when local deletion fails');
+    });
   });
 }

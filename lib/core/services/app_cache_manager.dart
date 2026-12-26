@@ -5,10 +5,14 @@
 
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/app_logger.dart';
+import 'document_viewer_cache_service.dart';
+import 'image_viewer_cache_service.dart';
 import 'lru_folder_cache_service.dart';
+import 'service_locator.dart';
 import 'video_chunk_cache_manager.dart';
 
 /// Data model representing storage utilization across segregated cache partitions.
@@ -221,16 +225,18 @@ class AppCacheManager {
         }
       }
 
-      // 5. Temporary / Transfer Chunk Cache
+      // 5. Temporary / Transfer Chunk Cache (app-owned entries only)
       int tempBytes = 0;
       if (tempDir.existsSync()) {
         for (final entity in tempDir.listSync(followLinks: false)) {
-          if (entity is File &&
-              !entity.path.contains('thumbnails') &&
-              !entity.path.contains('video_thumbs') &&
-              !entity.path.contains('image_cache') &&
-              !entity.path.contains('document_cache')) {
+          if (!_isOwnedTempEntry(entity)) continue;
+          if (entity is File) {
             tempBytes += entity.lengthSync();
+          } else if (entity is Directory) {
+            for (final child
+                in entity.listSync(recursive: true, followLinks: false)) {
+              if (child is File) tempBytes += child.lengthSync();
+            }
           }
         }
       }
@@ -266,8 +272,14 @@ class AppCacheManager {
 
   /// Clears only the media thumbnail cache partition.
   Future<void> clearThumbnailCache() async {
-    if (kIsWeb) return;
     try {
+      if (ServiceLocator.instance.isInitialized) {
+        ServiceLocator.instance.thumbnailRepository.clearForCacheReset();
+      }
+      if (kIsWeb) {
+        notifyCacheChanged();
+        return;
+      }
       final tempDir = await getTemporaryDirectory();
       final thumbDir = Directory('${tempDir.path}/thumbnails');
       final videoThumbDir = Directory('${tempDir.path}/video_thumbs');
@@ -283,30 +295,43 @@ class AppCacheManager {
 
   /// Clears only the full-resolution image viewer cache partition.
   Future<void> clearImageCache() async {
-    if (kIsWeb) return;
     try {
+      ImageViewerCacheService.instance.clearForCacheReset();
+      if (kIsWeb) {
+        notifyCacheChanged();
+        return;
+      }
       final tempDir = await getTemporaryDirectory();
       final imageCacheDir = Directory('${tempDir.path}/image_cache');
       if (imageCacheDir.existsSync()) imageCacheDir.deleteSync(recursive: true);
+      notifyCacheChanged();
       AppLogger.i('Image cache partition cleared', tag: 'AppCacheManager');
     } catch (e) {
       AppLogger.e('Error clearing image cache: $e', tag: 'AppCacheManager');
     }
   }
 
-  /// Clears in-flight chunk downloads and temp transfer files.
+  static const _ownedTempPrefixes = ['telstorage_'];
+
+  bool _isOwnedTempEntry(FileSystemEntity entity) {
+    final name = p.basename(entity.path);
+    return _ownedTempPrefixes.any(name.startsWith);
+  }
+
+  /// Clears in-flight chunk downloads and app-owned temporary files.
+  ///
+  /// Restricted to TelStorage prefixes because desktop targets share the
+  /// system temp directory with other applications.
   Future<void> clearTempCache() async {
     if (kIsWeb) return;
     try {
       final tempDir = await getTemporaryDirectory();
       if (tempDir.existsSync()) {
         for (final entity in tempDir.listSync(followLinks: false)) {
-          if (entity is File &&
-              !entity.path.contains('thumbnails') &&
-              !entity.path.contains('video_thumbs') &&
-              !entity.path.contains('image_cache')) {
-            entity.deleteSync();
-          }
+          if (!_isOwnedTempEntry(entity)) continue;
+          try {
+            entity.deleteSync(recursive: entity is Directory);
+          } catch (_) {}
         }
       }
       await VideoChunkCacheManager.instance.clearVideoCache();
@@ -325,8 +350,12 @@ class AppCacheManager {
 
   /// Clears only the cached PDF and document files.
   Future<void> clearDocumentCache() async {
-    if (kIsWeb) return;
     try {
+      DocumentViewerCacheService.instance.clearForCacheReset();
+      if (kIsWeb) {
+        notifyCacheChanged();
+        return;
+      }
       final tempDir = await getTemporaryDirectory();
       final docDir = Directory('${tempDir.path}/document_cache');
       if (docDir.existsSync()) docDir.deleteSync(recursive: true);
@@ -366,6 +395,7 @@ class AppCacheManager {
 
       final tempDir = await getTemporaryDirectory();
       final thumbDir = Directory('${tempDir.path}/thumbnails');
+      final videoThumbDir = Directory('${tempDir.path}/video_thumbs');
       final imageCacheDir = Directory('${tempDir.path}/image_cache');
       final docDir = Directory('${tempDir.path}/document_cache');
 
@@ -386,9 +416,12 @@ class AppCacheManager {
       final List<File> thumbFiles = [];
       if (thumbDir.existsSync()) {
         thumbFiles.addAll(thumbDir.listSync().whereType<File>());
-        thumbFiles.sort(
-            (a, b) => a.lastModifiedSync().compareTo(b.lastModifiedSync()));
       }
+      if (videoThumbDir.existsSync()) {
+        thumbFiles.addAll(videoThumbDir.listSync().whereType<File>());
+      }
+      thumbFiles
+          .sort((a, b) => a.lastModifiedSync().compareTo(b.lastModifiedSync()));
 
       // Evict large full-resolution image files and document files first, then thumbnails
       final List<File> files = [...imageFiles, ...docFiles, ...thumbFiles];

@@ -1,0 +1,99 @@
+/*
+ * File: upload_cancellation_retry_test.dart
+ * Description: Regression tests ensuring user-cancelled uploads are not retried.
+ */
+
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:telstorage/core/errors/result.dart';
+import 'package:telstorage/core/models/file_record.dart';
+import 'package:telstorage/core/models/transfer_task.dart';
+import 'package:telstorage/core/services/hive_service.dart';
+import 'package:telstorage/core/services/metadata_service.dart';
+import 'package:telstorage/core/services/telegram_retry.dart';
+import 'package:telstorage/core/services/telegram_service.dart';
+import 'package:telstorage/core/services/transfer_queue_service.dart';
+import 'package:telstorage/core/services/upload_service.dart';
+import 'package:telstorage/core/utils/connectivity.dart';
+
+class _FakeHiveService extends Fake implements HiveService {
+  @override
+  List<FileRecord> get allFiles => const [];
+}
+
+class _FakeMetadataService extends Fake implements MetadataService {}
+
+class _CancellingTelegramService extends Fake implements TelegramService {
+  _CancellingTelegramService(this.taskId);
+
+  final String taskId;
+  int uploadCalls = 0;
+
+  @override
+  Future<Map<String, dynamic>> uploadBytesWithFileId(
+    Uint8List bytes,
+    String filename, {
+    void Function(int sent, int total)? onSendProgress,
+  }) async {
+    uploadCalls++;
+    TransferQueueService.instance.updateTask(
+      taskId,
+      status: TransferStatus.cancelled,
+    );
+    throw Exception('Upload cancelled by user');
+  }
+}
+
+void main() {
+  tearDown(() {
+    Connectivity.mockConnectionStatus = null;
+    TransferQueueService.instance.clearAll();
+  });
+
+  test('UploadService does not retry a user-cancelled upload', () async {
+    Connectivity.mockConnectionStatus = true;
+    const taskId = 'cancel_retry_task';
+    TransferQueueService.instance.addTask(
+      TransferTask(
+        id: taskId,
+        name: 'blob.bin',
+        type: TransferType.upload,
+        sizeMb: 0.001,
+        addedAt: DateTime.now(),
+        status: TransferStatus.uploading,
+      ),
+    );
+    final telegram = _CancellingTelegramService(taskId);
+    final service = UploadService(
+      telegram,
+      _FakeMetadataService(),
+      _FakeHiveService(),
+    );
+
+    final result = await service.uploadFile(
+      Uint8List.fromList([1, 2, 3, 4]),
+      'blob.bin',
+      null,
+      (_, __) {},
+      taskId: taskId,
+    );
+
+    expect(result, isA<Failure<Map<String, dynamic>>>());
+    expect((result as Failure<Map<String, dynamic>>).failure,
+        isA<CancelledFailure>());
+    expect(telegram.uploadCalls, equals(1));
+  });
+
+  test('retryTelegramRequest does not retry cancellation exceptions', () async {
+    var calls = 0;
+    await expectLater(
+      () => retryTelegramRequest<void>(() async {
+        calls++;
+        throw Exception('Share cancelled by user');
+      }),
+      throwsA(isA<Exception>()),
+    );
+    expect(calls, equals(1));
+  });
+}

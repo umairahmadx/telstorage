@@ -417,6 +417,7 @@ class SyncQueueService {
           sizeMb: sizeMb,
           mimeType: mimeType,
           folderId: folderId,
+          sha256Hash: sha256,
         );
         break;
 

@@ -167,5 +167,36 @@ void main() {
       expect(items.length, equals(1));
       expect(items.first.file.fileId, equals('f_child'));
     });
+
+    test('EC-08: Windows reserved device names are prefixed safely', () {
+      final rootFolder = FolderRecord(
+          id: 'f_con', name: 'CON', parentId: null, createdAt: now);
+      final subFolder = FolderRecord(
+          id: 'f_aux', name: 'aux.txt', parentId: 'f_con', createdAt: now);
+      final nestedFile = makeFile('nul_file', 'NUL.txt', 'f_aux');
+
+      final items = FolderTraversalService.resolveDescendants(
+        targetFolderId: 'f_con',
+        allFolders: [rootFolder, subFolder],
+        allFiles: [nestedFile],
+      );
+
+      expect(items, hasLength(1));
+      expect(items.first.subpath, equals('file_CON/file_aux.txt'));
+      expect(
+        items.first.relativePath,
+        equals('file_CON/file_aux.txt/file_NUL.txt'),
+      );
+      expect(
+          FolderTraversalService.sanitizeSegment('COM1'), equals('file_COM1'));
+      expect(
+        FolderTraversalService.sanitizeSegment('lpt9.log'),
+        equals('file_lpt9.log'),
+      );
+      expect(
+        FolderTraversalService.sanitizeSegment('console.txt'),
+        equals('console.txt'),
+      );
+    });
   });
 }

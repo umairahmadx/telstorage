@@ -158,13 +158,17 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     );
     if (ok == true && mounted) {
       HapticFeedback.heavyImpact();
-      await context.read<TransferCubit>().deleteShareJob(fileId);
+      final cubit = context.read<TransferCubit>();
+      final deleted = await cubit.deleteShareJob(fileId);
       if (!mounted) return;
+      final message = deleted
+          ? 'Share link deleted and expired.'
+          : (cubit.state.errorMessage ?? 'Could not delete share link.');
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Share link deleted and expired.'),
+        SnackBar(
+          content: Text(message),
           behavior: SnackBarBehavior.floating,
-          duration: Duration(seconds: 2),
+          duration: const Duration(seconds: 2),
         ),
       );
     }
@@ -183,8 +187,17 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     );
     if (ok == true && mounted) {
       HapticFeedback.heavyImpact();
-      if (!mounted) return;
-      context.read<TransferCubit>().deleteDownloadedFile(job.fileId);
+      final cubit = context.read<TransferCubit>();
+      final deleted = await cubit.deleteDownloadedFile(job.fileId);
+      if (!mounted || deleted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+              cubit.state.errorMessage ?? 'Could not delete downloaded file.'),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+        ),
+      );
     }
   }
 
@@ -232,6 +245,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
         onSearchQueryChanged: (val) => setState(() {}),
         onClearCompleted: () async {
           final cubit = context.read<TransferCubit>();
+          final messenger = ScaffoldMessenger.of(context);
           final ok = await AppDialogs.showConfirm(
             context,
             title: 'Clear Transfer History',
@@ -240,9 +254,17 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
             confirmText: 'Clear',
             isDestructive: true,
           );
-          if (ok == true && mounted) {
-            cubit.clearCompletedDownloads();
-          }
+          if (ok != true || !mounted) return;
+          final cleared = await cubit.clearCompletedDownloads();
+          if (!mounted || cleared) return;
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(cubit.state.errorMessage ??
+                  'Could not clear transfer history.'),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 2),
+            ),
+          );
         },
       ),
       body: BlocBuilder<TransferCubit, TransferState>(

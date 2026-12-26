@@ -15,6 +15,7 @@ import '../utils/local_file_stub.dart'
 import '../utils/native_save_helper.dart';
 import 'download_service_contract.dart';
 import 'folder_traversal_service.dart';
+import 'web_zip_export.dart';
 import 'notification_service.dart';
 import 'service_locator.dart';
 import 'transfer_concurrency_coordinator.dart';
@@ -100,7 +101,8 @@ abstract final class ZipArchiveService {
   }) async {
     final cleanFolderName = FolderTraversalService.sanitizeSegment(folder.name);
     final zipName = '$cleanFolderName.zip';
-    final tempDir = Directory.systemTemp.createTempSync('web_share_zip_');
+    final tempDir =
+        Directory.systemTemp.createTempSync('telstorage_web_share_zip_');
     final stagedZipFile = File('${tempDir.path}/$zipName');
 
     try {
@@ -112,17 +114,15 @@ abstract final class ZipArchiveService {
         if (isTaskCancelled(transferId)) {
           throw Exception('Share cancelled by user');
         }
-
         final item = items[i];
         onProgress?.call(
           total > 0 ? (i / total) * 0.7 : 0.0,
           'Preparing ${i + 1}/$total: ${item.file.name}',
         );
-
         final safeArchivePath =
             disambiguateArchivePath(item.relativePath, usedArchivePaths);
         final targetFile = File('${tempDir.path}/$safeArchivePath');
-        await downloadService.downloadFileToDisk(
+        final downloadResult = await downloadService.downloadFileToDisk(
           item.file,
           (chunkProgress, _) {
             final fileBase = total > 0 ? (i / total) * 0.7 : 0.0;
@@ -134,7 +134,9 @@ abstract final class ZipArchiveService {
           },
           explicitTargetPath: targetFile.path,
         );
-
+        if (!downloadResult.success) {
+          throw Exception(downloadResult.message);
+        }
         zipEntries
             .add(ZipEntry(file: targetFile, archivePath: safeArchivePath));
       }
@@ -187,6 +189,11 @@ abstract final class ZipArchiveService {
         currentStage: 'Folder is empty',
       ));
       return null;
+    }
+
+    if (WebZipExport.isWeb) {
+      return WebZipExport.exportFolderAsZip(
+          folder: folder, items: items, downloadService: downloadService);
     }
 
     // Step 1: Register in-memory active task synchronously
@@ -264,18 +271,16 @@ abstract final class ZipArchiveService {
           final item = items[i];
           final itemProgressBase = i / (total > 0 ? total : 1);
           final itemProgressStep = 1.0 / (total > 0 ? total : 1);
-
           TransferQueueService.instance.updateTask(
             taskId,
             progress: itemProgressBase * 0.8,
             currentStage: 'Downloading ${i + 1}/$total: ${item.file.name}',
           );
-
           // EC-14: Disambiguate duplicate archive paths
           final safeArchivePath =
               disambiguateArchivePath(item.relativePath, usedArchivePaths);
           final targetFile = File('${tempDir.path}/$safeArchivePath');
-          await downloadService.downloadFileToDisk(
+          final downloadResult = await downloadService.downloadFileToDisk(
             item.file,
             (chunkProgress, _) {
               final overall =
@@ -285,11 +290,12 @@ abstract final class ZipArchiveService {
             },
             explicitTargetPath: targetFile.path,
           );
-
+          if (!downloadResult.success) {
+            throw Exception(downloadResult.message);
+          }
           zipEntries
               .add(ZipEntry(file: targetFile, archivePath: safeArchivePath));
         }
-
         if (isTaskCancelled(taskId)) {
           try {
             if (ServiceLocator.instance.isInitialized) {

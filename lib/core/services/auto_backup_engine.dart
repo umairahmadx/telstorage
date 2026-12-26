@@ -321,8 +321,10 @@ BackupPlan planRun({
     if (known == null) {
       // Directory rules key cloud copies by tree-relative path so identically
       // named files in different subfolders never adopt each other (A7).
-      final cloud = cloudFilesByName[asset.containerPath] ??
-          cloudFilesByName[asset.title];
+      final cloud = rule.isDirectory
+          ? cloudFilesByName[asset.containerPath]
+          : (cloudFilesByName[asset.containerPath] ??
+              cloudFilesByName[asset.title]);
       // Size tolerance mirrors the UploadService dedupe threshold (under
       // 0.01 MB) so an MB-to-bytes round trip never misses a match (A7).
       if (cloud != null &&

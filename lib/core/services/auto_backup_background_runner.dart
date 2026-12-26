@@ -5,6 +5,7 @@
  */
 
 import 'dart:io';
+
 import 'package:hive/hive.dart';
 import 'package:photo_manager/photo_manager.dart';
 
@@ -28,6 +29,7 @@ import 'package:telstorage/core/services/telegram_service.dart';
 import 'package:telstorage/core/services/upload_service.dart';
 import 'package:telstorage/core/utils/app_logger.dart';
 import 'package:telstorage/core/utils/connectivity.dart';
+import 'package:telstorage/core/utils/platform_support.dart';
 import 'package:telstorage/core/utils/secure_storage.dart';
 import 'package:telstorage/core/services/device_media_scanner.dart';
 
@@ -83,8 +85,10 @@ class AutoBackupBackgroundRunner {
     await telegram.init(token, channelId);
     final hive = HiveService.instance;
     final metadata = MetadataService(telegram);
-    final coordinator =
-        MetadataSyncCoordinator(metadata, metadata.partitionService);
+    final coordinator = MetadataSyncCoordinator(
+      metadata,
+      metadata.partitionService,
+    );
     final files = FileManagerService(metadata, telegram, hive, coordinator);
     final backup = AutoBackupService(
       hive: hive,
@@ -123,9 +127,7 @@ class AutoBackupBackgroundRunner {
     await HiveService.openBoxDefensively<BackupLedgerEntry>(
       AppConstants.backupLedgerBox,
     );
-    await HiveService.openBoxDefensively<bool>(
-      AppConstants.autoBackupStateBox,
-    );
+    await HiveService.openBoxDefensively<bool>(AppConstants.autoBackupStateBox);
     await HiveService.openBoxDefensively<String>(
       AppConstants.backupRunLeaseBox,
     );
@@ -217,7 +219,10 @@ class AutoBackupBackgroundRunner {
     final label = anyRan
         ? 'Backed up $photos photos, $videos videos'
         : outcomes
-            .firstWhere((o) => o.status == status, orElse: () => outcomes.first)
+            .firstWhere(
+              (o) => o.status == status,
+              orElse: () => outcomes.first,
+            )
             .label;
     return BackupRunOutcome(
       status: status,
@@ -255,13 +260,27 @@ class AutoBackupBackgroundRunner {
     }
     final result = collected.dataOrNull!;
     if (result.uploads.isEmpty) {
-      // Unreadable assets are permanent skips; only a capped batch means the
-      // next scheduled pass has more work (F2).
+      // Stamp the run so the dashboard reports the latest outcome and skips
+      // instead of leaving an older failure or run timestamp in place.
+      final watermark = await _backup.advanceWatermark(
+        rule: rule,
+        uploads: const [],
+        destFileIdsByAssetId: const {},
+        skippedKnown: result.plan.skippedKnown,
+        skippedBackfill: result.plan.skippedBackfill,
+        skippedCloudAdopted: result.plan.skippedCloudAdopted,
+        skippedOversized: result.plan.skippedOversized,
+        skippedType: result.plan.skippedType,
+        skippedUnreadable: result.skippedUnresolvable,
+        planCapped: result.plan.capped,
+      );
+      // Unreadable assets are permanent skips; only a capped batch or a failed
+      // watermark means the next scheduled pass has more work (F2).
       return BackupRunOutcome(
         status: BackupRunStatus.ran,
         label: 'Already up to date',
         skippedUnresolvable: result.skippedUnresolvable,
-        needsRetry: result.plan.capped,
+        needsRetry: result.plan.capped || watermark.isFailure,
       );
     }
 
@@ -387,6 +406,8 @@ class AutoBackupBackgroundRunner {
         completed.clear();
         destinationIds.clear();
         destinationFolders.clear();
+        photos = 0;
+        videos = 0;
       }
     }
 
@@ -417,9 +438,12 @@ class AutoBackupBackgroundRunner {
     // failures, upload failures, and capped batches are retried.
     final needsRetry =
         failed > 0 || unresolved > 0 || result.plan.capped || watermarkFailed;
+    final hasFailed = photos == 0 && videos == 0 && failed > 0;
     return BackupRunOutcome(
-      status: BackupRunStatus.ran,
-      label: 'Backed up $photos photos, $videos videos',
+      status: hasFailed ? BackupRunStatus.failed : BackupRunStatus.ran,
+      label: failed > 0
+          ? '$failed upload(s) failed'
+          : 'Backed up $photos photos, $videos videos',
       uploadedPhotos: photos,
       uploadedVideos: videos,
       skippedUnresolvable: skippedUnresolvable + unresolved,
@@ -431,6 +455,7 @@ class AutoBackupBackgroundRunner {
   static Future<({String path, bool isTemporary})?> _resolveAssetPath(
     BackupAsset asset,
   ) async {
+    if (!PlatformSupport.supportsDeviceMediaLibrary) return null;
     try {
       final fast = DeviceMediaScanner.resolveFastDirectPath(
         relativePath: asset.relativePath,

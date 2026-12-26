@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../constants/app_constants.dart';
 import '../models/app_metadata.dart';
 import '../models/folder_partition.dart';
@@ -17,16 +18,14 @@ import 'telegram_service.dart';
 /// Manages the pinned .metadata.json on Telegram.
 class MetadataService {
   final TelegramService _telegram;
-  late final MetadataPartitionService _partitionService;
+  final MetadataPartitionService _partitionService;
   MetadataPartitionService get partitionService => _partitionService;
-  static const _storage = SecureStorage.instance;
-
+  final FlutterSecureStorage _storage;
   // Mutex lock to prevent parallel upload race conditions on metadata index
   Future<void>? _activeLock;
-
-  MetadataService(this._telegram) {
-    _partitionService = MetadataPartitionService(_telegram);
-  }
+  MetadataService(this._telegram, {FlutterSecureStorage? storage})
+      : _storage = storage ?? SecureStorage.instance,
+        _partitionService = MetadataPartitionService(_telegram);
 
   Future<T> _synchronized<T>(Future<T> Function() action) async {
     final previousLock = _activeLock;
@@ -66,7 +65,6 @@ class MetadataService {
         await _storage.delete(key: AppConstants.keyMetadataFileId);
       }
     }
-
     // Slow path: discover via the channel's pinned message
     AppLogger.d('No local cache — checking pinned message...',
         tag: 'MetadataService');
@@ -85,6 +83,7 @@ class MetadataService {
 
       return await _downloadMeta(fileId);
     } catch (e) {
+      if (!e.toString().contains('No pinned message found')) rethrow;
       // No pinned message → first-time setup for this channel
       AppLogger.d('No pinned message — first-time setup',
           tag: 'MetadataService');
@@ -126,7 +125,12 @@ class MetadataService {
     if (oldMsgId > 0 && oldMsgId != newMsgId) {
       AppLogger.d('Deleting old metadata message: $oldMsgId',
           tag: 'MetadataService');
-      await _telegram.deleteMessage(oldMsgId);
+      try {
+        await _telegram.deleteMessage(oldMsgId);
+      } catch (e) {
+        AppLogger.w('Could not delete old metadata message $oldMsgId: $e',
+            tag: 'MetadataService');
+      }
     }
 
     meta.metadataMessageId = newMsgId;
@@ -341,14 +345,11 @@ class MetadataService {
         }
       }
 
-      final category = _category(mimeType);
-      latestMeta.categories[category]!.count =
-          (latestMeta.categories[category]!.count - 1).clamp(0, 999999);
-      latestMeta.categories[category]!.sizeMb =
-          (latestMeta.categories[category]!.sizeMb - sizeMb).clamp(
-        0.0,
-        double.infinity,
-      );
+      final catStat = latestMeta.categories[_category(mimeType)];
+      if (catStat != null) {
+        catStat.count = (catStat.count - 1).clamp(0, 999999);
+        catStat.sizeMb = (catStat.sizeMb - sizeMb).clamp(0.0, double.infinity);
+      }
 
       await update(latestMeta);
     });
@@ -431,6 +432,7 @@ class MetadataService {
         }
       }
     } catch (e) {
+      if (!e.toString().contains('No pinned message found')) rethrow;
       AppLogger.d(
           'No existing pinned message found ($e), proceeding with fresh metadata init...',
           tag: 'MetadataService');
@@ -445,12 +447,13 @@ class MetadataService {
       categories: {
         'images': CategoryStat(count: 0, sizeMb: 0),
         'videos': CategoryStat(count: 0, sizeMb: 0),
-        'docs': CategoryStat(count: 0, sizeMb: 0),
+        'documents': CategoryStat(count: 0, sizeMb: 0),
+        'audio': CategoryStat(count: 0, sizeMb: 0),
+        'archives': CategoryStat(count: 0, sizeMb: 0),
         'others': CategoryStat(count: 0, sizeMb: 0),
       },
       lastSynced: DateTime.now(),
     );
-
     final bytes = Uint8List.fromList(utf8.encode(jsonEncode(meta.toJson())));
     final result = await _telegram.uploadBytesWithFileId(
         bytes, AppConstants.metadataFileName);
@@ -474,11 +477,9 @@ class MetadataService {
     final bytes = await _telegram.downloadByFileId(fileId);
     final json = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
     final meta = AppMetadata.fromJson(json);
-
     // Restore metadataMessageId from secure storage
     final msgIdStr = await _storage.read(key: 'metadata_message_id');
     meta.metadataMessageId = int.tryParse(msgIdStr ?? '') ?? 0;
-
     AppLogger.d('Metadata fetched — ${meta.recentFiles.length} recent file(s)',
         tag: 'MetadataService');
     return meta;

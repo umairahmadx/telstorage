@@ -21,6 +21,7 @@ import 'package:telstorage/core/services/file_manager.dart';
 import 'package:telstorage/core/services/folder_traversal_service.dart';
 import 'package:telstorage/core/services/hive_service.dart';
 import 'package:telstorage/core/utils/app_logger.dart';
+import 'package:telstorage/core/utils/platform_support.dart';
 import 'package:telstorage/core/utils/connectivity.dart';
 import 'package:telstorage/core/utils/power_state.dart';
 import 'package:telstorage/core/services/device_media_scanner.dart';
@@ -178,6 +179,10 @@ class AutoBackupService {
       final List<BackupAsset> scannedAssets;
       final int skippedUnresolvable;
       if (rule.isDirectory) {
+        if (PlatformSupport.isWeb) {
+          return const Failure(
+              UnknownFailure('Folder backup is not available in the browser'));
+        }
         final scanned = await scanBackupDirectory(
           rule,
           maxFiles: maxScanPages * scanPageSize,
@@ -185,6 +190,10 @@ class AutoBackupService {
         scannedAssets = scanned.assets;
         skippedUnresolvable = scanned.skippedUnresolvable;
       } else {
+        if (!PlatformSupport.supportsDeviceMediaLibrary) {
+          return const Failure(UnknownFailure(
+              'Device media backup is not available on this platform'));
+        }
         if (!await _hasPermission()) {
           return const Failure(UnknownFailure('Permission needed'));
         }
@@ -212,12 +221,20 @@ class AutoBackupService {
       };
       final byId = <String, BackupLedgerEntry>{};
       final byPath = <String, BackupLedgerEntry>{};
+      final rootPath = (rule.sourcePath ?? '').replaceAll('\\', '/');
+      final rootPrefix =
+          rootPath.isEmpty || rootPath.endsWith('/') ? rootPath : '$rootPath/';
       for (final entry in _ledger.values) {
-        // Directory asset ids are absolute paths; scope path matching to
-        // this rule's tree so identical relative paths in other backed-up
-        // folders never adopt each other's ledger rows.
+        // Scope directory rows to this tree; album rows to this folder.
         if (rule.isDirectory &&
-            !entry.assetId.startsWith('${rule.sourcePath}/')) {
+            (rootPrefix.isEmpty ||
+                !entry.assetId.replaceAll('\\', '/').startsWith(rootPrefix))) {
+          continue;
+        }
+        if (!rule.isDirectory &&
+            rule.albumFolderId != null &&
+            entry.destFolderId != null &&
+            entry.destFolderId != rule.albumFolderId) {
           continue;
         }
         byId[entry.assetId] = entry;
@@ -332,6 +349,7 @@ class AutoBackupService {
     int skippedUnreadable = 0,
     int failedUploads = 0,
     bool planCapped = false,
+    BackupPlan? plan,
   }) async {
     try {
       final now = DateTime.now();
@@ -369,13 +387,13 @@ class AutoBackupService {
         now: now,
         completed: completed,
         failed: failedUploads,
-        skippedKnown: skippedKnown,
-        skippedBackfill: skippedBackfill,
-        skippedCloudAdopted: skippedCloudAdopted,
-        skippedOversized: skippedOversized,
-        skippedType: skippedType,
+        skippedKnown: plan?.skippedKnown ?? skippedKnown,
+        skippedBackfill: plan?.skippedBackfill ?? skippedBackfill,
+        skippedCloudAdopted: plan?.skippedCloudAdopted ?? skippedCloudAdopted,
+        skippedOversized: plan?.skippedOversized ?? skippedOversized,
+        skippedType: plan?.skippedType ?? skippedType,
         skippedUnreadable: skippedUnreadable,
-        planCapped: planCapped,
+        planCapped: planCapped || (plan?.capped ?? false),
       );
       await _saveRule(rule);
       return const Success(null);

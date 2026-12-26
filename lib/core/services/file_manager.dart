@@ -12,6 +12,7 @@ import '../models/file_record.dart';
 import '../utils/app_logger.dart';
 import '../utils/thumbnail_helper_native.dart'
     if (dart.library.js_interop) '../utils/thumbnail_helper_web.dart';
+import 'file_remote_deletion_helper.dart';
 import 'hive_service.dart';
 import 'metadata_service.dart';
 import 'metadata_sync_coordinator.dart';
@@ -100,6 +101,7 @@ class FileManagerService {
         sizeMb: (snapshot['sizeMb'] as num?)?.toDouble() ?? 0,
         mimeType: snapshot['mimeType'] as String? ?? 'application/octet-stream',
         folderId: snapshot['folderId'] as String?,
+        sha256Hash: snapshot['sha256'] as String?,
       );
     }
 
@@ -122,9 +124,12 @@ class FileManagerService {
         if (partition != null) {
           for (final ref in partition.files) {
             if (!handledFileIds.contains(ref.fileId)) {
-              await _deleteRemoteFileMessages(
-                ref.metadataMessageId,
-                ref.metaFileId,
+              await deleteRemoteFileMessages(
+                telegram: _telegram,
+                fileId: ref.fileId,
+                metadataMessageId: ref.metadataMessageId,
+                metadataFileId: ref.metaFileId,
+                sha256Hash: ref.sha256,
               );
               try {
                 if (ServiceLocator.instance.isInitialized) {
@@ -202,7 +207,14 @@ class FileManagerService {
     final newMsgId = uploadResult['message_id'] as int;
     final newMetaFileId = uploadResult['file_id'] as String;
 
-    await _telegram.deleteMessage(record.metadataMessageId);
+    if (record.metadataMessageId > 0 &&
+        !isRemoteMetadataShared(
+          fileId: fileId,
+          metadataMessageId: record.metadataMessageId,
+          metadataFileId: record.metadataFileId,
+        )) {
+      await _telegram.deleteMessage(record.metadataMessageId);
+    }
     await _hive.updateFile(
       fileId,
       name: newName,
@@ -250,7 +262,14 @@ class FileManagerService {
     final newMsgId = uploadResult['message_id'] as int;
     final newMetaFileId = uploadResult['file_id'] as String;
 
-    await _telegram.deleteMessage(record.metadataMessageId);
+    if (record.metadataMessageId > 0 &&
+        !isRemoteMetadataShared(
+          fileId: fileId,
+          metadataMessageId: record.metadataMessageId,
+          metadataFileId: record.metadataFileId,
+        )) {
+      await _telegram.deleteMessage(record.metadataMessageId);
+    }
     await _hive.updateFile(
       fileId,
       folderId: newFolderId,
@@ -291,9 +310,12 @@ class FileManagerService {
     final record = _hive.getFile(fileId);
     if (record == null) return;
 
-    await _deleteRemoteFileMessages(
-      record.metadataMessageId,
-      record.metadataFileId,
+    await deleteRemoteFileMessages(
+      telegram: _telegram,
+      fileId: fileId,
+      metadataMessageId: record.metadataMessageId,
+      metadataFileId: record.metadataFileId,
+      sha256Hash: record.sha256Hash,
     );
 
     if (_coordinator != null) {
@@ -337,8 +359,15 @@ class FileManagerService {
     required double sizeMb,
     required String mimeType,
     String? folderId,
+    String? sha256Hash,
   }) async {
-    await _deleteRemoteFileMessages(metadataMessageId, metadataFileId);
+    await deleteRemoteFileMessages(
+      telegram: _telegram,
+      fileId: fileId,
+      metadataMessageId: metadataMessageId,
+      metadataFileId: metadataFileId,
+      sha256Hash: sha256Hash,
+    );
     try {
       if (ServiceLocator.instance.isInitialized) {
         await ServiceLocator.instance.thumbnailRepository.evict(fileId);
@@ -358,44 +387,6 @@ class FileManagerService {
       AppLogger.e('Failed to remove $fileId from global metadata: $e',
           tag: 'FileManager', error: e);
       rethrow;
-    }
-  }
-
-  Future<void> _deleteRemoteFileMessages(
-    int? metadataMessageId,
-    String? metadataFileId,
-  ) async {
-    final messageIdsToDelete = <int>{};
-    if (metadataMessageId != null && metadataMessageId > 0) {
-      messageIdsToDelete.add(metadataMessageId);
-    }
-
-    if (metadataFileId != null && metadataFileId.isNotEmpty) {
-      try {
-        final fileMeta =
-            await _fetchFileMeta(metadataMessageId, metadataFileId);
-        final chunks = fileMeta['chunks'] as List? ?? [];
-        for (final chunk in chunks) {
-          final cId = chunk['message_id'];
-          if (cId is int && cId > 0) messageIdsToDelete.add(cId);
-        }
-        final thumbMsgId = fileMeta['thumbnail_message_id'];
-        if (thumbMsgId is int && thumbMsgId > 0) {
-          messageIdsToDelete.add(thumbMsgId);
-        }
-      } catch (e) {
-        AppLogger.w('Could not fetch remote chunk metadata: $e',
-            tag: 'FileManager', error: e);
-      }
-    }
-
-    if (messageIdsToDelete.isNotEmpty) {
-      try {
-        await _telegram.deleteMessages(messageIdsToDelete.toList());
-      } catch (e) {
-        AppLogger.w('Bulk deletion failed for file messages: $e',
-            tag: 'FileManager', error: e);
-      }
     }
   }
 
@@ -424,7 +415,9 @@ class FileManagerService {
     required String newName,
     required String? targetFolderId,
   }) async {
-    final record = _hive.getFile(originalFileId);
+    // The optimistic local copy shares the source metadata until this queued
+    // sync runs. Fall back to it when the source was deleted in the meantime.
+    final record = _hive.getFile(originalFileId) ?? _hive.getFile(newFileId);
     if (record == null) return;
 
     final fileMeta = await _fetchFileMeta(

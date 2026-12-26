@@ -205,10 +205,12 @@ abstract final class BrowserBatchHelper {
     required StorageRepositoryContract repository,
   }) async {
     for (final folderId in List.from(folderIds)) {
-      await repository.deleteFolder(folderId);
+      final result = await repository.deleteFolder(folderId);
+      result.fold((_) {}, (failure) => throw Exception(failure.message));
     }
     for (final fileId in List.from(fileIds)) {
-      await repository.deleteFile(fileId);
+      final result = await repository.deleteFile(fileId);
+      result.fold((_) {}, (failure) => throw Exception(failure.message));
     }
     ServiceLocator.instance.syncQueue.processQueue();
   }
@@ -239,7 +241,8 @@ abstract final class BrowserBatchHelper {
       await repository.copyFolder(folderId, targetFolderId);
     }
     for (final fileId in List.from(fileIds)) {
-      await repository.copyFile(fileId, targetFolderId);
+      final result = await repository.copyFile(fileId, targetFolderId);
+      result.fold((_) {}, (failure) => throw Exception(failure.message));
     }
   }
 

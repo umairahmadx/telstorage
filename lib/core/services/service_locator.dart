@@ -120,6 +120,11 @@ class ServiceLocator {
     _downloadService = service;
   }
 
+  /// Injects web share queue service instance for test isolation.
+  void setWebShareQueueForTesting(WebShareQueueService service) {
+    _webShareQueue = service;
+  }
+
   /// Injects upload service instance for test isolation.
   void setUploadServiceForTesting(UploadService service) {
     _uploadService = service;
@@ -133,6 +138,11 @@ class ServiceLocator {
   /// Sets initialization flag for testing isolation.
   void setInitializedForTesting(bool val) {
     _initialized = val;
+  }
+
+  /// Injects download-file use case instance for test isolation.
+  void setDownloadFileUseCaseForTesting(DownloadFileUseCase useCase) {
+    _downloadFileUseCase = useCase;
   }
 
   /// Injects sync service instance for test isolation.
@@ -247,7 +257,10 @@ class ServiceLocator {
       await NotificationService.instance.init();
       await NotificationService.instance.requestPermissions();
 
-      _transferQueue.loadFromPersistence();
+      _transferQueue.loadFromPersistence(
+        downloads: _downloadQueue.activeJobs,
+        shares: _webShareQueue.allShares,
+      );
       unawaited(_downloadQueue.resumePendingDownloads());
       unawaited(_webShareQueue.resumePendingShares());
 

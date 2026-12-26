@@ -3,6 +3,8 @@
  * Description: Unit tests validating debounced metadata sync, coalesced partition updates, explicit flush, and net-zero burst cancelation.
  */
 
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:telstorage/core/constants/app_constants.dart';
 import 'package:telstorage/core/models/app_metadata.dart';
@@ -65,6 +67,40 @@ class _MockPartitionService extends MetadataPartitionService {
     if (list != null) {
       list.removeWhere((f) => f.fileId == fileId);
     }
+  }
+}
+
+class _FlakyFetchMetadataService extends _MockMetadataService {
+  bool Function() shouldFail;
+  bool fetchedOnceWithFailure = false;
+  _FlakyFetchMetadataService(super.currentMeta, this.shouldFail);
+
+  @override
+  Future<AppMetadata> fetch() async {
+    if (shouldFail()) {
+      fetchedOnceWithFailure = true;
+      throw Exception('transient fetch failure');
+    }
+    return super.fetch();
+  }
+}
+
+class _FlakyUpdateMetadataService extends _MockMetadataService {
+  bool shouldFail;
+  _FlakyUpdateMetadataService(super.currentMeta, this.shouldFail);
+
+  @override
+  Future<AppMetadata> fetch() async {
+    fetchCallCount++;
+    final copy =
+        jsonDecode(jsonEncode(currentMeta.toJson())) as Map<String, dynamic>;
+    return AppMetadata.fromJson(copy);
+  }
+
+  @override
+  Future<void> update(AppMetadata meta) async {
+    if (shouldFail) throw Exception('transient update failure');
+    return super.update(meta);
   }
 }
 
@@ -262,6 +298,310 @@ void main() {
       expect(mockMetadataService.updateCallCount, equals(0));
       expect(mockPartitionService.saveCallCount, equals(0));
       expect(mockPartitionService.removeCallCount, equals(0));
+    });
+
+    test('TC-06: rename/move before flush folds into the pending addition',
+        () async {
+      mockMetadataService.currentMeta.folders.addAll([
+        Folder(
+          id: 'folder_a',
+          name: 'A',
+          createdAt: DateTime.now(),
+        ),
+        Folder(
+          id: 'folder_b',
+          name: 'B',
+          createdAt: DateTime.now(),
+        ),
+      ]);
+      coordinator.enqueueAddFile(
+        {
+          'file_id': 'fresh_file',
+          'name': 'draft.txt',
+          'folder_id': 'folder_a',
+          'metadata_file_id': 'meta_fresh',
+          'size_mb': 1.5,
+          'mime_type': 'text/plain',
+          'uploaded_at': DateTime.now().toIso8601String(),
+        },
+        debounce: false,
+      );
+      coordinator.enqueueUpdateFileRef(
+        FileRef(
+          fileId: 'fresh_file',
+          metaFileId: 'meta_fresh_renamed',
+          name: 'final.txt',
+          folderId: 'folder_b',
+          sizeMb: 1.5,
+          mimeType: 'text/plain',
+        ),
+        oldFolderId: 'folder_a',
+        folderChanged: true,
+        debounce: false,
+      );
+
+      await coordinator.flush();
+
+      expect(mockMetadataService.updateCallCount, equals(1));
+      expect(mockPartitionService.saveCallCount, equals(1));
+      expect(mockPartitionService.removeCallCount, equals(0));
+      expect(mockPartitionService.partitions['folder_a'], isNull);
+      final savedRef = mockPartitionService.partitions['folder_b']!
+          .firstWhere((ref) => ref.fileId == 'fresh_file');
+      expect(savedRef.name, equals('final.txt'));
+      expect(savedRef.metaFileId, equals('meta_fresh_renamed'));
+      final recent = mockMetadataService.currentMeta.recentFiles
+          .firstWhere((ref) => ref.fileId == 'fresh_file');
+      expect(recent.name, equals('final.txt'));
+      expect(recent.folderId, equals('folder_b'));
+    });
+
+    test(
+        'TC-06b: coalescing a move then rename preserves the original source folder',
+        () async {
+      final now = DateTime.now();
+      mockMetadataService.currentMeta.folders.addAll([
+        Folder(
+          id: 'folder_a',
+          name: 'A',
+          createdAt: now,
+          itemCount: 1,
+        ),
+        Folder(
+          id: 'folder_b',
+          name: 'B',
+          createdAt: now,
+        ),
+      ]);
+      final originalRef = FileRef(
+        fileId: 'moved_file',
+        metaFileId: 'meta_old',
+        name: 'old.txt',
+        folderId: 'folder_a',
+        sizeMb: 1.0,
+        mimeType: 'text/plain',
+        uploadedAt: now.toIso8601String(),
+      );
+      mockMetadataService.currentMeta.totalFiles = 1;
+      mockMetadataService.currentMeta.storageUsedMb = 1.0;
+      mockMetadataService.currentMeta.recentFiles.add(originalRef);
+      mockPartitionService.partitions['folder_a'] = [originalRef];
+
+      coordinator.enqueueUpdateFileRef(
+        FileRef(
+          fileId: 'moved_file',
+          metaFileId: 'meta_moved',
+          name: 'old.txt',
+          folderId: 'folder_b',
+          sizeMb: 1.0,
+          mimeType: 'text/plain',
+          uploadedAt: now.toIso8601String(),
+        ),
+        oldFolderId: 'folder_a',
+        folderChanged: true,
+        debounce: false,
+      );
+      coordinator.enqueueUpdateFileRef(
+        FileRef(
+          fileId: 'moved_file',
+          metaFileId: 'meta_moved',
+          name: 'renamed.txt',
+          folderId: 'folder_b',
+          sizeMb: 1.0,
+          mimeType: 'text/plain',
+          uploadedAt: now.toIso8601String(),
+        ),
+        debounce: false,
+      );
+
+      await coordinator.flush();
+
+      expect(mockPartitionService.removeCallCount, equals(1));
+      expect(mockPartitionService.partitions['folder_a'], isEmpty);
+      final movedRef = mockPartitionService.partitions['folder_b']!
+          .firstWhere((ref) => ref.fileId == 'moved_file');
+      expect(movedRef.name, equals('renamed.txt'));
+      final folderA = mockMetadataService.currentMeta.folders
+          .firstWhere((folder) => folder.id == 'folder_a');
+      final folderB = mockMetadataService.currentMeta.folders
+          .firstWhere((folder) => folder.id == 'folder_b');
+      expect(folderA.itemCount, equals(0));
+      expect(folderB.itemCount, equals(1));
+      final recent = mockMetadataService.currentMeta.recentFiles
+          .firstWhere((ref) => ref.fileId == 'moved_file');
+      expect(recent.name, equals('renamed.txt'));
+      expect(recent.folderId, equals('folder_b'));
+    });
+
+    test('TC-07: additions use canonical metadata category buckets', () async {
+      final files = [
+        {
+          'file_id': 'archive_file',
+          'name': 'backup.zip',
+          'metadata_file_id': 'm_archive',
+          'size_mb': 4.0,
+          'mime_type': 'application/zip',
+          'uploaded_at': DateTime.now().toIso8601String(),
+        },
+        {
+          'file_id': 'sheet_file',
+          'name': 'budget.xlsx',
+          'metadata_file_id': 'm_sheet',
+          'size_mb': 2.0,
+          'mime_type':
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'uploaded_at': DateTime.now().toIso8601String(),
+        },
+        {
+          'file_id': 'binary_file',
+          'name': 'blob.bin',
+          'metadata_file_id': 'm_binary',
+          'size_mb': 1.0,
+          'mime_type': 'application/octet-stream',
+          'uploaded_at': DateTime.now().toIso8601String(),
+        },
+      ];
+      for (final file in files) {
+        coordinator.enqueueAddFile(file, debounce: false);
+      }
+
+      await coordinator.flush();
+
+      final categories = mockMetadataService.currentMeta.categories;
+      expect(categories.containsKey('other'), isFalse);
+      expect(categories['archives']!.count, equals(1));
+      expect(categories['archives']!.sizeMb, equals(4.0));
+      expect(categories['documents']!.count, equals(1));
+      expect(categories['documents']!.sizeMb, equals(2.0));
+      expect(categories['others']!.count, equals(1));
+      expect(categories['others']!.sizeMb, equals(1.0));
+    });
+
+    test('TC-08: failed flush restores pending additions for retry', () async {
+      var failFetch = true;
+      final metadata = _FlakyFetchMetadataService(
+        mockMetadataService.currentMeta,
+        () => failFetch,
+      );
+      final retryCoordinator = MetadataSyncCoordinator(
+        metadata,
+        mockPartitionService,
+        debounceDuration: const Duration(milliseconds: 100),
+      );
+      addTearDown(retryCoordinator.dispose);
+
+      retryCoordinator.enqueueAddFile(
+        {
+          'file_id': 'retry_file',
+          'name': 'retry.txt',
+          'metadata_file_id': 'meta_retry',
+          'size_mb': 1.0,
+          'mime_type': 'text/plain',
+          'uploaded_at': DateTime.now().toIso8601String(),
+        },
+        debounce: false,
+      );
+
+      await expectLater(retryCoordinator.flush(), throwsA(isA<Exception>()));
+      expect(retryCoordinator.hasPending, isTrue);
+      expect(metadata.updateCallCount, equals(0));
+
+      failFetch = false;
+      await retryCoordinator.flush();
+
+      expect(retryCoordinator.hasPending, isFalse);
+      expect(metadata.updateCallCount, equals(1));
+      expect(metadata.currentMeta.totalFiles, equals(1));
+      expect(
+        mockPartitionService
+            .partitions[AppConstants.rootFolderPartitionId]?.single.fileId,
+        equals('retry_file'),
+      );
+    });
+
+    test('debounced failed flush retries automatically until it succeeds',
+        () async {
+      var failFetch = true;
+      final metadata = _FlakyFetchMetadataService(
+        mockMetadataService.currentMeta,
+        () => failFetch,
+      );
+      final retryCoordinator = MetadataSyncCoordinator(
+        metadata,
+        mockPartitionService,
+        debounceDuration: const Duration(milliseconds: 25),
+      );
+      addTearDown(retryCoordinator.dispose);
+
+      retryCoordinator.enqueueAddFile(
+        {
+          'file_id': 'auto_retry_file',
+          'name': 'auto_retry.txt',
+          'metadata_file_id': 'meta_auto_retry',
+          'size_mb': 1.0,
+          'mime_type': 'text/plain',
+          'uploaded_at': DateTime.now().toIso8601String(),
+        },
+      );
+
+      for (var i = 0; i < 20 && !metadata.fetchedOnceWithFailure; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(metadata.fetchedOnceWithFailure, isTrue);
+      expect(retryCoordinator.hasPending, isTrue);
+
+      failFetch = false;
+      for (var i = 0; i < 100 && metadata.updateCallCount == 0; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+
+      expect(metadata.updateCallCount, equals(1));
+      expect(retryCoordinator.hasPending, isFalse);
+      expect(metadata.currentMeta.totalFiles, equals(1));
+    });
+
+    test('TC-09: failed metadata update restores pending additions for retry',
+        () async {
+      final metadata = _FlakyUpdateMetadataService(
+        mockMetadataService.currentMeta,
+        true,
+      );
+      final retryCoordinator = MetadataSyncCoordinator(
+        metadata,
+        mockPartitionService,
+        debounceDuration: const Duration(milliseconds: 100),
+      );
+      addTearDown(retryCoordinator.dispose);
+
+      retryCoordinator.enqueueAddFile(
+        {
+          'file_id': 'retry_update_file',
+          'name': 'retry-update.txt',
+          'metadata_file_id': 'meta_retry_update',
+          'size_mb': 2.0,
+          'mime_type': 'text/plain',
+          'uploaded_at': DateTime.now().toIso8601String(),
+        },
+        debounce: false,
+      );
+
+      await expectLater(retryCoordinator.flush(), throwsA(isA<Exception>()));
+      expect(retryCoordinator.hasPending, isTrue);
+      expect(metadata.currentMeta.totalFiles, equals(0));
+
+      metadata.shouldFail = false;
+      await retryCoordinator.flush();
+
+      expect(retryCoordinator.hasPending, isFalse);
+      expect(metadata.updateCallCount, equals(1));
+      expect(metadata.currentMeta.totalFiles, equals(1));
+      expect(metadata.currentMeta.storageUsedMb, equals(2.0));
+      expect(
+        mockPartitionService.partitions[AppConstants.rootFolderPartitionId]
+            ?.where((ref) => ref.fileId == 'retry_update_file')
+            .length,
+        equals(1),
+      );
     });
 
     test(

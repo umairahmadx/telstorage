@@ -116,6 +116,10 @@ class DownloadService implements DownloadServiceContract {
         builder.add(partBytes);
       }
 
+      if (TransferQueueService.instance.isCancelled(record.fileId)) {
+        throw Exception('Download cancelled by user');
+      }
+
       // Step 4: Reassemble
       onProgress(0.77, 'Reassembling…');
       await Future.delayed(Duration.zero);
@@ -130,6 +134,9 @@ class DownloadService implements DownloadServiceContract {
       );
 
       if (actualHash != expectedHash) throw FileCorruptedException();
+      if (TransferQueueService.instance.isCancelled(record.fileId)) {
+        throw Exception('Download cancelled by user');
+      }
       final finalBytes = assembled;
 
       onProgress(1.0, 'Download complete!');
@@ -210,6 +217,9 @@ class DownloadService implements DownloadServiceContract {
         );
       }
 
+      if (TransferQueueService.instance.isCancelled(record.fileId)) {
+        throw Exception('Download cancelled by user');
+      }
       onProgress(0.98, 'Finalizing download…');
       final result = await writer.closeAndFinalize(expectedHash);
       onProgress(1.0, 'Download complete!');

@@ -68,8 +68,11 @@ class UploadFailed extends UploadEvent {
   /// Associated file name.
   final String fileName;
 
+  /// Unique identifier of the failed upload task, when available.
+  final String? taskId;
+
   /// Constructs UploadFailed event.
-  UploadFailed(this.message, {required this.fileName});
+  UploadFailed(this.message, {required this.fileName, this.taskId});
 }
 
 /// Resets upload queue to idle state.

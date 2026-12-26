@@ -6,10 +6,15 @@
  * UploadService to keep that service within the 500-line limit.
  */
 
+import 'package:hive/hive.dart';
+import 'package:uuid/uuid.dart';
+import 'package:telstorage/core/constants/app_constants.dart';
 import 'package:telstorage/core/events/domain_event_bus.dart';
 import 'package:telstorage/core/models/file_record.dart';
+import 'package:telstorage/core/models/pending_action.dart';
 import 'package:telstorage/core/services/hive_service.dart';
 import 'package:telstorage/core/services/metadata_service.dart';
+import 'package:telstorage/core/services/service_locator.dart';
 import 'package:telstorage/core/services/transfer_queue_service.dart';
 import 'package:telstorage/core/models/transfer_task.dart';
 import 'package:telstorage/core/utils/app_logger.dart';
@@ -60,12 +65,11 @@ class UploadDeduplicator {
       (f) =>
           f.sha256Hash == hash &&
           (f.sizeMb - sizeMb).abs() < 0.01 &&
-          f.metadataFileId != null,
+          (f.metadataFileId?.trim().isNotEmpty ?? false),
       orElse: () => FileRecord.empty(),
     );
-    if (existingFile.fileId.isEmpty || existingFile.metadataFileId == null) {
-      return null;
-    }
+    if (existingFile.fileId.isEmpty) return null;
+    final metadataFileId = existingFile.metadataFileId!.trim();
 
     AppLogger.i(
         'Duplicate file hash detected for $name — linking existing remote chunks instantly!',
@@ -82,7 +86,7 @@ class UploadDeduplicator {
       'chunk_count': existingFile.chunkCount,
       'uploaded_at': DateTime.now().toIso8601String(),
       'metadata_message_id': existingFile.metadataMessageId,
-      'metadata_file_id': existingFile.metadataFileId,
+      'metadata_file_id': metadataFileId,
       if (existingFile.thumbnailFileId != null)
         'thumbnail_file_id': existingFile.thumbnailFileId,
     };
@@ -95,7 +99,25 @@ class UploadDeduplicator {
       try {
         final appMeta = await _metadata.fetch();
         await _metadata.addFile(appMeta, fileMeta);
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.w(
+          'Dedupe metadata update failed ($e), enqueuing background sync',
+          tag: 'UploadService',
+        );
+        final pending = PendingAction(
+          id: const Uuid().v4(),
+          actionType: AppConstants.actionAddFileMeta,
+          payload: {'fileMeta': fileMeta},
+          timestamp: DateTime.now(),
+        );
+        if (Hive.isBoxOpen(AppConstants.pendingActionsBox)) {
+          await Hive.box<PendingAction>(AppConstants.pendingActionsBox)
+              .put(pending.id, pending);
+          if (ServiceLocator.instance.isInitialized) {
+            ServiceLocator.instance.syncQueue.processQueue();
+          }
+        }
+      }
     }
 
     TransferQueueService.instance

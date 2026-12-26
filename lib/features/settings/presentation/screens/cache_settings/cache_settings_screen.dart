@@ -44,6 +44,7 @@ class _CacheSettingsScreenState extends State<CacheSettingsScreen> {
   }
 
   Future<void> _loadStats() async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
     final stats =
         await ServiceLocator.instance.cacheManager.getPartitionStats();

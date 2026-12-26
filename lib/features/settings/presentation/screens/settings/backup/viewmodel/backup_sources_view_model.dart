@@ -16,7 +16,6 @@ import 'package:telstorage/core/models/backup_ledger_entry.dart';
 import 'package:telstorage/core/models/backup_rule.dart';
 import 'package:telstorage/core/models/download_conflict_policy.dart';
 import 'package:telstorage/core/models/file_record.dart';
-import 'package:telstorage/core/models/folder_record.dart';
 import 'package:telstorage/core/services/auto_backup_engine.dart';
 import 'package:telstorage/core/services/auto_backup_scheduler.dart';
 import 'package:telstorage/core/services/auto_backup_types.dart';
@@ -186,24 +185,11 @@ class BackupSourcesViewModel extends ChangeNotifier {
 
   /// Plans a restore of [rule]'s backup tree, or null when nothing is backed up.
   ///
-  /// Returns the plan so the UI can show the count/size before confirming.
-  BackupRestorePlan? planRestoreFor(BackupRule rule) {
-    final List<FolderRecord> folders;
-    final List<FileRecord> files;
-    try {
-      final hive = HiveService.instance;
-      folders = hive.allFolders;
-      files = hive.allFiles;
-    } catch (_) {
-      return null;
-    }
-    final sourceId = resolveBackupSourceFolder(rule: rule, allFolders: folders);
-    if (sourceId == null) return null;
-    return planBackupRestore(
-      sourceFolderId: sourceId,
-      allFolders: folders,
-      allFiles: files,
-    );
+  /// Syncs the source tree first while online so nested partitions created on
+  /// another device are available before showing the confirmation dialog.
+  Future<BackupRestorePlan?> planRestoreFor(BackupRule rule) async {
+    final online = await probes.connectionChecker();
+    return planRestoreSourceViaSync(rule: rule, online: online);
   }
 
   /// Enqueues a restore of [rule]'s tree through the app download queue.
@@ -240,25 +226,42 @@ class BackupSourcesViewModel extends ChangeNotifier {
       if (progress != null) return progress.label;
       if (isRunInProgress) return 'Backing up…';
       // Permission precedes network, mirroring the engine's gate precedence.
+      final now = DateTime.now();
       final permission = rule.isDirectory || await probes.permissionChecker();
+      final baseEligibility = evaluateEligibility(
+        rule: rule,
+        now: now,
+        unmetered: true,
+        charging: true,
+        permissionGranted: permission,
+      );
+      if (!baseEligibility.isEligible &&
+          baseEligibility.reason == BackupBlockReason.permissionDenied) {
+        return baseEligibility.label;
+      }
       final connected = await probes.connectionChecker();
       if (!connected) return 'Waiting for network';
-      final unmetered = rule.wifiOnly ? await probes.unmeteredChecker() : true;
-      final charging =
-          rule.chargingOnly ? await probes.chargingChecker() : true;
       if (rule.lastResult == 'failed' || rule.lastResult == 'error') {
         return 'Last run failed';
       }
-      if (rule.lastResult == 'completed') {
-        return 'Last run: ${rule.lastUploadedCount} item(s) backed up';
-      }
+      if (!baseEligibility.isEligible) return baseEligibility.label;
+      final unmetered = rule.wifiOnly ? await probes.unmeteredChecker() : true;
+      final charging =
+          rule.chargingOnly ? await probes.chargingChecker() : true;
       final eligibility = evaluateEligibility(
         rule: rule,
-        now: DateTime.now(),
+        now: now,
         unmetered: unmetered,
         charging: charging,
         permissionGranted: permission,
       );
+      if (!eligibility.isEligible) return eligibility.label;
+      if (rule.lastResult == 'partial') {
+        return 'Last run: completed with errors';
+      }
+      if (rule.lastResult == 'completed') {
+        return 'Last run: ${rule.lastUploadedCount} item(s) backed up';
+      }
       return eligibility.label;
     } catch (_) {
       return 'Status unavailable';
@@ -276,8 +279,11 @@ class BackupSourcesViewModel extends ChangeNotifier {
     if (isRunInProgress) return 'Backing up…';
     for (final rule in enabled) {
       final label = await statusFor(rule);
-      // Surface a failed run ahead of any generic eligibility label.
-      if (label == 'Last run failed') return label;
+      // Surface failed or partial runs ahead of any generic eligibility label.
+      if (label == 'Last run failed' ||
+          label == 'Last run: completed with errors') {
+        return label;
+      }
       if (label != 'Ready' && !label.startsWith('Last run')) {
         return label;
       }

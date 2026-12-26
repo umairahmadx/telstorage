@@ -76,6 +76,7 @@ Future<({List<BackupAsset> assets, int skippedUnresolvable})>
       continue;
     }
     for (final entity in entries) {
+      if (assets.length >= maxFiles) break;
       if (entity is Directory) {
         if (rule.mirrorsSubfolders) queue.add(entity);
         continue;

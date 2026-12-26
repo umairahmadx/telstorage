@@ -3,10 +3,15 @@
  * Description: Subtitle resolution service handling OpenSubtitles REST search, local file picking, direct URL downloads, and timing offsets.
  */
 
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:path_provider/path_provider.dart';
+
+import '../utils/web_blob.dart';
 
 /// Exception thrown when ISP, firewall, or regional court order blocks access to subtitle endpoints.
 class SubtitleIspBlockedException implements Exception {
@@ -65,8 +70,9 @@ class SubtitleService {
     name = name.replaceAll(RegExp(r'[\.\_\-]'), ' ');
     name = name.replaceAll(
       RegExp(
-          r'\b(1080p|720p|4k|2160p|480p|bluray|webrip|web-dl|x264|x265|hevc|aac|dts|remux|hdr)\b',
-          caseSensitive: false),
+        r'\b(1080p|720p|4k|2160p|480p|bluray|webrip|web-dl|x264|x265|hevc|aac|dts|remux|hdr)\b',
+        caseSensitive: false,
+      ),
       '',
     );
     name = name.replaceAll(RegExp(r'[\[\]]'), ' ');
@@ -154,28 +160,76 @@ class SubtitleService {
   }
 
   /// Prompts user to pick a local subtitle file from storage.
+  ///
+  /// On web the picked bytes are exposed as a blob URL because browsers do
+  /// not provide filesystem paths for picked files.
   Future<String?> pickLocalSubtitleFile() async {
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['srt', 'vtt', 'sub', 'ass', 'ssa'],
+        withData: kIsWeb,
       );
       if (result == null || result.files.isEmpty) return null;
-      return result.files.first.path;
+      return resolvePickedSubtitleSource(result.files.first);
     } catch (_) {
       return null;
     }
   }
 
-  /// Downloads a subtitle from direct HTTP URL and saves it to local temporary cache.
-  Future<String> fetchSubtitleFromUrl(String url,
-      {String? customSaveDir}) async {
-    final tempDirPath = customSaveDir ?? (await getTemporaryDirectory()).path;
+  /// Resolves a picked subtitle file to a local path on native or a blob URL
+  /// from bytes on web, where `PlatformFile.path` is unavailable.
+  static String? resolvePickedSubtitleSource(
+    PlatformFile picked, {
+    bool? web,
+    String? Function(Uint8List bytes, String mimeType)? blobUrlFactory,
+  }) {
+    final isWeb = web ?? kIsWeb;
+    if (!isWeb) {
+      final path = picked.path;
+      if (path != null && path.isNotEmpty) return path;
+    }
+    final bytes = picked.bytes;
+    if (isWeb && bytes != null) {
+      return (blobUrlFactory ?? createBlobUrl)(bytes, 'text/vtt');
+    }
+    return null;
+  }
+
+  /// Builds a playable subtitle source from downloaded bytes on web.
+  Future<String> _storeSubtitleBytesWeb(Uint8List bytes, String ext) async {
+    final mime = ext == 'vtt' ? 'text/vtt' : 'text/plain';
+    final url = createBlobUrl(bytes, mime);
+    if (url == null) {
+      throw UnsupportedError('Subtitle blob URLs are unavailable');
+    }
+    return url;
+  }
+
+  /// Downloads a subtitle from direct HTTP URL and saves it locally.
+  ///
+  /// On web the subtitle stays in memory and is returned as a blob URL.
+  Future<String> fetchSubtitleFromUrl(
+    String url, {
+    String? customSaveDir,
+  }) async {
     final ext = url.split('?').first.split('.').last.toLowerCase();
     final safeExt =
         ['srt', 'vtt', 'sub', 'ass', 'ssa'].contains(ext) ? ext : 'srt';
+    if (kIsWeb) {
+      final Response res = await _dio.get(
+        url,
+        options: Options(responseType: ResponseType.bytes),
+      );
+      final raw = res.data;
+      final bytes =
+          raw is List ? Uint8List.fromList(raw.cast<int>()) : Uint8List(0);
+      return _storeSubtitleBytesWeb(bytes, safeExt);
+    }
+
+    final tempDirPath = customSaveDir ?? (await getTemporaryDirectory()).path;
     final savePath =
-        '$tempDirPath/sub_${DateTime.now().millisecondsSinceEpoch}.$safeExt';
+        '$tempDirPath/telstorage_sub_${DateTime.now().millisecondsSinceEpoch}.$safeExt';
 
     await _dio.download(url, savePath);
     return savePath;

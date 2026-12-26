@@ -27,6 +27,31 @@ class FolderFileItem {
 
 /// Service for calculating descendant hierarchies and aggregate statistics.
 abstract final class FolderTraversalService {
+  static const _windowsReservedNames = {
+    'CON',
+    'PRN',
+    'AUX',
+    'NUL',
+    'COM1',
+    'COM2',
+    'COM3',
+    'COM4',
+    'COM5',
+    'COM6',
+    'COM7',
+    'COM8',
+    'COM9',
+    'LPT1',
+    'LPT2',
+    'LPT3',
+    'LPT4',
+    'LPT5',
+    'LPT6',
+    'LPT7',
+    'LPT8',
+    'LPT9',
+  };
+
   /// Sanitizes a folder or file name segment to prevent directory traversal and illegal OS characters.
   static String sanitizeSegment(String name) {
     var clean = name
@@ -44,7 +69,13 @@ abstract final class FolderTraversalService {
       clean = clean.substring(0, clean.length - 1).trim();
     }
 
-    return clean.isEmpty ? 'unnamed' : clean;
+    if (clean.isEmpty) return 'unnamed';
+
+    final stem = clean.split('.').first.trim().toUpperCase();
+    if (_windowsReservedNames.contains(stem)) {
+      clean = 'file_$clean';
+    }
+    return clean;
   }
 
   /// Resolves all descendant files inside [targetFolderId] recursively via BFS.

@@ -45,11 +45,18 @@ class WebShareJob {
   bool get isFailed => status == 'failed';
   bool get isCancelled => status == 'cancelled';
 
+  /// Whether this share's configured expiry window has elapsed at [now].
+  bool isExpiredAt(DateTime now) =>
+      expiryDays != null &&
+      completedAt != null &&
+      now.isAfter(completedAt!.add(Duration(days: expiryDays!)));
+
   /// Create a copy of the job with optional updated fields.
   WebShareJob copyWith({
     double? progress,
     String? status,
     String? shareUrl,
+    bool clearShareUrl = false,
     String? ownerToken,
     String? storageToId,
     String? error,
@@ -57,6 +64,7 @@ class WebShareJob {
     DateTime? completedAt,
     String? password,
     int? maxDownloads,
+    bool clearMaxDownloads = false,
     int? expiryDays,
     String? vanitySlug,
   }) {
@@ -67,14 +75,15 @@ class WebShareJob {
       sizeMb: sizeMb,
       progress: progress ?? this.progress,
       status: status ?? this.status,
-      shareUrl: shareUrl ?? this.shareUrl,
+      shareUrl: clearShareUrl ? null : shareUrl ?? this.shareUrl,
       ownerToken: ownerToken ?? this.ownerToken,
       storageToId: storageToId ?? this.storageToId,
       error: clearError ? null : error ?? this.error,
       addedAt: addedAt,
       completedAt: completedAt ?? this.completedAt,
       password: password ?? this.password,
-      maxDownloads: maxDownloads ?? this.maxDownloads,
+      maxDownloads:
+          clearMaxDownloads ? null : maxDownloads ?? this.maxDownloads,
       expiryDays: expiryDays ?? this.expiryDays,
       vanitySlug: vanitySlug ?? this.vanitySlug,
     );
@@ -125,4 +134,14 @@ class WebShareJob {
       vanitySlug: map['vanity_slug'] as String?,
     );
   }
+}
+
+/// Filters share job collections to currently active, usable links.
+extension WebShareJobCollection on Iterable<WebShareJob> {
+  /// Completed, unexpired share jobs with a non-empty public URL.
+  Iterable<WebShareJob> activeComplete(DateTime now) => where((job) =>
+      job.isComplete &&
+      job.shareUrl != null &&
+      job.shareUrl!.isNotEmpty &&
+      !job.isExpiredAt(now));
 }

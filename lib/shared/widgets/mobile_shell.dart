@@ -12,7 +12,9 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:path/path.dart' as p;
 import 'package:file_share_intent/file_share_intent.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../core/utils/app_logger.dart';
+import '../../core/utils/platform_support.dart';
 
 import '../../core/navigation/navigation_intent.dart';
 import '../../core/services/notification_service.dart';
@@ -30,6 +32,7 @@ import '../../features/upload/presentation/viewmodels/incoming_share_file_stub.d
     if (dart.library.io) '../../features/upload/presentation/viewmodels/incoming_share_file_native.dart';
 import '../../features/upload/presentation/viewmodels/upload_view_model.dart';
 import 'app_drawer.dart';
+import 'mobile_shell/desktop_nav_rail.dart';
 import 'mobile_shell/mobile_add_action_sheet.dart';
 import 'mobile_shell/mobile_bottom_nav.dart';
 import 'mobile_shell/mobile_shell_notification_handler.dart';
@@ -65,8 +68,9 @@ class MobileShellState extends State<MobileShell> {
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
-    ServiceLocator.instance.navigation.intentNotifier
-        .addListener(_onIntentChanged);
+    ServiceLocator.instance.navigation.intentNotifier.addListener(
+      _onIntentChanged,
+    );
     NotificationService.instance.onNotificationTap = handleNotificationResponse;
     IncomingShareService.instance.addListener(_onIncomingShareChanged);
 
@@ -83,8 +87,9 @@ class MobileShellState extends State<MobileShell> {
 
   @override
   void dispose() {
-    ServiceLocator.instance.navigation.intentNotifier
-        .removeListener(_onIntentChanged);
+    ServiceLocator.instance.navigation.intentNotifier.removeListener(
+      _onIntentChanged,
+    );
     IncomingShareService.instance.removeListener(_onIncomingShareChanged);
     super.dispose();
   }
@@ -113,8 +118,10 @@ class MobileShellState extends State<MobileShell> {
         try {
           if (await incomingShareFileExists(path)) validFiles.add(sharedFile);
         } catch (error) {
-          AppLogger.w('Cannot access incoming file: $error',
-              tag: 'IncomingShare');
+          AppLogger.w(
+            'Cannot access incoming file: $error',
+            tag: 'IncomingShare',
+          );
         }
       }
 
@@ -124,7 +131,8 @@ class MobileShellState extends State<MobileShell> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('This share did not contain a readable file.')),
+              content: Text('This share did not contain a readable file.'),
+            ),
           );
         }
         return;
@@ -145,8 +153,10 @@ class MobileShellState extends State<MobileShell> {
         folders: folders,
         onCreateFolder: (name, parentId) async {
           final repository = ServiceLocator.instance.storageRepository;
-          final result =
-              await repository.createFolder(name, parentId: parentId);
+          final result = await repository.createFolder(
+            name,
+            parentId: parentId,
+          );
           final folderId = result.dataOrNull;
           if (folderId == null) return null;
           return repository.getFolder(folderId);
@@ -170,23 +180,28 @@ class MobileShellState extends State<MobileShell> {
         final path = IncomingShareService.localPathFor(file);
         try {
           final size = await incomingShareFileSize(path);
-          tasks.add(UploadTask(
-            id: const Uuid().v4(),
-            path: path,
-            name: p.basename(path),
-            size: size,
-            folderId: destination.folderId,
-            isTemporaryCacheFile: true,
-          ));
+          tasks.add(
+            UploadTask(
+              id: const Uuid().v4(),
+              path: path,
+              name: p.basename(path),
+              size: size,
+              folderId: destination.folderId,
+              isTemporaryCacheFile: true,
+            ),
+          );
         } catch (error) {
-          AppLogger.w('Cannot queue incoming file $path: $error',
-              tag: 'IncomingShare');
+          AppLogger.w(
+            'Cannot queue incoming file $path: $error',
+            tag: 'IncomingShare',
+          );
         }
       }
 
       await IncomingShareService.instance.complete(sharedFiles);
-      for (final file
-          in sharedFiles.where((file) => !validFiles.contains(file))) {
+      for (final file in sharedFiles.where(
+        (file) => !validFiles.contains(file),
+      )) {
         await IncomingShareService.deleteTemporaryFiles([file]);
       }
 
@@ -200,24 +215,31 @@ class MobileShellState extends State<MobileShell> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('The shared file could not be queued.')),
+              content: Text('The shared file could not be queued.'),
+            ),
           );
         }
         return;
       }
 
       context.read<UploadBloc>().add(AddUploads(tasks));
-      ServiceLocator.instance.navigation
-          .navigateTo(AppDestination.transferUploads);
+      ServiceLocator.instance.navigation.navigateTo(
+        AppDestination.transferUploads,
+      );
     } catch (error, stackTrace) {
-      AppLogger.e('Incoming share flow failed: $error',
-          tag: 'IncomingShare', error: error, stackTrace: stackTrace);
+      AppLogger.e(
+        'Incoming share flow failed: $error',
+        tag: 'IncomingShare',
+        error: error,
+        stackTrace: stackTrace,
+      );
       await IncomingShareService.instance.complete(sharedFiles);
       await IncomingShareService.deleteTemporaryFiles(sharedFiles);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('Could not prepare the shared files for upload.')),
+            content: Text('Could not prepare the shared files for upload.'),
+          ),
         );
       }
     } finally {
@@ -294,7 +316,9 @@ class MobileShellState extends State<MobileShell> {
       context,
       onMedia: () => _pickAndUploadMedia(),
       onFiles: () => _pickAndUpload(),
-      onFolder: () => _pickAndUploadFolder(),
+      onFolder: PlatformSupport.supportsFolderUpload
+          ? () => _pickAndUploadFolder()
+          : null,
       onNewFolder: _currentIndex == 1 ? () => _showCreateFolderDialog() : null,
     );
   }
@@ -336,8 +360,10 @@ class MobileShellState extends State<MobileShell> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
           'New Folder',
-          style:
-              TextStyle(color: colors.textPrimary, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            color: colors.textPrimary,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         content: TextField(
           controller: ctrl,
@@ -357,8 +383,10 @@ class MobileShellState extends State<MobileShell> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child:
-                Text('Cancel', style: TextStyle(color: colors.textSecondary)),
+            child: Text(
+              'Cancel',
+              style: TextStyle(color: colors.textSecondary),
+            ),
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
@@ -366,7 +394,8 @@ class MobileShellState extends State<MobileShell> {
               backgroundColor: colors.accentPrimary,
               elevation: 0,
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             child: Text('Create', style: TextStyle(color: colors.bgPrimary)),
           ),
@@ -398,28 +427,57 @@ class MobileShellState extends State<MobileShell> {
         ? _currentIndex - 1
         : (_currentIndex == 2 ? 0 : _currentIndex);
 
-    return Scaffold(
-      key: _scaffoldKey,
-      drawer: AppDrawer(
-        currentIndex: _currentIndex,
-        onTabSelected: switchTab,
-      ),
-      body: TabVisibilityScope(
-        visibleTab: _visibleTabFor(activeIndex),
-        child: IndexedStack(
-          index: activeIndex,
-          children: [
-            HeroMode(enabled: activeIndex == 0, child: const HomeScreen()),
-            HeroMode(enabled: activeIndex == 1, child: const BrowserScreen()),
-            HeroMode(enabled: activeIndex == 2, child: const DownloadsScreen()),
-            HeroMode(enabled: activeIndex == 3, child: const SettingsScreen()),
-          ],
-        ),
-      ),
-      bottomNavigationBar: MobileNavBar(
-        currentIndex: _currentIndex,
-        onTap: switchTab,
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useDesktopLayout = constraints.maxWidth >= 900;
+        final content = TabVisibilityScope(
+          visibleTab: _visibleTabFor(activeIndex),
+          child: IndexedStack(
+            index: activeIndex,
+            children: [
+              HeroMode(enabled: activeIndex == 0, child: const HomeScreen()),
+              HeroMode(enabled: activeIndex == 1, child: const BrowserScreen()),
+              HeroMode(
+                enabled: activeIndex == 2,
+                child: const DownloadsScreen(),
+              ),
+              HeroMode(
+                enabled: activeIndex == 3,
+                child: const SettingsScreen(),
+              ),
+            ],
+          ),
+        );
+
+        return Scaffold(
+          key: _scaffoldKey,
+          drawer: AppDrawer(
+            currentIndex: _currentIndex,
+            onTabSelected: switchTab,
+          ),
+          body: useDesktopLayout
+              ? Row(
+                  children: [
+                    DesktopNavRail(
+                      currentIndex: _currentIndex,
+                      onTabSelected: switchTab,
+                    ),
+                    VerticalDivider(
+                      width: 1,
+                      thickness: 1,
+                      color: Theme.of(context)
+                          .extension<AppColorsExtension>()!
+                          .borderSubtle,
+                    ),
+                    Expanded(child: content),
+                  ],
+                )
+              : content,
+          bottomNavigationBar: useDesktopLayout
+              ? null
+              : MobileNavBar(currentIndex: _currentIndex, onTap: switchTab),
+        );
+      },
     );
   }
 }

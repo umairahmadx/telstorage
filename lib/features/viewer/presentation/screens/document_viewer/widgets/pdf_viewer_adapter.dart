@@ -5,10 +5,13 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:telstorage/core/theme/app_colors.dart';
+
 import '../viewmodel/document_viewer_viewmodel.dart';
 import 'document_search_bar.dart';
 import 'pdf_outline_sheet.dart';
@@ -19,8 +22,11 @@ class PdfViewerAdapter extends StatefulWidget {
   /// Active ViewModel.
   final DocumentViewerViewModel viewModel;
 
-  /// Local PDF file.
-  final File file;
+  /// Local PDF file on native platforms; null on web.
+  final File? file;
+
+  /// In-memory PDF payload used on web (and as a fallback when no path exists).
+  final Uint8List? bytes;
 
   /// Whether search bar is open.
   final bool isSearchOpen;
@@ -32,10 +38,14 @@ class PdfViewerAdapter extends StatefulWidget {
   const PdfViewerAdapter({
     super.key,
     required this.viewModel,
-    required this.file,
+    this.file,
+    this.bytes,
     this.isSearchOpen = false,
     this.onCloseSearch,
-  });
+  }) : assert(
+          file != null || bytes != null,
+          'PdfViewerAdapter requires either a file or bytes',
+        );
 
   @override
   State<PdfViewerAdapter> createState() => PdfViewerAdapterState();
@@ -124,8 +134,10 @@ class PdfViewerAdapterState extends State<PdfViewerAdapter> {
 
   void _scheduleSavePosition() {
     _savePositionTimer?.cancel();
-    _savePositionTimer =
-        Timer(const Duration(milliseconds: 400), _savePosition);
+    _savePositionTimer = Timer(
+      const Duration(milliseconds: 400),
+      _savePosition,
+    );
   }
 
   void _restorePosition(PdfViewerController controller, PdfDocument doc) {
@@ -277,125 +289,133 @@ class PdfViewerAdapterState extends State<PdfViewerAdapter> {
     _showScrollThumb();
   }
 
+  /// Builds the shared pdfrx parameters for both file and memory sources.
+  PdfViewerParams _buildParams() {
+    return PdfViewerParams(
+      backgroundColor: AppColors.black,
+      pageDropShadow: null,
+      scrollPhysics: const ClampingScrollPhysics(),
+      // The viewer itself clamps panning to its page boundaries. This
+      // keeps a fit-width page from drifting sideways while still
+      // allowing horizontal panning after the user zooms in.
+      panAxis: PanAxis.free,
+      pageAnchor: PdfPageAnchor.center,
+      onInteractionStart: (_) => _showScrollThumb(),
+      onInteractionUpdate: _onPdfScroll,
+      onInteractionEnd: (_) {
+        _showScrollThumb();
+        _lastPage = _controller.pageNumber;
+        _lastZoom = _controller.currentZoom;
+        _scheduleSavePosition();
+      },
+      maxScale: 8.0,
+      calculateInitialZoom: (doc, controller, fitScale, coverScale) => fitScale,
+      onGeneralTap: _onGeneralTap,
+      textSelectionParams: PdfTextSelectionParams(
+        showContextMenuAutomatically: true,
+        // Swap pdfrx's grey triangles for Android's blue teardrops.
+        buildSelectionHandle: _selectionControls.buildHandle,
+        calcSelectionHandleOffset: _selectionControls.calcHandleOffset,
+      ),
+      pagePaintCallbacks: [
+        if (_textSearcher != null) _textSearcher!.pageTextMatchPaintCallback,
+      ],
+      viewerOverlayBuilder: (context, size, handleLinkTap) => [
+        // NOTE: PdfViewerScrollThumb returns a `Positioned` from its build,
+        // so it MUST be a direct child of the viewer's internal Stack. Do not
+        // wrap it in render-object widgets (IgnorePointer/AnimatedOpacity)
+        // here, or Positioned.applyParentData will cast a plain ParentData to
+        // StackParentData and crash. Fade/ignore logic lives in thumbBuilder.
+        PdfViewerScrollThumb(
+          controller: _controller,
+          orientation: ScrollbarOrientation.right,
+          thumbSize: const Size(64, 30),
+          margin: 14,
+          thumbBuilder: (context, thumbSize, pageNumber, controller) {
+            final page = pageNumber ?? 1;
+            final total = controller.pages.length;
+            return IgnorePointer(
+              ignoring: !_isScrollThumbVisible,
+              child: AnimatedOpacity(
+                opacity: _isScrollThumbVisible ? 1 : 0,
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
+                child: GestureDetector(
+                  onTap: showGoToPage,
+                  child: Container(
+                    width: thumbSize.width,
+                    height: thumbSize.height,
+                    decoration: BoxDecoration(
+                      color: AppColors.black.withValues(alpha: 0.76),
+                      borderRadius: BorderRadius.circular(15),
+                      border: Border.all(
+                        color: AppColors.white.withValues(alpha: 0.20),
+                        width: 1,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.black.withValues(alpha: 0.35),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      '$page/$total',
+                      style: const TextStyle(
+                        color: AppColors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.3,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+      onViewerReady: (doc, controller) {
+        _document = doc;
+        _textSearcher ??= PdfTextSearcher(_controller)
+          ..addListener(_onSearchUpdated);
+        widget.viewModel.setPage(1, total: doc.pages.length);
+        _showScrollThumb();
+        _restorePosition(controller, doc);
+        if (mounted) setState(() {});
+      },
+      onViewSizeChanged: (viewSize, oldViewSize, controller) =>
+          _centerShortDocument(viewSize, controller),
+      onPageChanged: (page) {
+        if (page != null) {
+          widget.viewModel.setPage(page);
+          _showScrollThumb();
+          _lastPage = page;
+          _scheduleSavePosition();
+        }
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final params = _buildParams();
+    final file = widget.file;
+    final bytes = widget.bytes;
+    final viewer = file != null
+        ? PdfViewer.file(file.path, controller: _controller, params: params)
+        : PdfViewer.data(
+            bytes!,
+            sourceName: 'telstorage_${widget.viewModel.currentFile.fileId}',
+            controller: _controller,
+            params: params,
+          );
+
     return Stack(
       children: [
-        PdfSelectionColorScope(
-          child: PdfViewer.file(
-            widget.file.path,
-            controller: _controller,
-            params: PdfViewerParams(
-              backgroundColor: AppColors.black,
-              pageDropShadow: null,
-              scrollPhysics: const ClampingScrollPhysics(),
-              // The viewer itself clamps panning to its page boundaries. This
-              // keeps a fit-width page from drifting sideways while still
-              // allowing horizontal panning after the user zooms in.
-              panAxis: PanAxis.free,
-              pageAnchor: PdfPageAnchor.center,
-              onInteractionStart: (_) => _showScrollThumb(),
-              onInteractionUpdate: _onPdfScroll,
-              onInteractionEnd: (_) {
-                _showScrollThumb();
-                _lastPage = _controller.pageNumber;
-                _lastZoom = _controller.currentZoom;
-                _scheduleSavePosition();
-              },
-              maxScale: 8.0,
-              calculateInitialZoom: (doc, controller, fitScale, coverScale) =>
-                  fitScale,
-              onGeneralTap: _onGeneralTap,
-              textSelectionParams: PdfTextSelectionParams(
-                showContextMenuAutomatically: true,
-                // Swap pdfrx's grey triangles for Android's blue teardrops.
-                buildSelectionHandle: _selectionControls.buildHandle,
-                calcSelectionHandleOffset: _selectionControls.calcHandleOffset,
-              ),
-              pagePaintCallbacks: [
-                if (_textSearcher != null)
-                  _textSearcher!.pageTextMatchPaintCallback,
-              ],
-              viewerOverlayBuilder: (context, size, handleLinkTap) => [
-                // NOTE: PdfViewerScrollThumb returns a `Positioned` from its build,
-                // so it MUST be a direct child of the viewer's internal Stack. Do not
-                // wrap it in render-object widgets (IgnorePointer/AnimatedOpacity)
-                // here, or Positioned.applyParentData will cast a plain ParentData to
-                // StackParentData and crash. Fade/ignore logic lives in thumbBuilder.
-                PdfViewerScrollThumb(
-                  controller: _controller,
-                  orientation: ScrollbarOrientation.right,
-                  thumbSize: const Size(64, 30),
-                  margin: 14,
-                  thumbBuilder: (context, thumbSize, pageNumber, controller) {
-                    final page = pageNumber ?? 1;
-                    final total = controller.pages.length;
-                    return IgnorePointer(
-                      ignoring: !_isScrollThumbVisible,
-                      child: AnimatedOpacity(
-                        opacity: _isScrollThumbVisible ? 1 : 0,
-                        duration: const Duration(milliseconds: 180),
-                        curve: Curves.easeOut,
-                        child: GestureDetector(
-                          onTap: showGoToPage,
-                          child: Container(
-                            width: thumbSize.width,
-                            height: thumbSize.height,
-                            decoration: BoxDecoration(
-                              color: AppColors.black.withValues(alpha: 0.76),
-                              borderRadius: BorderRadius.circular(15),
-                              border: Border.all(
-                                color: AppColors.white.withValues(alpha: 0.20),
-                                width: 1,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color:
-                                      AppColors.black.withValues(alpha: 0.35),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              '$page/$total',
-                              style: const TextStyle(
-                                color: AppColors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.3,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ],
-              onViewerReady: (doc, controller) {
-                _document = doc;
-                _textSearcher ??= PdfTextSearcher(_controller)
-                  ..addListener(_onSearchUpdated);
-                widget.viewModel.setPage(1, total: doc.pages.length);
-                _showScrollThumb();
-                _restorePosition(controller, doc);
-                if (mounted) setState(() {});
-              },
-              onViewSizeChanged: (viewSize, oldViewSize, controller) =>
-                  _centerShortDocument(viewSize, controller),
-              onPageChanged: (page) {
-                if (page != null) {
-                  widget.viewModel.setPage(page);
-                  _showScrollThumb();
-                  _lastPage = page;
-                  _scheduleSavePosition();
-                }
-              },
-            ),
-          ),
-        ),
+        PdfSelectionColorScope(child: viewer),
         if (widget.isSearchOpen)
           Positioned(
             top: 12,

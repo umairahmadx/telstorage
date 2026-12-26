@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
+import 'package:path/path.dart' as p;
 import 'package:telstorage/core/constants/app_constants.dart';
 import 'package:telstorage/core/models/app_metadata.dart';
 import 'package:telstorage/core/models/file_record.dart';
@@ -141,6 +142,68 @@ void main() {
       await ThumbnailHelper.deleteCachedThumbnail(fileId);
       expect(File(cachedJpg).existsSync(), isFalse);
       expect(await ThumbnailHelper.cachedThumbnailPath(fileId), isNull);
+    });
+
+    test('ThumbnailHelper sanitizes cache file IDs safely', () async {
+      expect(ThumbnailHelper.sanitizeCacheFileId('..'), equals('unknown'));
+      expect(ThumbnailHelper.sanitizeCacheFileId('.'), equals('unknown'));
+      expect(ThumbnailHelper.sanitizeCacheFileId('CON'), equals('file_CON'));
+      expect(
+        ThumbnailHelper.sanitizeCacheFileId('..\\..\\evil'),
+        isNot(contains('..')),
+      );
+
+      final traversalBytes = Uint8List.fromList([1, 2, 3]);
+      final traversalFile =
+          await ThumbnailHelper.cacheThumbnail('..', traversalBytes);
+      expect(
+        File(traversalFile).parent.path,
+        equals(p.join(tempDir.path, 'thumbnails')),
+      );
+      expect(
+        File(traversalFile).uri.pathSegments.last,
+        equals('unknown.jpg'),
+      );
+      expect(
+        await ThumbnailHelper.cachedThumbnailPath('..'),
+        equals(traversalFile),
+      );
+      await ThumbnailHelper.deleteCachedThumbnail('..');
+      expect(File(traversalFile).existsSync(), isFalse);
+
+      final reservedFile =
+          await ThumbnailHelper.cacheThumbnail('CON', traversalBytes);
+      expect(File(reservedFile).existsSync(), isTrue);
+      expect(File(reservedFile).uri.pathSegments.last, equals('file_CON.jpg'));
+      expect(
+        await ThumbnailHelper.cachedThumbnailPath('CON'),
+        equals(reservedFile),
+      );
+      await ThumbnailHelper.deleteCachedThumbnail('CON');
+      expect(File(reservedFile).existsSync(), isFalse);
+    });
+
+    test('prepareVideoSource sanitizes names and uses unique temp files',
+        () async {
+      final bytes = Uint8List.fromList([1, 2, 3]);
+      final first =
+          await ThumbnailHelper.prepareVideoSource(bytes, '../../clip:1.mp4');
+      final second =
+          await ThumbnailHelper.prepareVideoSource(bytes, '../../clip:1.mp4');
+
+      expect(File(first).existsSync(), isTrue);
+      expect(File(second).existsSync(), isTrue);
+      expect(first, isNot(equals(second)));
+      expect(File(first).parent.path, tempDir.path);
+      expect(
+        File(first).uri.pathSegments.last,
+        startsWith('telstorage_thumb_'),
+      );
+
+      ThumbnailHelper.cleanVideoSource(first);
+      ThumbnailHelper.cleanVideoSource(second);
+      expect(File(first).existsSync(), isFalse);
+      expect(File(second).existsSync(), isFalse);
     });
 
     test('ThumbnailRepository evicts from memory and deletes disk file',

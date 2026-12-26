@@ -21,6 +21,7 @@ class _ThumbnailRequest {
   final Completer<dynamic> completer;
   final bool isPriority;
   bool isCancelled = false;
+  bool isEvicted = false;
 
   _ThumbnailRequest({
     required this.file,
@@ -115,6 +116,19 @@ class ThumbnailRepository {
     _pendingQueue.clear();
   }
 
+  /// Discards cached thumbnails and blocks in-flight requests from repopulating
+  /// memory or disk after a user cache clear.
+  void clearForCacheReset() {
+    clearMemoryCache();
+    for (final req in _inFlightRequests.values) {
+      req.isCancelled = true;
+      req.isEvicted = true;
+      if (!req.completer.isCompleted) {
+        req.completer.complete(null);
+      }
+    }
+  }
+
   /// Cancels an unfulfilled thumbnail request when its widget scrolls off-screen.
   void cancelThumbnailRequest(String fileId) {
     // 1. Remove from pending queue
@@ -157,6 +171,8 @@ class ThumbnailRepository {
 
   /// Evicts a thumbnail from memory and deletes its cached disk files.
   Future<void> evict(String fileId) async {
+    final inFlight = _inFlightRequests[fileId];
+    if (inFlight != null) inFlight.isEvicted = true;
     cancelThumbnailRequest(fileId);
     _memoryCache.remove(fileId);
     _activeDownloads.remove(fileId);
@@ -274,20 +290,20 @@ class ThumbnailRepository {
         reqPriority,
       );
 
-      // Persist the bytes even if the request was cancelled while downloading
-      // (e.g. the tile scrolled off-screen or the screen was popped mid-fetch).
-      // The network round-trip is already paid for, so caching it here makes
-      // the next render an instant cache hit instead of a repeated download.
-      addToMemoryCache(file.fileId, bytes);
+      // Persist cancelled-on-scroll bytes, but never re-cache a file that was
+      // explicitly evicted (deleted) while its download was in flight.
+      if (!request.isEvicted) {
+        addToMemoryCache(file.fileId, bytes);
 
-      if (!kIsWeb) {
-        try {
-          await ThumbnailHelper.cacheThumbnail(file.fileId, bytes);
-        } catch (_) {}
-      }
+        if (!kIsWeb) {
+          try {
+            await ThumbnailHelper.cacheThumbnail(file.fileId, bytes);
+          } catch (_) {}
+        }
 
-      if (!request.completer.isCompleted) {
-        request.completer.complete(bytes);
+        if (!request.completer.isCompleted) {
+          request.completer.complete(bytes);
+        }
       }
     } catch (e) {
       final errStr = e.toString().toLowerCase();
@@ -311,8 +327,15 @@ class ThumbnailRepository {
       }
     } finally {
       _activeCount--;
-      _inFlightRequests.remove(file.fileId);
-      _activeDownloads.remove(file.fileId);
+      if (identical(_inFlightRequests[file.fileId], request)) {
+        _inFlightRequests.remove(file.fileId);
+      }
+      if (identical(
+        _activeDownloads[file.fileId],
+        request.completer.future,
+      )) {
+        _activeDownloads.remove(file.fileId);
+      }
       _pumpQueue();
     }
   }

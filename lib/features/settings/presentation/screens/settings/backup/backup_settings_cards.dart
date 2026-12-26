@@ -32,6 +32,26 @@ class BackupSettingsCards extends StatelessWidget {
     return '$h:$m';
   }
 
+  void _onWindowChanged(RangeValues values) {
+    var start = values.start.round();
+    var end = values.end.round();
+    if (start == end) {
+      if (start == 0) {
+        end = 30;
+      } else if (end >= 1440) {
+        start = 1410;
+      } else if (rule.windowStartMinutes == start) {
+        end = start + 30;
+      } else {
+        start = end - 30;
+      }
+    }
+    onMutate((r) {
+      r.windowStartMinutes = start;
+      r.windowEndMinutes = end;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColorsExtension>()!;
@@ -109,10 +129,7 @@ class BackupSettingsCards extends StatelessWidget {
               rule.windowStartMinutes.toDouble(),
               rule.windowEndMinutes.toDouble(),
             ),
-            onChanged: (values) => onMutate((r) {
-              r.windowStartMinutes = values.start.round();
-              r.windowEndMinutes = values.end.round();
-            }),
+            onChanged: _onWindowChanged,
           ),
         ],
       ),

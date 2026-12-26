@@ -53,6 +53,8 @@ class MetadataSyncCoordinator {
 
   Timer? _debounceTimer;
   Future<void>? _activeFlush;
+  int _debounceGeneration = 0;
+  Duration? _retryDelay;
 
   MetadataSyncCoordinator(
     this._metadataService,
@@ -78,8 +80,10 @@ class MetadataSyncCoordinator {
     bool debounce = true,
   }) {
     final fileId = fileData['file_id'] as String;
-    // If it was marked for removal previously, cancel out removal
+    // If it was marked for removal previously, cancel out removal. Any older
+    // pending update is superseded by this fresh addition snapshot.
     _pendingRemovals.remove(fileId);
+    _pendingUpdates.remove(fileId);
     _pendingAdditions[fileId] = Map<String, dynamic>.from(fileData);
 
     if (debounce) {
@@ -121,11 +125,40 @@ class MetadataSyncCoordinator {
     bool folderChanged = false,
     bool debounce = true,
   }) {
-    _pendingUpdates[ref.fileId] = _PendingUpdate(
-      ref: ref,
-      oldFolderId: oldFolderId,
-      folderChanged: folderChanged,
-    );
+    final pendingAddition = _pendingAdditions[ref.fileId];
+    if (pendingAddition != null) {
+      // The file has not reached remote metadata yet, so fold rename/move
+      // fields into the pending addition instead of flushing a stale copy.
+      pendingAddition['name'] = ref.name;
+      pendingAddition['folder_id'] = ref.folderId;
+      pendingAddition['metadata_file_id'] = ref.metaFileId;
+      if (ref.sizeMb != null) pendingAddition['size_mb'] = ref.sizeMb;
+      if (ref.mimeType != null) pendingAddition['mime_type'] = ref.mimeType;
+      if (ref.uploadedAt != null) {
+        pendingAddition['uploaded_at'] = ref.uploadedAt;
+      }
+      if (ref.chunkCount != null) {
+        pendingAddition['chunk_count'] = ref.chunkCount;
+      }
+      if (ref.sha256 != null) pendingAddition['sha256'] = ref.sha256;
+      if (ref.metadataMessageId != null) {
+        pendingAddition['metadata_message_id'] = ref.metadataMessageId;
+      }
+      if (ref.thumbnailFileId != null) {
+        pendingAddition['thumbnail_file_id'] = ref.thumbnailFileId;
+      }
+      _pendingUpdates.remove(ref.fileId);
+    } else {
+      final priorUpdate = _pendingUpdates[ref.fileId];
+      final preservePriorMove = priorUpdate?.folderChanged == true;
+      _pendingUpdates[ref.fileId] = _PendingUpdate(
+        ref: ref,
+        oldFolderId: preservePriorMove
+            ? priorUpdate!.oldFolderId
+            : (oldFolderId ?? priorUpdate?.oldFolderId),
+        folderChanged: folderChanged || preservePriorMove,
+      );
+    }
 
     if (debounce) {
       _scheduleDebounce();
@@ -134,10 +167,21 @@ class MetadataSyncCoordinator {
 
   void _scheduleDebounce() {
     _debounceTimer?.cancel();
-    _debounceTimer = Timer(debounceDuration, () {
-      flush().catchError((e) {
+    final generation = ++_debounceGeneration;
+    final delay = _retryDelay ?? debounceDuration;
+    _debounceTimer = Timer(delay, () {
+      _debounceTimer = null;
+      flush().then((_) {
+        _retryDelay = null;
+      }).catchError((e) {
         AppLogger.w('Debounced metadata flush failed: $e',
             tag: 'MetadataSyncCoordinator');
+        if (generation != _debounceGeneration || !hasPending) return;
+        final next = delay * 2;
+        _retryDelay = next > const Duration(minutes: 1)
+            ? const Duration(minutes: 1)
+            : next;
+        _scheduleDebounce();
       });
     });
   }
@@ -147,7 +191,10 @@ class MetadataSyncCoordinator {
     _debounceTimer?.cancel();
     _debounceTimer = null;
 
-    if (!hasPending) return;
+    if (!hasPending) {
+      _retryDelay = null;
+      return;
+    }
 
     final previousFlush = _activeFlush;
     final completer = Completer<void>();
@@ -157,14 +204,16 @@ class MetadataSyncCoordinator {
       await previousFlush.catchError((_) {});
     }
 
+    var additions = <Map<String, dynamic>>[];
+    var removals = <_PendingRemoval>[];
+    var updates = <_PendingUpdate>[];
     try {
       if (!hasPending) return;
 
       // Extract snapshots of pending changes
-      final additions =
-          List<Map<String, dynamic>>.from(_pendingAdditions.values);
-      final removals = List<_PendingRemoval>.from(_pendingRemovals.values);
-      final updates = List<_PendingUpdate>.from(_pendingUpdates.values);
+      additions = List<Map<String, dynamic>>.from(_pendingAdditions.values);
+      removals = List<_PendingRemoval>.from(_pendingRemovals.values);
+      updates = List<_PendingUpdate>.from(_pendingUpdates.values);
 
       _pendingAdditions.clear();
       _pendingRemovals.clear();
@@ -308,11 +357,13 @@ class MetadataSyncCoordinator {
 
       // 4. Update Global Metadata pinned index on Telegram (Single update!)
       await _metadataService.update(latestMeta);
+      _retryDelay = null;
       AppLogger.i(
         'Coalesced metadata committed successfully (${affectedFolders.length} partitions updated)',
         tag: 'MetadataSyncCoordinator',
       );
     } catch (e) {
+      _restorePending(additions, removals, updates);
       AppLogger.e('Failed to commit coalesced metadata: $e',
           tag: 'MetadataSyncCoordinator', error: e);
       rethrow;
@@ -321,10 +372,47 @@ class MetadataSyncCoordinator {
     }
   }
 
+  void _restorePending(
+    List<Map<String, dynamic>> additions,
+    List<_PendingRemoval> removals,
+    List<_PendingUpdate> updates,
+  ) {
+    for (final addition in additions) {
+      final id = addition['file_id'] as String?;
+      if (id == null ||
+          _pendingAdditions.containsKey(id) ||
+          _pendingRemovals.containsKey(id) ||
+          _pendingUpdates.containsKey(id)) {
+        continue;
+      }
+      _pendingAdditions[id] = addition;
+    }
+    for (final removal in removals) {
+      final id = removal.fileId;
+      if (_pendingAdditions.containsKey(id) ||
+          _pendingRemovals.containsKey(id) ||
+          _pendingUpdates.containsKey(id)) {
+        continue;
+      }
+      _pendingRemovals[id] = removal;
+    }
+    for (final update in updates) {
+      final id = update.ref.fileId;
+      if (_pendingAdditions.containsKey(id) ||
+          _pendingRemovals.containsKey(id) ||
+          _pendingUpdates.containsKey(id)) {
+        continue;
+      }
+      _pendingUpdates[id] = update;
+    }
+  }
+
   /// Cancels any scheduled debounce timer and clears pending in-memory mutations.
   void cancel() {
+    _debounceGeneration++;
     _debounceTimer?.cancel();
     _debounceTimer = null;
+    _retryDelay = null;
     _pendingAdditions.clear();
     _pendingRemovals.clear();
     _pendingUpdates.clear();
@@ -339,12 +427,12 @@ class MetadataSyncCoordinator {
     if (mimeType.startsWith('image/')) return 'images';
     if (mimeType.startsWith('video/')) return 'videos';
     if (mimeType.startsWith('audio/')) return 'audio';
-    if (mimeType == 'application/pdf' ||
-        mimeType.contains('word') ||
-        mimeType.contains('document') ||
-        mimeType.contains('text/')) {
-      return 'documents';
-    }
-    return 'other';
+    final isDoc = mimeType == 'application/pdf' ||
+        const ['document', 'text', 'sheet', 'presentation']
+            .any(mimeType.contains);
+    if (isDoc) return 'documents';
+    final isArchive =
+        const ['zip', 'compressed', 'tar', 'rar', '7z'].any(mimeType.contains);
+    return isArchive ? 'archives' : 'others';
   }
 }

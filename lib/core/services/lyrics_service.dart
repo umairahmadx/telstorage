@@ -3,10 +3,14 @@
  * Description: Lyrics resolution service supporting LRCLIB REST fetching, local file picking, title cleaning, and offline disk caching.
  */
 
+import 'dart:convert';
 import 'dart:io';
+
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
+
 import '../models/lyric_line.dart';
 import '../utils/app_logger.dart';
 
@@ -18,16 +22,16 @@ class CleanedAudioMeta {
   /// Optional artist name if detected (e.g. from "Artist - Track").
   final String? artistName;
 
-  const CleanedAudioMeta({
-    required this.trackName,
-    this.artistName,
-  });
+  const CleanedAudioMeta({required this.trackName, this.artistName});
 }
 
 /// Service handling online lyrics retrieval from LRCLIB, local file imports, and disk caching.
 class LyricsService {
   final Dio _dio;
   Directory? _cacheDirOverride;
+
+  /// In-memory lyrics cache used on web and as a fast native fallback.
+  final Map<String, String> _memoryCache = {};
 
   LyricsService({Dio? dio})
       : _dio = dio ??
@@ -73,7 +77,9 @@ class LyricsService {
       final track = parts.sublist(1).join(' - ').trim();
       if (artist.isNotEmpty && track.isNotEmpty) {
         return CleanedAudioMeta(
-            trackName: _sanitize(track), artistName: _sanitize(artist));
+          trackName: _sanitize(track),
+          artistName: _sanitize(artist),
+        );
       }
     }
 
@@ -97,34 +103,43 @@ class LyricsService {
     return dir;
   }
 
-  /// Returns cached LRC content if present on disk.
+  /// Returns cached LRC content if present in memory or on disk.
   Future<String?> getCachedLyrics(String identifier) async {
+    final sanitizedId = identifier.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
+    final memoryHit = _memoryCache[sanitizedId];
+    if (memoryHit != null) return memoryHit;
+    if (kIsWeb) return null;
     try {
       final dir = await _getLyricsCacheDir();
-      final sanitizedId =
-          identifier.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
       final file = File('${dir.path}/$sanitizedId.lrc');
       if (file.existsSync()) {
-        return await file.readAsString();
+        final content = await file.readAsString();
+        _memoryCache[sanitizedId] = content;
+        return content;
       }
     } catch (e) {
-      AppLogger.w('Failed to read cached lyrics for $identifier: $e',
-          tag: 'LyricsService');
+      AppLogger.w(
+        'Failed to read cached lyrics for $identifier: $e',
+        tag: 'LyricsService',
+      );
     }
     return null;
   }
 
-  /// Caches raw LRC content to local disk for offline playback.
+  /// Caches raw LRC content in memory and on local disk when a filesystem exists.
   Future<void> cacheLyrics(String identifier, String lrcContent) async {
+    final sanitizedId = identifier.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
+    _memoryCache[sanitizedId] = lrcContent;
+    if (kIsWeb) return;
     try {
       final dir = await _getLyricsCacheDir();
-      final sanitizedId =
-          identifier.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
       final file = File('${dir.path}/$sanitizedId.lrc');
       await file.writeAsString(lrcContent, flush: true);
     } catch (e) {
-      AppLogger.w('Failed to write cached lyrics for $identifier: $e',
-          tag: 'LyricsService');
+      AppLogger.w(
+        'Failed to write cached lyrics for $identifier: $e',
+        tag: 'LyricsService',
+      );
     }
   }
 
@@ -150,9 +165,7 @@ class LyricsService {
 
     try {
       // 3. Try exact /api/get
-      final queryParams = <String, dynamic>{
-        'track_name': meta.trackName,
-      };
+      final queryParams = <String, dynamic>{'track_name': meta.trackName};
       if (meta.artistName != null && meta.artistName!.isNotEmpty) {
         queryParams['artist_name'] = meta.artistName;
       }
@@ -174,7 +187,7 @@ class LyricsService {
             queryParameters: {
               'q': meta.artistName != null
                   ? '${meta.artistName} ${meta.trackName}'
-                  : meta.trackName
+                  : meta.trackName,
             },
           );
         } else {
@@ -211,8 +224,10 @@ class LyricsService {
         return LyricLine.parsePlain(lrcText);
       }
     } catch (e) {
-      AppLogger.w('Failed to fetch online lyrics for ${meta.trackName}: $e',
-          tag: 'LyricsService');
+      AppLogger.w(
+        'Failed to fetch online lyrics for ${meta.trackName}: $e',
+        tag: 'LyricsService',
+      );
     }
 
     return const [];
@@ -224,14 +239,19 @@ class LyricsService {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['lrc', 'txt'],
+        withData: kIsWeb,
       );
 
-      if (result != null &&
-          result.files.isNotEmpty &&
-          result.files.single.path != null) {
-        final file = File(result.files.single.path!);
-        if (file.existsSync()) {
-          final content = await file.readAsString();
+      if (result != null && result.files.isNotEmpty) {
+        final picked = result.files.single;
+        String? content;
+        if (!kIsWeb && picked.path != null) {
+          final file = File(picked.path!);
+          if (file.existsSync()) content = await file.readAsString();
+        } else if (picked.bytes != null) {
+          content = utf8.decode(picked.bytes!, allowMalformed: true);
+        }
+        if (content != null) {
           if (cacheKey != null && content.isNotEmpty) {
             await cacheLyrics(cacheKey, content);
           }

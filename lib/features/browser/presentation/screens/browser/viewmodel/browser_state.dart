@@ -160,8 +160,7 @@ class BrowserState {
       clipboardSourceFolderId: clearClipboard
           ? null
           : (clipboardSourceFolderId ?? this.clipboardSourceFolderId),
-      errorMessage:
-          clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
+      errorMessage: clearErrorMessage ? null : errorMessage,
       isOffline: isOffline ?? this.isOffline,
       pendingActionsCount: pendingActionsCount ?? this.pendingActionsCount,
     );

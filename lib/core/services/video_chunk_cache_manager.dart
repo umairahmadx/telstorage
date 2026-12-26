@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb, ValueNotifier;
 import 'package:path_provider/path_provider.dart';
 import '../utils/app_logger.dart';
+import '../utils/file_id_sanitizer.dart';
 
 /// Singleton manager responsible for caching, atomic writing, and LRU pruning
 /// of partitioned video chunks on local disk.
@@ -45,9 +46,8 @@ class VideoChunkCacheManager {
   }
 
   /// Generates a filesystem-safe folder name for any arbitrary opaque fileId.
-  static String sanitizeFileId(String fileId) {
-    return fileId.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-  }
+  static String sanitizeFileId(String fileId) =>
+      sanitizeFileIdForStorage(fileId);
 
   /// Resolves the dedicated subfolder for a specific video file's chunks.
   Future<Directory> getChunkDir(String fileId) async {

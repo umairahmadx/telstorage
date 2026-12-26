@@ -4,7 +4,9 @@
  */
 
 import 'package:flutter/foundation.dart';
+import '../models/download_job.dart';
 import '../models/transfer_task.dart';
+import '../models/web_share_job.dart';
 import '../utils/app_logger.dart';
 import 'notification_service.dart';
 import 'service_locator.dart';
@@ -101,14 +103,25 @@ class TransferQueueService {
       }
     }
 
+    final clearMetrics = status != null &&
+        status != TransferStatus.uploading &&
+        status != TransferStatus.downloading &&
+        status != TransferStatus.sharing;
+    if (clearMetrics) {
+      speed = 0.0;
+      eta = null;
+    }
+
     final updatedTask = task.copyWith(
       progress: progress,
       status: status,
       currentStage: currentStage,
       error: error,
+      clearError: status != null && status != TransferStatus.failed,
       completedAt: status == TransferStatus.completed ? DateTime.now() : null,
       speedKbps: speed,
       eta: eta,
+      clearEta: clearMetrics,
     );
 
     final statusChanged = status != null && status != task.status;
@@ -234,52 +247,60 @@ class TransferQueueService {
   }
 
   /// Restores persisted tasks from DownloadQueue and WebShareQueue upon app relaunch.
-  void loadFromPersistence() {
+  void loadFromPersistence({
+    List<DownloadJob>? downloads,
+    List<WebShareJob>? shares,
+  }) {
     List<TransferTask> persistedTasks = [];
     try {
-      if (ServiceLocator.instance.isInitialized) {
-        final downloads = ServiceLocator.instance.downloadQueue.activeJobs;
-        final shares = ServiceLocator.instance.webShareQueue.allShares
-            .where((s) => !s.isComplete && !s.isFailed && !s.isCancelled)
-            .toList();
+      final activeDownloads = downloads ??
+          (ServiceLocator.instance.isInitialized
+              ? ServiceLocator.instance.downloadQueue.activeJobs
+              : const <DownloadJob>[]);
+      final allShares = shares ??
+          (ServiceLocator.instance.isInitialized
+              ? ServiceLocator.instance.webShareQueue.allShares
+              : const <WebShareJob>[]);
+      final activeShares = allShares
+          .where((s) => !s.isComplete && !s.isFailed && !s.isCancelled)
+          .toList();
 
-        for (final j in downloads) {
-          TransferStatus taskStatus;
-          if (j.status == 'paused') {
-            taskStatus = TransferStatus.paused;
-          } else if (j.status == 'downloading') {
-            taskStatus = TransferStatus.downloading;
-          } else {
-            taskStatus = TransferStatus.pending;
-          }
-
-          persistedTasks.add(TransferTask(
-            id: j.fileId,
-            name: j.name,
-            type: TransferType.download,
-            sizeMb: j.sizeMb,
-            progress: j.progress,
-            status: taskStatus,
-            currentStage: j.status == 'paused' ? 'Paused' : 'Waiting in queue…',
-            addedAt: j.addedAt,
-          ));
+      for (final j in activeDownloads) {
+        TransferStatus taskStatus;
+        if (j.status == 'paused') {
+          taskStatus = TransferStatus.paused;
+        } else if (j.status == 'downloading') {
+          taskStatus = TransferStatus.downloading;
+        } else {
+          taskStatus = TransferStatus.pending;
         }
 
-        for (final j in shares) {
-          persistedTasks.add(TransferTask(
-            id: j.fileId,
-            name: j.name,
-            type: TransferType.share,
-            sizeMb: j.sizeMb,
-            progress: j.progress,
-            status: j.isDownloading
-                ? TransferStatus.downloading
-                : (j.isUploading
-                    ? TransferStatus.sharing
-                    : TransferStatus.pending),
-            addedAt: j.addedAt,
-          ));
-        }
+        persistedTasks.add(TransferTask(
+          id: j.fileId,
+          name: j.name,
+          type: TransferType.download,
+          sizeMb: j.sizeMb,
+          progress: j.progress,
+          status: taskStatus,
+          currentStage: j.status == 'paused' ? 'Paused' : 'Waiting in queue…',
+          addedAt: j.addedAt,
+        ));
+      }
+
+      for (final j in activeShares) {
+        persistedTasks.add(TransferTask(
+          id: j.fileId,
+          name: j.name,
+          type: TransferType.share,
+          sizeMb: j.sizeMb,
+          progress: j.progress,
+          status: j.isDownloading
+              ? TransferStatus.downloading
+              : (j.isUploading
+                  ? TransferStatus.sharing
+                  : TransferStatus.pending),
+          addedAt: j.addedAt,
+        ));
       }
     } catch (e, st) {
       // Fallback gracefully on initialization boundaries, but keep the failure

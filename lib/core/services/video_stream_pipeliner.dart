@@ -116,6 +116,8 @@ class VideoStreamPipeliner {
     IOSink? fileSink;
     File? tmpFile;
     var totalWritten = 0;
+    InFlightChunkTask? inFlightTask;
+    var isTaskOwner = false;
 
     try {
       if (output is HttpResponse) {
@@ -124,16 +126,17 @@ class VideoStreamPipeliner {
         });
       }
 
-      InFlightChunkTask? inFlightTask =
+      inFlightTask =
           InFlightChunkRegistry.instance.get(record.fileId, chunkIndex);
-      if (inFlightTask != null && !inFlightTask.isFinished) {
+      final activeTask = inFlightTask;
+      if (activeTask != null && !activeTask.isFinished) {
         AppLogger.i(
           '[PIPELINE_DEDUP_WAIT] Awaiting active in-flight chunk download for ${record.fileId} chunk $chunkIndex',
           tag: 'VideoStreamPipeliner',
         );
         File? completedFile;
         try {
-          completedFile = await inFlightTask.completionFuture;
+          completedFile = await activeTask.completionFuture;
         } catch (_) {}
 
         final cached = completedFile ??
@@ -156,7 +159,6 @@ class VideoStreamPipeliner {
       }
 
       final Stream<List<int>> networkStream;
-      final bool isTaskOwner;
       if (_streamFetcherForTesting != null) {
         networkStream = _streamFetcherForTesting!(record.fileId, chunkIndex);
         inFlightTask = InFlightChunkRegistry.instance
@@ -259,8 +261,14 @@ class VideoStreamPipeliner {
           currentByteOffset += packet.length;
         },
         onError: (err, st) {
-          if (isTaskOwner) {
-            inFlightTask?.fail(err, st);
+          final task = inFlightTask;
+          if (isTaskOwner && task != null && !task.isFinished) {
+            if (token.isCancelled ||
+                (err is DioException && err.type == DioExceptionType.cancel)) {
+              task.complete(null);
+            } else {
+              task.fail(err, st);
+            }
           }
           if (!completer.isCompleted) {
             if (token.isCancelled ||
@@ -280,6 +288,10 @@ class VideoStreamPipeliner {
 
       token.whenCancel.then((_) {
         subscription.cancel();
+        final task = inFlightTask;
+        if (isTaskOwner && task != null && !task.isFinished) {
+          task.complete(null);
+        }
         if (!completer.isCompleted) completer.complete(totalWritten);
       });
 
@@ -289,9 +301,7 @@ class VideoStreamPipeliner {
           await Future.delayed(Duration.zero);
         }
       } finally {
-        if (token.isCancelled || isStreamComplete) {
-          await subscription.cancel();
-        }
+        await subscription.cancel();
       }
 
       // Close and commit disk cache file if fully received and not cancelled
@@ -314,6 +324,9 @@ class VideoStreamPipeliner {
             }
           } else if (tmpFile.existsSync() && tmpFile.lengthSync() > 0) {
             if (targetFile.existsSync() && targetFile.lengthSync() > 0) {
+              if (isTaskOwner) {
+                inFlightTask.complete(targetFile);
+              }
               try {
                 tmpFile.deleteSync();
               } catch (_) {}
@@ -343,8 +356,21 @@ class VideoStreamPipeliner {
         }
       }
 
+      final pendingTask = inFlightTask;
+      if (isTaskOwner && !pendingTask.isFinished) {
+        pendingTask.complete(null);
+      }
       return totalWritten;
-    } catch (e) {
+    } catch (e, st) {
+      final pendingTask = inFlightTask;
+      if (isTaskOwner && pendingTask != null && !pendingTask.isFinished) {
+        if (token.isCancelled ||
+            (e is DioException && e.type == DioExceptionType.cancel)) {
+          pendingTask.complete(null);
+        } else {
+          pendingTask.fail(e, st);
+        }
+      }
       if (fileSink != null) {
         try {
           await fileSink.close();
@@ -361,6 +387,10 @@ class VideoStreamPipeliner {
       }
       rethrow;
     } finally {
+      final pendingTask = inFlightTask;
+      if (isTaskOwner && pendingTask != null && !pendingTask.isFinished) {
+        pendingTask.complete(null);
+      }
       final tokens = _activeTokens[record.fileId];
       if (tokens != null) {
         tokens.remove(token);

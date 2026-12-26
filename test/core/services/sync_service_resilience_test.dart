@@ -317,5 +317,105 @@ void main() {
       expect(fileInHive, isNotNull);
       expect(fileInHive!.folderId, 'folder_finance');
     });
+
+    test(
+        'TC-05: syncFolderPartition does NOT restore snapshot files of a pending folder delete',
+        () async {
+      final remoteRef = FileRef(
+        fileId: 'file_005',
+        metaFileId: 'meta_005',
+        name: 'deleted_folder_photo.jpg',
+        folderId: 'folder_deleting',
+        sizeMb: 3.0,
+      );
+      final fakeMeta = AppMetadata(
+        owner: 'test@user.com',
+        storageUsedMb: 3.0,
+        totalFiles: 1,
+        metadataMessageId: 100,
+        folders: [],
+        categories: {},
+        folderPartitionsMap: {'folder_deleting': 210},
+        lastSynced: DateTime.now(),
+      );
+      final metadataService = FakeMetadataService(
+        mockMeta: fakeMeta,
+        partitions: {
+          'folder_deleting': FolderPartition(
+            folderId: 'folder_deleting',
+            messageId: 210,
+            files: [remoteRef],
+          ),
+        },
+      );
+      await pendingBox.put(
+        'pending_del_folder_2',
+        PendingAction(
+          id: 'pending_del_folder_2',
+          actionType: AppConstants.actionDeleteFolder,
+          payload: {
+            'folderId': 'folder_deleting',
+            'fileSnapshots': [
+              {'fileId': 'file_005', 'folderId': 'folder_deleting'}
+            ],
+          },
+          timestamp: DateTime.now(),
+        ),
+      );
+
+      final syncService = SyncService(metadataService, hiveService);
+      await syncService.syncFolderPartition('folder_deleting', meta: fakeMeta);
+
+      expect(hiveService.getFile('file_005'), isNull,
+          reason:
+              'Pending folder delete must not be reverted by partition sync');
+    });
+
+    test('TC-06: syncFromTelegram removes files inside deleted remote folders',
+        () async {
+      final fakeMeta = AppMetadata(
+        owner: 'test@user.com',
+        storageUsedMb: 0.0,
+        totalFiles: 0,
+        metadataMessageId: 100,
+        folders: [],
+        categories: {},
+        folderPartitionsMap: {'root': 200},
+        lastSynced: DateTime.now(),
+      );
+      final metadataService = FakeMetadataService(
+        mockMeta: fakeMeta,
+        partitions: {
+          'root': FolderPartition(
+            folderId: 'root',
+            messageId: 200,
+            files: const [],
+          ),
+        },
+      );
+      await hiveService.saveFolder(FolderRecord(
+        id: 'folder_deleted_remote',
+        name: 'Old Folder',
+        createdAt: DateTime.now(),
+      ));
+      await hiveService.saveFile(FileRecord(
+        fileId: 'file_in_deleted_folder',
+        name: 'old.jpg',
+        folderId: 'folder_deleted_remote',
+        metadataMessageId: 1,
+        metadataFileId: 'meta_old',
+        sizeMb: 1.0,
+        mimeType: 'image/jpeg',
+        uploadedAt: DateTime.now(),
+        chunkCount: 1,
+        sha256Hash: 'hash',
+      ));
+
+      final syncService = SyncService(metadataService, hiveService);
+      await syncService.syncFromTelegram();
+
+      expect(hiveService.getFolder('folder_deleted_remote'), isNull);
+      expect(hiveService.getFile('file_in_deleted_folder'), isNull);
+    });
   });
 }

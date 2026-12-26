@@ -185,5 +185,14 @@ void main() {
       viewModel.onDragEnd();
       expect(viewModel.position, equals(const Duration(seconds: 40)));
     });
+
+    test('TC-VVM-12: async calls completing after dispose do not notify',
+        () async {
+      final vm = VideoPlayerViewModel();
+      final speedFuture = vm.setPlaybackSpeed(2.0);
+      final delayFuture = vm.adjustSubtitleDelay(const Duration(seconds: 1));
+      vm.dispose();
+      await expectLater(Future.wait([speedFuture, delayFuture]), completes);
+    });
   });
 }

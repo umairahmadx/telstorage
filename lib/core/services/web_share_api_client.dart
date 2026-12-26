@@ -6,11 +6,14 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:uuid/uuid.dart';
+
 import '../utils/app_logger.dart';
 import '../utils/secure_storage.dart';
 import 'transfer_queue_service.dart';
+import 'web_share_upload_source.dart';
 
 class WebShareApiClient {
   static const _r2MinimumTransferTimeout = Duration(minutes: 5);
@@ -19,7 +22,8 @@ class WebShareApiClient {
 
   /// Resolves the image media type and filename based on magic byte signatures.
   static ({DioMediaType mediaType, String filename}) resolveImageMediaType(
-      Uint8List bytes) {
+    Uint8List bytes,
+  ) {
     // 1. JPEG signature: 0xFF, 0xD8, 0xFF
     if (bytes.length >= 3 &&
         bytes[0] == 0xFF &&
@@ -27,7 +31,7 @@ class WebShareApiClient {
         bytes[2] == 0xFF) {
       return (
         mediaType: DioMediaType('image', 'jpeg'),
-        filename: 'thumbnail.jpg'
+        filename: 'thumbnail.jpg',
       );
     }
 
@@ -40,7 +44,7 @@ class WebShareApiClient {
         bytes[3] == 0x47) {
       return (
         mediaType: DioMediaType('image', 'png'),
-        filename: 'thumbnail.png'
+        filename: 'thumbnail.png',
       );
     }
 
@@ -56,7 +60,7 @@ class WebShareApiClient {
         bytes[11] == 0x50) {
       return (
         mediaType: DioMediaType('image', 'webp'),
-        filename: 'thumbnail.webp'
+        filename: 'thumbnail.webp',
       );
     }
 
@@ -67,15 +71,22 @@ class WebShareApiClient {
     );
     return (
       mediaType: DioMediaType('image', 'jpeg'),
-      filename: 'thumbnail.jpg'
+      filename: 'thumbnail.jpg',
     );
   }
 
-  final Dio _dio = Dio(BaseOptions(
-    baseUrl: 'https://storage.to/api',
-    connectTimeout: const Duration(seconds: 15),
-    receiveTimeout: const Duration(seconds: 30),
-  ));
+  final Dio _dio;
+
+  /// Creates the storage.to API client with an optional custom Dio instance.
+  WebShareApiClient({Dio? dio})
+      : _dio = dio ??
+            Dio(
+              BaseOptions(
+                baseUrl: 'https://storage.to/api',
+                connectTimeout: const Duration(seconds: 15),
+                receiveTimeout: const Duration(seconds: 30),
+              ),
+            );
 
   Duration _r2TransferTimeout(int byteLength) {
     final estimatedSeconds =
@@ -114,19 +125,58 @@ class WebShareApiClient {
     required String visitorToken,
     required void Function(double pct) onProgress,
   }) async {
+    final source = FileWebShareUploadSource(file);
+    try {
+      return await _uploadSourceToStorageTo(
+        source: source,
+        transferId: transferId,
+        filename: filename,
+        mimeType: mimeType,
+        visitorToken: visitorToken,
+        onProgress: onProgress,
+      );
+    } finally {
+      await source.dispose();
+    }
+  }
+
+  /// Compatibility wrapper for in-memory byte uploads (works on web and native).
+  Future<Map<String, dynamic>> uploadToStorageTo({
+    required Uint8List bytes,
+    required String transferId,
+    required String filename,
+    required String mimeType,
+    required String visitorToken,
+    required void Function(double pct) onProgress,
+  }) {
+    return _uploadSourceToStorageTo(
+      source: BytesWebShareUploadSource(bytes),
+      transferId: transferId,
+      filename: filename,
+      mimeType: mimeType,
+      visitorToken: visitorToken,
+      onProgress: onProgress,
+    );
+  }
+
+  /// Shared single/multipart upload pipeline for any [WebShareUploadSource].
+  Future<Map<String, dynamic>> _uploadSourceToStorageTo({
+    required WebShareUploadSource source,
+    required String transferId,
+    required String filename,
+    required String mimeType,
+    required String visitorToken,
+    required void Function(double pct) onProgress,
+  }) async {
     if (TransferQueueService.instance.isCancelled(transferId)) {
       throw Exception('Share cancelled by user');
     }
 
-    final fileSize = await file.length();
+    final fileSize = await source.length();
 
     final initRes = await _dio.post(
       '/upload/init',
-      data: {
-        'filename': filename,
-        'content_type': mimeType,
-        'size': fileSize,
-      },
+      data: {'filename': filename, 'content_type': mimeType, 'size': fileSize},
       options: Options(
         headers: {
           'X-Visitor-Token': visitorToken,
@@ -141,108 +191,101 @@ class WebShareApiClient {
 
     final type = initRes.data['type'] as String? ?? 'single';
     final r2Key = initRes.data['r2_key'] as String;
-    String finalOwnerToken = initRes.data['owner_token'] as String? ?? '';
+    final finalOwnerToken = initRes.data['owner_token'] as String? ?? '';
 
     if (type == 'single') {
-      final uploadUrl = initRes.data['upload_url'] as String;
-      await _dio.put(
-        uploadUrl,
-        data: file.openRead(),
-        options: Options(
-          sendTimeout: _r2TransferTimeout(fileSize),
-          receiveTimeout: _r2TransferTimeout(fileSize),
-          headers: {
-            Headers.contentLengthHeader: fileSize,
-            Headers.contentTypeHeader: mimeType,
-          },
-        ),
-        onSendProgress: (sent, total) {
-          final pct = total > 0 ? sent / total : 0.0;
-          onProgress(pct);
-        },
+      await source.uploadSingle(
+        _dio,
+        uploadUrl: initRes.data['upload_url'] as String,
+        mimeType: mimeType,
+        fileSize: fileSize,
+        timeout: _r2TransferTimeout(fileSize),
+        onProgress: onProgress,
       );
     } else {
       final uploadId = initRes.data['upload_id'] as String;
       final partSize = initRes.data['part_size'] as int;
       final totalParts = initRes.data['total_parts'] as int;
       final initialUrls = initRes.data['initial_urls'] as Map<String, dynamic>;
+      final completedParts = <Map<String, dynamic>>[];
 
-      final List<Map<String, dynamic>> completedParts = [];
-      final raf = await file.open(mode: FileMode.read);
-
-      try {
-        for (var i = 0; i < totalParts; i++) {
-          while (TransferQueueService.instance.isPaused(transferId) &&
-              !TransferQueueService.instance.isCancelled(transferId)) {
-            await Future<void>.delayed(const Duration(seconds: 1));
-          }
-          if (TransferQueueService.instance.isCancelled(transferId)) {
-            throw Exception('Share cancelled by user');
-          }
-
-          final partNumber = i + 1;
-          final start = i * partSize;
-          final length =
-              (start + partSize > fileSize) ? fileSize - start : partSize;
-
-          await raf.setPosition(start);
-          final partBytes = await raf.read(length);
-
-          String partUrl = initialUrls[partNumber.toString()] as String? ?? '';
-          if (partUrl.isEmpty) {
-            final partUrlRes = await _dio.post(
-              '/upload/parts',
-              data: {
-                'upload_id': uploadId,
-                'part_numbers': [partNumber]
-              },
-              options:
-                  Options(headers: {'Authorization': 'Owner $finalOwnerToken'}),
-            );
-            if (partUrlRes.data['success'] == true) {
-              final partUrls = partUrlRes.data['part_urls'] as List;
-              if (partUrls.isNotEmpty) {
-                partUrl = partUrls.first['url'] as String;
-              }
-            }
-          }
-
-          if (partUrl.isEmpty) throw Exception('Failed to get part URL');
-
-          final res = await _dio.put(
-            partUrl,
-            data: Stream.fromIterable([partBytes]),
-            options: Options(
-              sendTimeout: _r2TransferTimeout(partBytes.length),
-              receiveTimeout: _r2TransferTimeout(partBytes.length),
-              headers: {
-                Headers.contentLengthHeader: partBytes.length,
-                Headers.contentTypeHeader: mimeType,
-              },
-            ),
-            onSendProgress: (sent, total) {
-              final partPct = total > 0 ? sent / total : 0.0;
-              onProgress((i + partPct) / totalParts);
-            },
-          );
-
-          final etag =
-              res.headers.value('etag') ?? res.headers.value('ETag') ?? '';
-          if (etag.isEmpty) throw Exception('No ETag');
-          completedParts.add({'partNumber': partNumber, 'etag': etag});
+      for (var i = 0; i < totalParts; i++) {
+        while (TransferQueueService.instance.isPaused(transferId) &&
+            !TransferQueueService.instance.isCancelled(transferId)) {
+          await Future<void>.delayed(const Duration(seconds: 1));
+        }
+        if (TransferQueueService.instance.isCancelled(transferId)) {
+          throw Exception('Share cancelled by user');
         }
 
-        await _dio.post(
-          '/upload/complete-multipart',
-          data: {'upload_id': uploadId, 'parts': completedParts},
-          options: Options(headers: {
-            'Authorization': 'Owner $finalOwnerToken',
-            'Content-Type': 'application/json'
-          }),
+        final partNumber = i + 1;
+        final start = i * partSize;
+        final length =
+            (start + partSize > fileSize) ? fileSize - start : partSize;
+        final partBytes = await source.readRange(start, length);
+
+        var partUrl = initialUrls[partNumber.toString()] as String? ?? '';
+        if (partUrl.isEmpty) {
+          final partUrlRes = await _dio.post(
+            '/upload/parts',
+            data: {
+              'upload_id': uploadId,
+              'part_numbers': [partNumber],
+            },
+            options: Options(
+              headers: {'Authorization': 'Owner $finalOwnerToken'},
+            ),
+          );
+          if (partUrlRes.data['success'] == true) {
+            final partUrls = partUrlRes.data['part_urls'] as List;
+            if (partUrls.isNotEmpty) {
+              partUrl = partUrls.first['url'] as String;
+            }
+          }
+        }
+        if (partUrl.isEmpty) throw Exception('Failed to get part URL');
+
+        final res = await _dio.put(
+          partUrl,
+          data: partBytes,
+          options: Options(
+            sendTimeout: _r2TransferTimeout(partBytes.length),
+            receiveTimeout: _r2TransferTimeout(partBytes.length),
+            headers: {
+              Headers.contentLengthHeader: partBytes.length,
+              Headers.contentTypeHeader: mimeType,
+            },
+          ),
+          onSendProgress: (sent, total) {
+            final partPct = total > 0 ? sent / total : 0.0;
+            onProgress((i + partPct) / totalParts);
+          },
         );
-      } finally {
-        await raf.close();
+
+        final etag =
+            res.headers.value('etag') ?? res.headers.value('ETag') ?? '';
+        if (etag.isEmpty) throw Exception('No ETag');
+        completedParts.add({'partNumber': partNumber, 'etag': etag});
       }
+
+      if (TransferQueueService.instance.isCancelled(transferId)) {
+        throw Exception('Share cancelled by user');
+      }
+
+      await _dio.post(
+        '/upload/complete-multipart',
+        data: {'upload_id': uploadId, 'parts': completedParts},
+        options: Options(
+          headers: {
+            'Authorization': 'Owner $finalOwnerToken',
+            'Content-Type': 'application/json',
+          },
+        ),
+      );
+    }
+
+    if (TransferQueueService.instance.isCancelled(transferId)) {
+      throw Exception('Share cancelled by user');
     }
 
     final confirmRes = await _dio.post(
@@ -253,10 +296,12 @@ class WebShareApiClient {
         'content_type': mimeType,
         'r2_key': r2Key,
       },
-      options: Options(headers: {
-        'X-Visitor-Token': visitorToken,
-        'Content-Type': 'application/json'
-      }),
+      options: Options(
+        headers: {
+          'X-Visitor-Token': visitorToken,
+          'Content-Type': 'application/json',
+        },
+      ),
     );
 
     if (confirmRes.data['success'] != true) {
@@ -271,97 +316,94 @@ class WebShareApiClient {
     };
   }
 
-  /// Compatibility wrapper for in-memory byte uploads.
-  Future<Map<String, dynamic>> uploadToStorageTo({
-    required Uint8List bytes,
-    required String transferId,
-    required String filename,
-    required String mimeType,
-    required String visitorToken,
-    required void Function(double pct) onProgress,
-  }) async {
-    final tempDir = Directory.systemTemp.createTempSync('share_upload_');
-    final tempFile = File('${tempDir.path}/$filename');
-    try {
-      await tempFile.writeAsBytes(bytes);
-      return await uploadFileToStorageTo(
-        file: tempFile,
-        transferId: transferId,
-        filename: filename,
-        mimeType: mimeType,
-        visitorToken: visitorToken,
-        onProgress: onProgress,
-      );
-    } finally {
-      if (tempDir.existsSync()) {
-        try {
-          await tempDir.delete(recursive: true);
-        } catch (_) {}
-      }
-    }
-  }
-
   Future<void> deleteShareRemote(String storageToId, String ownerToken) async {
-    await _dio.delete(
+    final res = await _dio.delete(
       '/file/$storageToId',
       options: Options(headers: {'Authorization': 'Owner $ownerToken'}),
     );
+    final data = res.data;
+    if (data is Map && data['success'] == false) {
+      throw Exception(data['error'] ?? 'Failed to delete share');
+    }
   }
 
   Future<bool> setPasswordRemote(
-      String storageToId, String ownerToken, String password) async {
+    String storageToId,
+    String ownerToken,
+    String password,
+  ) async {
     final res = await _dio.post(
       '/file/$storageToId/password',
       data: {'password': password},
-      options: Options(headers: {
-        'Authorization': 'Owner $ownerToken',
-        'Content-Type': 'application/json'
-      }),
+      options: Options(
+        headers: {
+          'Authorization': 'Owner $ownerToken',
+          'Content-Type': 'application/json',
+        },
+      ),
     );
     return res.data['success'] == true;
   }
 
   Future<bool> setExpiryRemote(
-      String storageToId, String ownerToken, int days) async {
+    String storageToId,
+    String ownerToken,
+    int days,
+  ) async {
     final res = await _dio.post(
       '/file/$storageToId/expiry',
       data: {'days': days},
-      options: Options(headers: {
-        'Authorization': 'Owner $ownerToken',
-        'Content-Type': 'application/json'
-      }),
+      options: Options(
+        headers: {
+          'Authorization': 'Owner $ownerToken',
+          'Content-Type': 'application/json',
+        },
+      ),
     );
     return res.data['success'] == true;
   }
 
   Future<bool> setMaxDownloadsRemote(
-      String storageToId, String ownerToken, int? maxDownloads) async {
+    String storageToId,
+    String ownerToken,
+    int? maxDownloads,
+  ) async {
     final res = await _dio.post(
       '/file/$storageToId/max-downloads',
       data: {'max_downloads': maxDownloads},
-      options: Options(headers: {
-        'Authorization': 'Owner $ownerToken',
-        'Content-Type': 'application/json'
-      }),
+      options: Options(
+        headers: {
+          'Authorization': 'Owner $ownerToken',
+          'Content-Type': 'application/json',
+        },
+      ),
     );
     return res.data['success'] == true;
   }
 
   Future<bool> setVanitySlugRemote(
-      String storageToId, String ownerToken, String vanitySlug) async {
+    String storageToId,
+    String ownerToken,
+    String vanitySlug,
+  ) async {
     final res = await _dio.post(
       '/file/$storageToId/alias',
       data: {'alias': vanitySlug},
-      options: Options(headers: {
-        'Authorization': 'Owner $ownerToken',
-        'Content-Type': 'application/json'
-      }),
+      options: Options(
+        headers: {
+          'Authorization': 'Owner $ownerToken',
+          'Content-Type': 'application/json',
+        },
+      ),
     );
     return res.data['success'] == true;
   }
 
   Future<void> uploadThumbnailRemote(
-      String storageToId, String ownerToken, Uint8List imageBytes) async {
+    String storageToId,
+    String ownerToken,
+    Uint8List imageBytes,
+  ) async {
     final resolved = resolveImageMediaType(imageBytes);
     final formData = FormData.fromMap({
       'thumbnail': MultipartFile.fromBytes(
@@ -375,10 +417,12 @@ class WebShareApiClient {
       final res = await _dio.post(
         '/file/$storageToId/thumbnail',
         data: formData,
-        options: Options(headers: {
-          'Authorization': 'Owner $ownerToken',
-          'Content-Type': 'multipart/form-data',
-        }),
+        options: Options(
+          headers: {
+            'Authorization': 'Owner $ownerToken',
+            'Content-Type': 'multipart/form-data',
+          },
+        ),
       );
 
       if (res.data['success'] != true) {

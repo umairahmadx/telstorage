@@ -63,8 +63,24 @@ class StorageReconciler {
           tag: 'StorageReconciler');
 
       final appMeta = await _metadata.fetch();
-      final localFileIds = _hive.allFiles.map((f) => f.fileId).toSet();
+      final localFiles = _hive.allFiles;
+      final localFileIds = localFiles.map((f) => f.fileId).toSet();
       final localFolderIds = _hive.allFolders.map((f) => f.id).toSet();
+      final protectedMetadataMessageIds = <int>{};
+      final protectedMetaFileIds = <String>{};
+      final protectedContentHashes = <String>{};
+      for (final file in localFiles) {
+        if (file.metadataMessageId > 0) {
+          protectedMetadataMessageIds.add(file.metadataMessageId);
+        }
+        final metaFileId = file.metadataFileId;
+        if (metaFileId != null && metaFileId.isNotEmpty) {
+          protectedMetaFileIds.add(metaFileId);
+        }
+        if (file.sha256Hash.isNotEmpty) {
+          protectedContentHashes.add(file.sha256Hash);
+        }
+      }
 
       // Read protected files from pending actions
       final Set<String> protectedFileIds = {};
@@ -80,6 +96,21 @@ class StorageReconciler {
             }
             if (p['folderId'] != null) {
               protectedFolderIds.add(p['folderId'].toString());
+            }
+            if (p['id'] != null) {
+              protectedFolderIds.add(p['id'].toString());
+            }
+            if (p['folderIds'] is List) {
+              for (final id in p['folderIds'] as List) {
+                protectedFolderIds.add(id.toString());
+              }
+            }
+            if (p['fileSnapshots'] is List) {
+              for (final snap in p['fileSnapshots'] as List) {
+                if (snap is Map && snap['fileId'] != null) {
+                  protectedFileIds.add(snap['fileId'].toString());
+                }
+              }
             }
             if (p['newFileId'] != null) {
               protectedFileIds.add(p['newFileId'].toString());
@@ -113,11 +144,12 @@ class StorageReconciler {
         if (partition == null) continue;
 
         final survivingFiles = <FileRef>[];
-        bool partitionModified = false;
-
         final isOrphanFolder = pId != AppConstants.rootFolderPartitionId &&
             !localFolderIds.contains(pId) &&
             !protectedFolderIds.contains(pId);
+        // Mark orphan partitions modified even when they are empty so their
+        // remote message and catalog entry are purged, not left behind.
+        bool partitionModified = isOrphanFolder;
 
         for (final ref in partition.files) {
           final isOrphanFile = isOrphanFolder ||
@@ -126,31 +158,55 @@ class StorageReconciler {
 
           if (isOrphanFile) {
             orphanedFilesCleaned++;
-            spaceFreedMb += (ref.sizeMb ?? 0.0);
+            final orphanSizeMb = ref.sizeMb ?? 0.0;
+            spaceFreedMb += orphanSizeMb;
             cleanedFileNames.add(ref.name);
             partitionModified = true;
+            final catStat = appMeta.categories[_category(ref.mimeType ?? '')];
+            if (catStat != null) {
+              catStat.count = (catStat.count - 1).clamp(0, 10000000);
+              catStat.sizeMb =
+                  (catStat.sizeMb - orphanSizeMb).clamp(0.0, 10000000.0);
+            }
 
-            if (ref.metadataMessageId != null && ref.metadataMessageId! > 0) {
+            final metadataProtected = (ref.metadataMessageId != null &&
+                    protectedMetadataMessageIds
+                        .contains(ref.metadataMessageId)) ||
+                protectedMetaFileIds.contains(ref.metaFileId);
+            final contentProtected = metadataProtected ||
+                (ref.sha256 != null &&
+                    ref.sha256!.isNotEmpty &&
+                    protectedContentHashes.contains(ref.sha256));
+
+            if (!metadataProtected &&
+                ref.metadataMessageId != null &&
+                ref.metadataMessageId! > 0) {
               messageIdsToPurge.add(ref.metadataMessageId!);
             }
 
             // Attempt to retrieve chunks
-            if (ref.metaFileId.isNotEmpty) {
+            if (!metadataProtected && ref.metaFileId.isNotEmpty) {
               try {
                 final bytes = await _telegram.downloadByFileId(ref.metaFileId);
                 final metaJson =
                     jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-                final chunks = metaJson['chunks'] as List? ?? [];
-                for (final chunk in chunks) {
-                  final cId = chunk['message_id'];
-                  if (cId is int && cId > 0) {
-                    messageIdsToPurge.add(cId);
-                    chunksDeleted++;
+                final metaHash = metaJson['sha256'] as String?;
+                final sharedContent = contentProtected ||
+                    (metaHash != null &&
+                        protectedContentHashes.contains(metaHash));
+                if (!sharedContent) {
+                  final chunks = metaJson['chunks'] as List? ?? [];
+                  for (final chunk in chunks) {
+                    final cId = chunk['message_id'];
+                    if (cId is int && cId > 0) {
+                      messageIdsToPurge.add(cId);
+                      chunksDeleted++;
+                    }
                   }
-                }
-                final thumbMsgId = metaJson['thumbnail_message_id'];
-                if (thumbMsgId is int && thumbMsgId > 0) {
-                  messageIdsToPurge.add(thumbMsgId);
+                  final thumbMsgId = metaJson['thumbnail_message_id'];
+                  if (thumbMsgId is int && thumbMsgId > 0) {
+                    messageIdsToPurge.add(thumbMsgId);
+                  }
                 }
               } catch (e) {
                 AppLogger.w(
@@ -229,5 +285,19 @@ class StorageReconciler {
       );
       rethrow;
     }
+  }
+
+  /// Resolves the canonical metadata category bucket for [mimeType].
+  String _category(String mimeType) {
+    if (mimeType.startsWith('image/')) return 'images';
+    if (mimeType.startsWith('video/')) return 'videos';
+    if (mimeType.startsWith('audio/')) return 'audio';
+    final isDoc = mimeType == 'application/pdf' ||
+        const ['document', 'text', 'sheet', 'presentation']
+            .any(mimeType.contains);
+    if (isDoc) return 'documents';
+    final isArchive =
+        const ['zip', 'compressed', 'tar', 'rar', '7z'].any(mimeType.contains);
+    return isArchive ? 'archives' : 'others';
   }
 }

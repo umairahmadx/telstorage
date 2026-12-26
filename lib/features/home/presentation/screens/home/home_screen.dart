@@ -165,13 +165,15 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     if (!mounted) return;
-    await context.read<HomeCubit>().downloadFile(file, policy: policy);
+    final cubit = context.read<HomeCubit>();
+    await cubit.downloadFile(file, policy: policy);
     if (mounted) {
+      final error = cubit.state.errorMessage;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Downloading ${file.name}…'),
+          content: Text(error ?? 'Downloading ${file.name}…'),
           behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 2),
+          duration: Duration(seconds: error == null ? 2 : 4),
         ),
       );
     }

@@ -123,9 +123,11 @@ class TransferTask {
     TransferStatus? status,
     String? currentStage,
     String? error,
+    bool clearError = false,
     DateTime? completedAt,
     double? speedKbps,
     String? eta,
+    bool clearEta = false,
   }) {
     return TransferTask(
       id: id,
@@ -135,11 +137,11 @@ class TransferTask {
       progress: progress ?? this.progress,
       status: status ?? this.status,
       currentStage: currentStage ?? this.currentStage,
-      error: error ?? this.error,
+      error: clearError ? error : (error ?? this.error),
       addedAt: addedAt,
       completedAt: completedAt ?? this.completedAt,
       speedKbps: speedKbps ?? this.speedKbps,
-      eta: eta ?? this.eta,
+      eta: clearEta ? eta : (eta ?? this.eta),
     );
   }
 }

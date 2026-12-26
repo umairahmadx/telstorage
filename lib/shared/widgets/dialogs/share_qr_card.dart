@@ -5,14 +5,21 @@
 
 import 'dart:io';
 import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
+
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/native_save_helper.dart'
+    if (dart.library.js_interop) '../../../../core/utils/native_save_stub.dart';
+import '../../../../core/utils/web_download.dart'
+    if (dart.library.io) '../../../../core/utils/web_download_stub.dart';
 
 /// Embedded interactive QR card that renders a high-res scannable QR with brand badge,
 /// supporting one-tap image export to device gallery or system share.
@@ -24,11 +31,7 @@ class ShareQrCard extends StatefulWidget {
   final String title;
 
   /// Constructs ShareQrCard.
-  const ShareQrCard({
-    super.key,
-    required this.shareUrl,
-    required this.title,
-  });
+  const ShareQrCard({super.key, required this.shareUrl, required this.title});
 
   @override
   State<ShareQrCard> createState() => _ShareQrCardState();
@@ -44,15 +47,21 @@ class _ShareQrCardState extends State<ShareQrCard> {
           as RenderRepaintBoundary?;
       if (boundary == null) return null;
       final image = await boundary.toImage(pixelRatio: 3.0);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      return byteData?.buffer.asUint8List();
+      try {
+        final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+        return byteData?.buffer.asUint8List();
+      } finally {
+        image.dispose();
+      }
     } catch (_) {
       return null;
     }
   }
 
   Future<void> _handleSaveImage(
-      BuildContext context, AppColorsExtension colors) async {
+    BuildContext context,
+    AppColorsExtension colors,
+  ) async {
     if (_isExporting) return;
     setState(() => _isExporting = true);
     HapticFeedback.lightImpact();
@@ -61,31 +70,42 @@ class _ShareQrCardState extends State<ShareQrCard> {
       final bytes = await _capturePngBytes();
       if (bytes == null) throw Exception('Failed to generate QR image');
 
-      final dir = await getApplicationDocumentsDirectory();
       final sanitizedTitle =
           widget.title.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_').toLowerCase();
-      final filePath =
-          '${dir.path}/telstorage_qr_${sanitizedTitle}_${DateTime.now().millisecondsSinceEpoch}.png';
-      final file = File(filePath);
-      await file.writeAsBytes(bytes);
+      final fileName =
+          'telstorage_qr_${sanitizedTitle}_${DateTime.now().millisecondsSinceEpoch}.png';
+      if (kIsWeb) {
+        triggerWebDownload(bytes, fileName);
+      } else {
+        final result = await saveNative(bytes, fileName, subpath: 'qr');
+        if (!result.success) throw Exception(result.message);
+      }
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: const Row(
               children: [
-                Icon(Icons.check_circle_outline,
-                    color: AppColors.white, size: 20),
+                Icon(
+                  Icons.check_circle_outline,
+                  color: AppColors.white,
+                  size: 20,
+                ),
                 SizedBox(width: 10),
                 Expanded(
-                  child: Text('QR Code image saved to device!'),
+                  child: Text(
+                    kIsWeb
+                        ? 'QR Code image downloaded!'
+                        : 'QR Code image saved to device!',
+                  ),
                 ),
               ],
             ),
             backgroundColor: colors.accentPrimary,
             behavior: SnackBarBehavior.floating,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             duration: const Duration(seconds: 2),
           ),
         );
@@ -97,8 +117,9 @@ class _ShareQrCardState extends State<ShareQrCard> {
             content: const Text('Could not save QR code image'),
             backgroundColor: colors.error,
             behavior: SnackBarBehavior.floating,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         );
       }
@@ -108,7 +129,9 @@ class _ShareQrCardState extends State<ShareQrCard> {
   }
 
   Future<void> _handleShareImage(
-      BuildContext context, AppColorsExtension colors) async {
+    BuildContext context,
+    AppColorsExtension colors,
+  ) async {
     if (_isExporting) return;
     setState(() => _isExporting = true);
     HapticFeedback.lightImpact();
@@ -117,16 +140,24 @@ class _ShareQrCardState extends State<ShareQrCard> {
       final bytes = await _capturePngBytes();
       if (bytes == null) throw Exception('Failed to capture QR image');
 
-      final tempDir = await getTemporaryDirectory();
-      final tempFile = File(
-          '${tempDir.path}/qr_${DateTime.now().millisecondsSinceEpoch}.png');
-      await tempFile.writeAsBytes(bytes);
+      final XFile qrFile;
+      if (kIsWeb) {
+        qrFile = XFile.fromData(bytes, name: 'qr.png', mimeType: 'image/png');
+      } else {
+        final tempDir = await getTemporaryDirectory();
+        final tempFile = File(
+          '${tempDir.path}/telstorage_qr_${DateTime.now().millisecondsSinceEpoch}.png',
+        );
+        await tempFile.writeAsBytes(bytes);
+        qrFile = XFile(tempFile.path);
+      }
 
       await SharePlus.instance.share(
         ShareParams(
-          files: [XFile(tempFile.path)],
+          files: [qrFile],
           text:
               'Download "${widget.title}" via TelStorage:\n${widget.shareUrl}',
+          downloadFallbackEnabled: true,
         ),
       );
     } catch (_) {
@@ -136,8 +167,9 @@ class _ShareQrCardState extends State<ShareQrCard> {
             content: const Text('Could not share QR image'),
             backgroundColor: colors.error,
             behavior: SnackBarBehavior.floating,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         );
       }
@@ -182,8 +214,11 @@ class _ShareQrCardState extends State<ShareQrCard> {
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: const Center(
-                        child: Icon(Icons.cloud_done_rounded,
-                            size: 14, color: AppColors.white),
+                        child: Icon(
+                          Icons.cloud_done_rounded,
+                          size: 14,
+                          color: AppColors.white,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -247,13 +282,18 @@ class _ShareQrCardState extends State<ShareQrCard> {
                 onTap: () => _handleSaveImage(context, colors),
                 borderRadius: BorderRadius.circular(14),
                 child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.download_rounded,
-                          size: 16, color: colors.textPrimary),
+                      Icon(
+                        Icons.download_rounded,
+                        size: 16,
+                        color: colors.textPrimary,
+                      ),
                       const SizedBox(width: 8),
                       Text(
                         'Save QR',
@@ -277,8 +317,10 @@ class _ShareQrCardState extends State<ShareQrCard> {
                 onTap: () => _handleShareImage(context, colors),
                 borderRadius: BorderRadius.circular(14),
                 child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [

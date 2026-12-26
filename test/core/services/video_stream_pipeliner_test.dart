@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:telstorage/core/models/chunk_info.dart';
 import 'package:telstorage/core/models/file_record.dart';
+import 'package:telstorage/core/services/in_flight_chunk_registry.dart';
 import 'package:telstorage/core/services/video_chunk_cache_manager.dart';
 import 'package:telstorage/core/services/video_stream_pipeliner.dart';
 
@@ -62,6 +63,50 @@ void main() {
 
     final bytesWritten = await pipeFuture.timeout(const Duration(seconds: 1));
     expect(bytesWritten, equals(1024));
+
+    await streamController.close();
+    await outputSink.close();
+  });
+
+  test(
+      'releases in-flight task and cancels stream when a partial slice finishes early',
+      () async {
+    final pipeliner = VideoStreamPipeliner();
+    final streamController = StreamController<List<int>>();
+
+    pipeliner.setStreamFetcherForTesting((fileId, chunkIndex) {
+      return streamController.stream;
+    });
+
+    final record = FileRecord(
+      fileId: 'partial_slice_file',
+      name: 'video.mp4',
+      metadataMessageId: 0,
+      sizeMb: 50.0,
+      mimeType: 'video/mp4',
+      uploadedAt: DateTime.now(),
+      chunkCount: 3,
+      sha256Hash: 'dummy',
+    );
+
+    final outputSink = StreamController<List<int>>();
+    outputSink.stream.listen((_) {});
+
+    final pipeFuture = pipeliner.pipeChunkRange(
+      record: record,
+      chunkIndex: 0,
+      sliceStart: 0,
+      sliceEnd: 1024,
+      output: outputSink,
+    );
+
+    await pumpEventQueue();
+    streamController.add(Uint8List(2048));
+
+    final bytesWritten = await pipeFuture.timeout(const Duration(seconds: 1));
+    expect(bytesWritten, equals(1024));
+    expect(InFlightChunkRegistry.instance.get(record.fileId, 0), isNull);
+    expect(streamController.hasListener, isFalse);
 
     await streamController.close();
     await outputSink.close();

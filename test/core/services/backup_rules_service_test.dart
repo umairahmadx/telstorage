@@ -6,6 +6,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:telstorage/core/constants/app_constants.dart';
@@ -21,6 +22,7 @@ void main() {
   late BackupRulesService service;
 
   setUp(() async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     tempDir = await Directory.systemTemp.createTemp('backup_rules_service_');
     Hive.init(tempDir.path);
     if (!Hive.isAdapterRegistered(4)) {
@@ -34,6 +36,7 @@ void main() {
   });
 
   tearDown(() async {
+    debugDefaultTargetPlatformOverride = null;
     await Hive.close();
     try {
       await tempDir.delete(recursive: true);
@@ -58,14 +61,33 @@ void main() {
       expect(rulesBox.length, 1);
     });
 
+    test(
+      'does not seed Camera on desktop targets without a media library',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+
+        await service.seedDefaultSources();
+
+        expect(rulesBox.get(BackupRulesService.defaultCameraId), isNull);
+        expect(
+          service.hasSeededSources,
+          isTrue,
+          reason: 'The one-shot marker still prevents later reseeding',
+        );
+      },
+    );
+
     test('a deleted Camera source is never resurrected', () async {
       await service.seedDefaultSources();
       await rulesBox.delete(BackupRulesService.defaultCameraId);
 
       await service.seedDefaultSources();
 
-      expect(rulesBox.get(BackupRulesService.defaultCameraId), isNull,
-          reason: 'The one-shot seeding marker must survive deletion');
+      expect(
+        rulesBox.get(BackupRulesService.defaultCameraId),
+        isNull,
+        reason: 'The one-shot seeding marker must survive deletion',
+      );
       expect(rulesBox.length, 0);
     });
   });
@@ -86,8 +108,11 @@ void main() {
 
       final result = await service.addAlbum('screenshots');
 
-      expect(result.isFailure, isTrue,
-          reason: 'Album sources are matched case-insensitively');
+      expect(
+        result.isFailure,
+        isTrue,
+        reason: 'Album sources are matched case-insensitively',
+      );
       expect(rulesBox.length, 1);
     });
 
@@ -133,7 +158,9 @@ void main() {
       await service.setAllEnabled(false);
 
       expect(
-          rulesBox.get(BackupRulesService.defaultCameraId)!.enabled, isFalse);
+        rulesBox.get(BackupRulesService.defaultCameraId)!.enabled,
+        isFalse,
+      );
     });
   });
 
@@ -144,9 +171,13 @@ void main() {
       expect(service.atLeastOneEnabled(), isTrue);
 
       await service.update(
-          BackupRulesService.defaultCameraId, (rule) => rule.enabled = false);
+        BackupRulesService.defaultCameraId,
+        (rule) => rule.enabled = false,
+      );
       await service.update(
-          added.dataOrNull!.id, (rule) => rule.enabled = false);
+        added.dataOrNull!.id,
+        (rule) => rule.enabled = false,
+      );
 
       expect(service.atLeastOneEnabled(), isFalse);
     });

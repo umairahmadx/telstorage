@@ -4,7 +4,9 @@
  */
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:telstorage/core/models/download_job.dart';
 import 'package:telstorage/core/models/transfer_task.dart';
+import 'package:telstorage/core/models/web_share_job.dart';
 import 'package:telstorage/core/services/notification_service.dart';
 import 'package:telstorage/core/services/transfer_queue_service.dart';
 
@@ -20,6 +22,63 @@ void main() {
   });
 
   group('TransferQueueService Lifecycle & Persistence Tests', () {
+    test('TC-00: restores persisted download and share tasks explicitly', () {
+      final now = DateTime(2026);
+      transferQueue.loadFromPersistence(
+        downloads: [
+          DownloadJob(
+            fileId: 'dl_1',
+            name: 'video.mp4',
+            mimeType: 'video/mp4',
+            sizeMb: 50,
+            progress: 0.25,
+            status: 'downloading',
+            addedAt: now,
+          ),
+          DownloadJob(
+            fileId: 'dl_2',
+            name: 'paused.pdf',
+            mimeType: 'application/pdf',
+            sizeMb: 2,
+            progress: 0.5,
+            status: 'paused',
+            addedAt: now,
+          ),
+        ],
+        shares: [
+          WebShareJob(
+            fileId: 'sh_1',
+            name: 'archive.zip',
+            mimeType: 'application/zip',
+            sizeMb: 10,
+            progress: 0.5,
+            status: 'uploading',
+            addedAt: now,
+          ),
+          WebShareJob(
+            fileId: 'sh_done',
+            name: 'done.zip',
+            mimeType: 'application/zip',
+            sizeMb: 1,
+            status: 'completed',
+            addedAt: now,
+          ),
+        ],
+      );
+
+      expect(transferQueue.tasks.length, equals(3));
+      final dl1 = transferQueue.tasks.firstWhere((t) => t.id == 'dl_1');
+      expect(dl1.type, equals(TransferType.download));
+      expect(dl1.status, equals(TransferStatus.downloading));
+      expect(dl1.progress, equals(0.25));
+      final dl2 = transferQueue.tasks.firstWhere((t) => t.id == 'dl_2');
+      expect(dl2.status, equals(TransferStatus.paused));
+      final sh1 = transferQueue.tasks.firstWhere((t) => t.id == 'sh_1');
+      expect(sh1.type, equals(TransferType.share));
+      expect(sh1.status, equals(TransferStatus.sharing));
+      expect(transferQueue.tasks.any((t) => t.id == 'sh_done'), isFalse);
+    });
+
     test('TC-01: Adds tasks and notifies listenable', () {
       final task = TransferTask(
         id: 'file_001',

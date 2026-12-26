@@ -268,5 +268,24 @@ void main() {
           containsAll(
               ['photo1.jpg', 'photo2.png', 'notes.txt', 'summary.pdf']));
     });
+
+    test('TC-07: Symlink cycles are traversed once without infinite recursion',
+        () async {
+      File('${tempTestDir.path}/root.txt').writeAsStringSync('Root file');
+      final loopLink = Link('${tempTestDir.path}/loop')
+        ..createSync(tempTestDir.path);
+
+      final result = await UploadFolderHelper.scanAndQueueFolder(
+        dirPath: tempTestDir.path,
+        targetParentFolderId: null,
+        storageRepository: repository,
+        uploadBloc: uploadBloc,
+      );
+
+      expect(loopLink.existsSync(), isTrue);
+      expect(result.filesCount, equals(1));
+      expect(result.foldersCount, equals(1));
+      expect(result.queuedTasks.single.name, equals('root.txt'));
+    });
   });
 }

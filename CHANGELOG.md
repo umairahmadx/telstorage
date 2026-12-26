@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Made the image and video viewers' More options Rename and Delete actions work through confirmation dialogs and the storage repository instead of silently doing nothing or only closing the viewer.
 - Matched Windows/desktop GPU and video-output player errors for automatic software-decoding fallback, and kept software decoding enabled when retrying a failed video.
 - Reported background backup runs with unresolved media paths as failed with an explicit resolution message instead of claiming an empty successful backup.
 - Removed local files belonging to folders deleted on another device during cloud sync, instead of leaving phantom files in local storage and file counts.

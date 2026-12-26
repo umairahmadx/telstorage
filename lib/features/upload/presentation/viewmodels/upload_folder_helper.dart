@@ -194,6 +194,11 @@ abstract final class UploadFolderHelper {
         if (res is Success<String>) {
           dirPathToFolderId[normalizedRelPath] = res.data;
           foldersCreated++;
+        } else {
+          throw FolderInaccessibleException(
+            'Failed to create destination folder "$folderName" in TelStorage: '
+            '${res.failureOrNull?.message ?? "Unknown error"}',
+          );
         }
       }
     }

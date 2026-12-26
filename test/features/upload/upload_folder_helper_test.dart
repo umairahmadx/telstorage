@@ -19,9 +19,13 @@ import 'package:telstorage/features/upload/presentation/viewmodels/upload_view_m
 class FakeStorageRepository implements StorageRepositoryContract {
   final Map<String, FolderRecord> folders = {};
   int folderIdCounter = 1;
+  String? failCreateName;
 
   @override
   Future<Result<String>> createFolder(String name, {String? parentId}) async {
+    if (name == failCreateName) {
+      return const Failure(UnknownFailure('folder creation failed'));
+    }
     final id = 'folder_${folderIdCounter++}';
     final record = FolderRecord(
       id: id,
@@ -286,6 +290,32 @@ void main() {
       expect(result.filesCount, equals(1));
       expect(result.foldersCount, equals(1));
       expect(result.queuedTasks.single.name, equals('root.txt'));
+    });
+
+    test(
+        'TC-08: Fails instead of uploading misplaced files when subfolder creation fails',
+        () async {
+      final subDir = Directory('${tempTestDir.path}/restricted_child')
+        ..createSync();
+      File('${subDir.path}/nested_file.txt')
+          .writeAsStringSync('Nested content');
+      repository.failCreateName = 'restricted_child';
+
+      await expectLater(
+        UploadFolderHelper.scanAndQueueFolder(
+          dirPath: tempTestDir.path,
+          targetParentFolderId: null,
+          storageRepository: repository,
+          uploadBloc: uploadBloc,
+        ),
+        throwsA(isA<FolderInaccessibleException>()),
+      );
+
+      // Only the root upload folder should exist; no file may be redirected
+      // into the root folder after its child destination failed.
+      final rootFolders = repository.getFolders(null);
+      expect(rootFolders, hasLength(1));
+      expect(repository.getFolders(rootFolders.single.id), isEmpty);
     });
   });
 }

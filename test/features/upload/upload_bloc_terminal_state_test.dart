@@ -122,6 +122,27 @@ void main() {
       expect(queued.status, TransferStatus.cancelled);
     });
 
+    test('cancelling the last queued upload while offline clears waiting state',
+        () async {
+      Connectivity.mockConnectionStatus = false;
+      final task = UploadTask(
+        id: 'offline_cancel_task',
+        bytes: Uint8List.fromList([1, 2, 3, 4]),
+        name: 'offline.bin',
+        size: 4,
+      );
+
+      bloc.add(AddUploads([task]));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(bloc.state, isA<UploadWaitingForNetwork>());
+
+      bloc.add(CancelUploadTask(task.id));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+
+      expect(bloc.state, isNot(isA<UploadWaitingForNetwork>()));
+      expect(bloc.state, isA<UploadSuccess>());
+    });
+
     test('failed upload only marks the matching task when names repeat',
         () async {
       final now = DateTime.now();

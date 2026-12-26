@@ -222,6 +222,10 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
     }
     TransferQueueService.instance.cancelTask(event.taskId);
     if (_totalCount > 0) _totalCount--;
+    if (_isWaitingForNetwork && _queue.isEmpty && _activeWorkers == 0) {
+      _isWaitingForNetwork = false;
+      _safeAdd(ProcessNextUpload());
+    }
   }
 
   /// Worker execution handler processing individual upload tasks.
@@ -457,7 +461,7 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
 
   /// Polling loop that resumes paused uploads upon network reconnection.
   Future<void> _retryWhenOnline() async {
-    while (true) {
+    while (!isClosed && _isWaitingForNetwork) {
       await Future.delayed(const Duration(seconds: 5));
       if (isClosed) return;
       if (await Connectivity.hasConnection()) {

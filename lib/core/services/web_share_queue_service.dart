@@ -448,7 +448,7 @@ class WebShareQueueService {
       AppLogger.i('Share complete: ${current.name}', tag: 'WebShareQueue');
     } catch (e) {
       final stopped = TransferQueueService.instance.isCancelled(current.fileId);
-      if (!stopped &&
+      if (current.status != 'completed' &&
           current.storageToId != null &&
           current.ownerToken != null) {
         try {

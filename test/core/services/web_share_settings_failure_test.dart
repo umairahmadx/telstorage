@@ -37,6 +37,7 @@ class _FakeDownloadService extends Fake implements DownloadServiceContract {
 class _FailingPasswordApiClient extends Fake implements WebShareApiClient {
   int passwordCalls = 0;
   int deleteCalls = 0;
+  String? cancelTaskId;
 
   @override
   Future<String> getOrCreateVisitorToken() async => 'visitor-token';
@@ -65,6 +66,11 @@ class _FailingPasswordApiClient extends Fake implements WebShareApiClient {
     String password,
   ) async {
     passwordCalls++;
+    final cancelId = cancelTaskId;
+    if (cancelId != null) {
+      TransferQueueService.instance
+          .updateTask(cancelId, status: TransferStatus.cancelled);
+    }
     return false;
   }
 
@@ -157,6 +163,52 @@ void main() {
       final task = TransferQueueService.instance.tasks
           .firstWhere((task) => task.id == file.fileId);
       expect(task.status, equals(TransferStatus.failed));
+    } finally {
+      await box.close();
+    }
+  });
+
+  test('cancelled share after upload removes the remote share', () async {
+    final boxName =
+        'web_share_cancel_cleanup_${DateTime.now().microsecondsSinceEpoch}';
+    final box = await Hive.openBox(boxName);
+    try {
+      final file = FileRecord(
+        fileId: 'cancelled_share_file',
+        name: 'cancel.bin',
+        mimeType: 'application/octet-stream',
+        sizeMb: 1.0,
+        metadataMessageId: 1,
+        uploadedAt: DateTime.now(),
+        chunkCount: 1,
+        sha256Hash: 'hash',
+      );
+      final api = _FailingPasswordApiClient()..cancelTaskId = file.fileId;
+      final service = WebShareQueueService(
+        _FakeDownloadService(),
+        boxName,
+        apiClient: api,
+      );
+
+      await service.enqueueShare(file, password: 'secret');
+      for (var i = 0; i < 100; i++) {
+        final raw = box.get(file.fileId);
+        if (raw != null) {
+          final job =
+              WebShareJob.fromMap(Map<dynamic, dynamic>.from(raw as Map));
+          if (job.status == 'cancelled') break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+
+      final stored = WebShareJob.fromMap(
+          Map<dynamic, dynamic>.from(box.get(file.fileId) as Map));
+      expect(api.deleteCalls, equals(1));
+      expect(stored.status, equals('cancelled'));
+      final task = TransferQueueService.instance.tasks
+          .firstWhere((task) => task.id == file.fileId);
+      expect(task.status, equals(TransferStatus.cancelled));
     } finally {
       await box.close();
     }

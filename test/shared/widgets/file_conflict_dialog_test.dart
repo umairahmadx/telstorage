@@ -16,6 +16,7 @@ import 'package:telstorage/core/services/download_service.dart';
 import 'package:telstorage/core/services/hive_service.dart';
 import 'package:telstorage/core/services/service_locator.dart';
 import 'package:telstorage/core/services/telegram_service.dart';
+import 'package:telstorage/core/utils/connectivity.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
 import 'package:telstorage/features/browser/presentation/screens/browser/viewmodel/browser_batch_helper.dart';
 import 'package:telstorage/features/browser/presentation/screens/browser/viewmodel/browser_state.dart';
@@ -301,6 +302,66 @@ void main() {
           DownloadConflictPolicy.keepBoth);
       expect(ServiceLocator.instance.downloadQueue.getConflictPolicy(f2.fileId),
           DownloadConflictPolicy.keepBoth);
+    });
+
+    test('Apply-to-all skip only skips conflicting items and keeps clean files',
+        () async {
+      Connectivity.mockConnectionStatus = true;
+      addTearDown(() => Connectivity.mockConnectionStatus = null);
+      FileRecord file(int i) => FileRecord(
+            fileId: 'skip_f$i',
+            name: 'skip_$i.txt',
+            mimeType: 'text/plain',
+            sizeMb: 1.0,
+            uploadedAt: DateTime.now(),
+            metadataMessageId: 400 + i,
+            chunkCount: 1,
+            sha256Hash: 'skip_h$i',
+          );
+      final f1 = file(1);
+      final f2 = file(2);
+      final f3 = file(3);
+
+      for (final conflicting in [f1, f3]) {
+        await downloadsBox.put(
+          conflicting.fileId,
+          DownloadJob(
+            fileId: conflicting.fileId,
+            name: conflicting.name,
+            mimeType: conflicting.mimeType,
+            sizeMb: 1.0,
+            status: 'completed',
+            progress: 1.0,
+            addedAt: DateTime.now(),
+          ),
+        );
+      }
+
+      final repo = _MockStorageRepo(files: [f1, f2, f3], folders: []);
+      final state = BrowserState(
+        selectedFileIds: {f1.fileId, f2.fileId, f3.fileId},
+      );
+      var promptCount = 0;
+      final enqueued = await BrowserBatchHelper.executeBatchDownload(
+        state: state,
+        repository: repo,
+        conflictResolver: (name) async {
+          promptCount++;
+          return const FileConflictDecision(
+            policy: DownloadConflictPolicy.skip,
+            applyToAll: true,
+          );
+        },
+      );
+
+      expect(enqueued, 1);
+      expect(promptCount, 1);
+      expect(
+        ServiceLocator.instance.downloadQueue.getConflictPolicy(f2.fileId),
+        DownloadConflictPolicy.overwrite,
+      );
+      expect(downloadsBox.get(f1.fileId)!.status, 'completed');
+      expect(downloadsBox.get(f3.fileId)!.status, 'completed');
     });
 
     test('Batch download loop aborts when user dismisses dialog (returns null)',

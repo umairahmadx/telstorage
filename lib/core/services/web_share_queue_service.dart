@@ -444,7 +444,6 @@ class WebShareQueueService {
       DomainEventBus.instance.fire(
         WebShareCompletedEvent(current.fileId, current.shareUrl ?? ''),
       );
-
       AppLogger.i('Share complete: ${current.name}', tag: 'WebShareQueue');
     } catch (e) {
       final stopped = TransferQueueService.instance.isCancelled(current.fileId);
@@ -465,6 +464,7 @@ class WebShareQueueService {
       current = current.copyWith(
         status: stopped ? 'cancelled' : 'failed',
         error: stopped ? null : e.toString(),
+        clearShareUrl: true,
       );
       await _box.put(current.fileId, current.toMap());
       TransferQueueService.instance.updateTask(

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cleared a failed or cancelled web share's public URL after its remote share is removed, so the share sheet no longer presents a dead link as active.
 - Preserved a completed web share's formatted vanity URL and slug after share settings are applied, instead of overwriting them with the raw upload URL and slug.
 - Preserved web-share enqueue failures through `GenerateWebShareUseCase`, so Transfers reports failed share requests instead of treating them as successful.
 - Refreshed stale LRU-cached folder partitions when the cloud partition message id changed, so sync and partition edits no longer reuse or overwrite older partition contents.

@@ -158,6 +158,7 @@ void main() {
       expect(api.passwordCalls, equals(1));
       expect(api.deleteCalls, equals(1));
       expect(stored.status, equals('failed'));
+      expect(stored.shareUrl, isNull);
       expect(stored.error, contains('Failed password update'));
       expect(stored.completedAt, isNull);
       final task = TransferQueueService.instance.tasks
@@ -206,6 +207,7 @@ void main() {
           Map<dynamic, dynamic>.from(box.get(file.fileId) as Map));
       expect(api.deleteCalls, equals(1));
       expect(stored.status, equals('cancelled'));
+      expect(stored.shareUrl, isNull);
       final task = TransferQueueService.instance.tasks
           .firstWhere((task) => task.id == file.fileId);
       expect(task.status, equals(TransferStatus.cancelled));

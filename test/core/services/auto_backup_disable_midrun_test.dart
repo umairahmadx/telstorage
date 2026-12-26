@@ -106,6 +106,7 @@ class _OneFileBackupService extends AutoBackupService {
     int skippedUnreadable = 0,
     int failedUploads = 0,
     bool planCapped = false,
+    BackupPlan? plan,
   }) async =>
       const Success(null);
 

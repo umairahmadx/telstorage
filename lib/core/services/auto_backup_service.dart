@@ -349,6 +349,7 @@ class AutoBackupService {
     int skippedUnreadable = 0,
     int failedUploads = 0,
     bool planCapped = false,
+    BackupPlan? plan,
   }) async {
     try {
       final now = DateTime.now();
@@ -386,13 +387,13 @@ class AutoBackupService {
         now: now,
         completed: completed,
         failed: failedUploads,
-        skippedKnown: skippedKnown,
-        skippedBackfill: skippedBackfill,
-        skippedCloudAdopted: skippedCloudAdopted,
-        skippedOversized: skippedOversized,
-        skippedType: skippedType,
+        skippedKnown: plan?.skippedKnown ?? skippedKnown,
+        skippedBackfill: plan?.skippedBackfill ?? skippedBackfill,
+        skippedCloudAdopted: plan?.skippedCloudAdopted ?? skippedCloudAdopted,
+        skippedOversized: plan?.skippedOversized ?? skippedOversized,
+        skippedType: plan?.skippedType ?? skippedType,
         skippedUnreadable: skippedUnreadable,
-        planCapped: planCapped,
+        planCapped: planCapped || (plan?.capped ?? false),
       );
       await _saveRule(rule);
       return const Success(null);

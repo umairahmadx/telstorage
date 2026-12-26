@@ -86,6 +86,9 @@ class _FakeBackupService extends AutoBackupService {
   /// destFileIdsByAssetId map of every advanceWatermark call, in order.
   final List<Map<String, String>> watermarkCalls = [];
 
+  /// Skip/plan arguments passed to every advanceWatermark call, in order.
+  final List<Map<String, Object?>> watermarkStats = [];
+
   /// Count of enforceRetention invocations.
   int retentionCalls = 0;
 
@@ -162,8 +165,19 @@ class _FakeBackupService extends AutoBackupService {
     int skippedUnreadable = 0,
     int failedUploads = 0,
     bool planCapped = false,
+    BackupPlan? plan,
   }) async {
     watermarkCalls.add(destFileIdsByAssetId);
+    watermarkStats.add({
+      'skippedKnown': plan?.skippedKnown ?? skippedKnown,
+      'skippedBackfill': plan?.skippedBackfill ?? skippedBackfill,
+      'skippedCloudAdopted': plan?.skippedCloudAdopted ?? skippedCloudAdopted,
+      'skippedOversized': plan?.skippedOversized ?? skippedOversized,
+      'skippedType': plan?.skippedType ?? skippedType,
+      'skippedUnreadable': skippedUnreadable,
+      'failedUploads': failedUploads,
+      'planCapped': plan?.capped ?? planCapped,
+    });
     return const Success(null);
   }
 
@@ -357,6 +371,39 @@ void main() {
       expect(stateBox.get(AppConstants.autoBackupDueKey), isFalse);
       expect(notifications, hasLength(1));
       expect(notifications.single, contains('1 photos, 1 videos'));
+    });
+
+    test('watermark preserves plan skip stats and capped flag', () async {
+      final photo = asset('s1', 'IMG_STATS.jpg');
+      fakeService.skippedUnresolvable = 1;
+      fakeService.plan = BackupPlan(
+        uploads: [
+          BackupUploadItem(asset: photo, destinationName: 'IMG_STATS.jpg'),
+        ],
+        adoptions: const [],
+        skippedKnown: 2,
+        skippedBackfill: 1,
+        skippedCloudAdopted: 1,
+        skippedOversized: 1,
+        skippedType: 1,
+        capped: true,
+      );
+      await rulesBox.put('camera', cameraRule());
+      await stateBox.put(AppConstants.autoBackupDueKey, true);
+      final scheduler = buildScheduler();
+
+      await scheduler.consumeDueFlag();
+
+      expect(fakeService.watermarkStats.single, {
+        'skippedKnown': 2,
+        'skippedBackfill': 1,
+        'skippedCloudAdopted': 1,
+        'skippedOversized': 1,
+        'skippedType': 1,
+        'skippedUnreadable': 1,
+        'failedUploads': 0,
+        'planCapped': true,
+      });
     });
 
     test('no due flag and not manual → nothing enqueued', () async {

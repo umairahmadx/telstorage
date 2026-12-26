@@ -90,6 +90,7 @@ class _FakeBackupService extends AutoBackupService {
     int skippedUnreadable = 0,
     int failedUploads = 0,
     bool planCapped = false,
+    BackupPlan? plan,
   }) async {
     watermarkCalls++;
     if (failWatermark) {

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Preserved skip counts and the capped-plan flag in foreground backup run stats, so the Backup dashboard reports the real last-run outcome instead of showing zero skips and a clean completion for capped batches.
 - Cleared a failed or cancelled web share's public URL after its remote share is removed, so the share sheet no longer presents a dead link as active.
 - Preserved a completed web share's formatted vanity URL and slug after share settings are applied, instead of overwriting them with the raw upload URL and slug.
 - Preserved web-share enqueue failures through `GenerateWebShareUseCase`, so Transfers reports failed share requests instead of treating them as successful.

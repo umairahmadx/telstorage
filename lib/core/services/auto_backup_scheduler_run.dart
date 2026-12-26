@@ -330,7 +330,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
       destFolderIdsByAssetId: destFolders,
       skippedUnresolvable: result.skippedUnresolvable + unresolved,
       backfillRequested: backfill,
-      backfillPlanCapped: result.plan.capped,
+      plan: result.plan,
       allPlannedResolved: unresolved == 0 && alreadyActive == 0,
       tracker: tracker,
     );
@@ -354,7 +354,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
     required Map<String, String> destFolderIdsByAssetId,
     required int skippedUnresolvable,
     required bool backfillRequested,
-    required bool backfillPlanCapped,
+    required BackupPlan plan,
     required bool allPlannedResolved,
     required _BackupProgressTracker tracker,
   }) async {
@@ -366,13 +366,11 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
       );
     }
     bloc.add(AddUploads(tasks));
-
     final pending = planned.keys.toSet();
     final completedIds = <String>[];
     var failedTasks = 0;
     var cancelledByDisable = false;
     final deadline = DateTime.now().add(_watchTimeout);
-
     while (pending.isNotEmpty && DateTime.now().isBefore(deadline)) {
       if (!rule.enabled) {
         for (final id in pending) {
@@ -417,7 +415,6 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
       }
     }
     tracker.processed += completedIds.length + failedTasks;
-
     var photos = 0;
     var videos = 0;
     var watermarkFailed = false;
@@ -426,8 +423,10 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
       // keep showing an older, healthier result.
       await _activeService.advanceWatermark(
         rule: rule,
+        plan: plan,
         uploads: const [],
         destFileIdsByAssetId: const {},
+        skippedUnreadable: skippedUnresolvable,
         failedUploads: failedTasks,
       );
     }
@@ -438,10 +437,12 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
       final completedUploads = completedIds.map((id) => planned[id]!).toList();
       final watermark = await _activeService.advanceWatermark(
         rule: rule,
+        plan: plan,
         uploads: completedUploads,
         destFileIdsByAssetId: destIds,
         destFolderId: albumFolderId,
         destFolderIdsByAssetId: destFolderIdsByAssetId,
+        skippedUnreadable: skippedUnresolvable,
         failedUploads: failedTasks,
       );
       watermarkFailed = watermark.isFailure;
@@ -470,7 +471,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
         !watermarkFailed &&
         !cancelledByDisable &&
         allPlannedResolved &&
-        !backfillPlanCapped;
+        !plan.capped;
     final label = watermarkFailed
         ? 'Backup uploaded, but completion could not be recorded'
         : cancelledByDisable
@@ -491,7 +492,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
       backfillComplete: backfillRequested && complete,
       needsRetry: failedTasks > 0 ||
           pending.isNotEmpty ||
-          backfillPlanCapped ||
+          plan.capped ||
           !allPlannedResolved ||
           watermarkFailed,
     );

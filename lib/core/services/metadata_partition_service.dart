@@ -23,11 +23,10 @@ class MetadataPartitionService {
     Future<AppMetadata> Function() fetchAppMeta,
   ) async {
     final cached = LruFolderCacheService.instance.get(folderId);
-    if (cached != null) return cached;
-
     final appMeta = await fetchAppMeta();
     final messageId = appMeta.folderPartitionsMap[folderId];
     if (messageId == null) return null;
+    if (cached != null && cached.messageId == messageId) return cached;
 
     try {
       final fileId = await _telegram.getFileIdOfMessage(messageId);
@@ -51,8 +50,7 @@ class MetadataPartitionService {
     String folderId,
     List<FileRef> newRefs,
   ) async {
-    FolderPartition? existingPartition =
-        LruFolderCacheService.instance.get(folderId);
+    FolderPartition? existingPartition = _matchingCached(folderId, meta);
     if (existingPartition == null &&
         meta.folderPartitionsMap.containsKey(folderId)) {
       existingPartition =
@@ -104,8 +102,7 @@ class MetadataPartitionService {
     String folderId,
     String fileId,
   ) async {
-    FolderPartition? existingPartition =
-        LruFolderCacheService.instance.get(folderId);
+    FolderPartition? existingPartition = _matchingCached(folderId, meta);
     if (existingPartition == null &&
         meta.folderPartitionsMap.containsKey(folderId)) {
       existingPartition =
@@ -153,8 +150,7 @@ class MetadataPartitionService {
     String folderId,
     List<FileRef> files,
   ) async {
-    FolderPartition? existingPartition =
-        LruFolderCacheService.instance.get(folderId);
+    FolderPartition? existingPartition = _matchingCached(folderId, meta);
     if (existingPartition == null &&
         meta.folderPartitionsMap.containsKey(folderId)) {
       try {
@@ -186,5 +182,11 @@ class MetadataPartitionService {
         await _telegram.deleteMessage(existingPartition.messageId);
       } catch (_) {}
     }
+  }
+
+  FolderPartition? _matchingCached(String folderId, AppMetadata meta) {
+    final cached = LruFolderCacheService.instance.get(folderId);
+    final expected = meta.folderPartitionsMap[folderId];
+    return cached != null && cached.messageId == expected ? cached : null;
   }
 }

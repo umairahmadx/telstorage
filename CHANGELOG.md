@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Refreshed stale LRU-cached folder partitions when the cloud partition message id changed, so sync and partition edits no longer reuse or overwrite older partition contents.
 - Removed the remote storage.to share when a share job is cancelled after upload, avoiding orphaned public shares.
 - Surfaced failed video download enqueue requests in the player instead of always showing a “Download started” snackbar.
 - Refreshed cached folder partitions during on-demand folder-tree sync when the cloud partition ID changed, so newer files from another device appear in browser downloads, restores, and ZIP exports.

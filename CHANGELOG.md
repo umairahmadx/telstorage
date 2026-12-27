@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Kept the foreground backup due flag armed when an empty run fails to record its watermark/stats, so the completion stamp is retried instead of silently clearing the pending work flag.
 - Planned all background backup paths and subfolders before uploading, so a later folder-setup failure no longer leaves already-uploaded files without their batch metadata or ledger commit.
 - Cleared a paused download's pause token when the file is re-enqueued, so a resumed in-flight transfer records progress and reports failures instead of staying stuck in the paused state.
 - Cleared seeded video-stream metadata when a file unregisters, so reopening or replacing a video does not reuse stale chunk mappings from the previous playback session.

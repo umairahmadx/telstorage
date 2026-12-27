@@ -72,6 +72,7 @@ class _FakeBackupService extends AutoBackupService {
   BackupPlan plan;
   bool lastIncludeBackfill = false;
   bool failCollection = false;
+  bool failWatermark = false;
 
   /// Rule ids whose collection should fail (multi-rule partial failures).
   final Set<String> failingRuleIds = {};
@@ -181,6 +182,9 @@ class _FakeBackupService extends AutoBackupService {
       'failedUploads': failedUploads,
       'planCapped': plan?.capped ?? planCapped,
     });
+    if (failWatermark) {
+      return const Failure(UnknownFailure('watermark failed'));
+    }
     return const Success(null);
   }
 
@@ -374,6 +378,22 @@ void main() {
       expect(stateBox.get(AppConstants.autoBackupDueKey), isFalse);
       expect(notifications, hasLength(1));
       expect(notifications.single, contains('1 photos, 1 videos'));
+    });
+
+    test('empty foreground run keeps retry armed when watermark fails',
+        () async {
+      await rulesBox.put('camera', cameraRule());
+      await stateBox.put(AppConstants.autoBackupDueKey, true);
+      fakeService.failWatermark = true;
+      final scheduler = buildScheduler();
+
+      final outcome = await scheduler.consumeDueFlag();
+
+      expect(outcome.status, BackupRunStatus.ran);
+      expect(outcome.needsRetry, isTrue);
+      expect(fakeService.watermarkCalls, hasLength(1));
+      expect(rulesBox.get('camera')!.lastResult, isNull);
+      expect(stateBox.get(AppConstants.autoBackupDueKey), isTrue);
     });
 
     test('watermark preserves plan skip stats and capped flag', () async {

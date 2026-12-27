@@ -168,7 +168,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
         await rule.save();
       }
       // Stamp the run so the dashboard reports the latest outcome and skips.
-      await _activeService.advanceWatermark(
+      final watermark = await _activeService.advanceWatermark(
         rule: rule,
         uploads: const [],
         destFileIdsByAssetId: const {},
@@ -185,7 +185,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
         label: 'Already up to date',
         skippedUnresolvable: result.skippedUnresolvable,
         backfillComplete: backfillComplete,
-        needsRetry: result.plan.capped,
+        needsRetry: result.plan.capped || watermark.isFailure,
       );
     }
     final pathResult = await _activeService.ensureBackupPath(

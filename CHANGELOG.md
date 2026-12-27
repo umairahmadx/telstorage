@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Stopped old-session sync and metadata timers during `ServiceLocator.reset()` and cancelled in-flight thumbnail requests, so a logged-out account's timers cannot process or flush the next account's queued work.
 - Made `TelegramRateLimiter.reset()` release the in-flight waiter and invalidate the old queue-processing loop, so logout/reset no longer leaves a request hanging or lets a stale loop race new requests.
 - Prevented a permit released by a pre-reset transfer from decrementing the active count of transfers started after `TransferConcurrencyCoordinator.reset()`, preserving the global concurrency cap across logout/reset.
 - Removed a pending move's file reference from its original source partition when the file is deleted before the debounced metadata flush, instead of leaving a stale reference behind and removing from the destination.

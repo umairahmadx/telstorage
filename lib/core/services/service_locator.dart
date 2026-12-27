@@ -283,6 +283,12 @@ class ServiceLocator {
   /// Call on logout to clear all service state.
   Future<void> reset() async {
     AppLogger.i('Resetting ServiceLocator', tag: 'ServiceLocator');
+    if (_initialized) {
+      // Stop old-session timers before any async cleanup yields, so a logged-out
+      // sync queue or metadata flush can never run against the next account.
+      _syncQueue.dispose();
+      _metadataSyncCoordinator.dispose();
+    }
     LruFolderCacheService.instance.clear();
     TelegramRateLimiter.instance.reset();
     TransferConcurrencyCoordinator.instance.reset();
@@ -295,7 +301,7 @@ class ServiceLocator {
     await _hive.clearAll();
     await VideoStreamServer.instance.stop();
     if (_initialized) {
-      _thumbnailRepository.clearMemoryCache();
+      _thumbnailRepository.clearForCacheReset();
     }
     _initialized = false;
     _initFuture = null;

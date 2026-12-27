@@ -131,6 +131,20 @@ void main() {
       await expectLater(Future.wait([speedFuture, lyricsFuture]), completes);
     });
 
+    test(
+        'TC-AVM-08: finishing the last track notifies listeners and stops playback',
+        () {
+      viewModel.setMockPlaylistForTesting([track1, track2], 1);
+      viewModel.play();
+      var notifications = 0;
+      viewModel.addListener(() => notifications++);
+
+      viewModel.handleTrackEndedForTesting();
+
+      expect(viewModel.isPlaying, isFalse);
+      expect(notifications, greaterThan(0));
+    });
+
     test('TC-AVM-07: loading a track clears stale playback state', () async {
       final vm = AudioPlayerViewModel();
       final silentTrack = FileRecord(

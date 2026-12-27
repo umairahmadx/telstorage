@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Notified audio player listeners when the final track finishes with repeat off, so the play button and artwork rotation stop instead of showing stale playing state.
 - Preserved failed upload details as the terminal UploadBloc state instead of overwriting a failed or partially failed batch with `UploadSuccess("All files")` once the queue drained.
 - Kept deduplicated uploads in the completed transfer state after reporting final progress, instead of reverting them to an active uploading task.
 - Saved and shared converted RAW/EPS/JP2/JXL image previews with a matching `.jpg` filename and MIME type instead of mislabeling JPEG bytes with the original source extension.

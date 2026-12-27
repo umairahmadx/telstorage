@@ -224,6 +224,7 @@ class AudioPlayerViewModel extends ChangeNotifier {
       nextTrack();
     } else {
       _isPlaying = false;
+      notifyListeners();
       unawaited(WakelockPlus.disable().catchError((_) {}));
     }
   }
@@ -258,7 +259,6 @@ class AudioPlayerViewModel extends ChangeNotifier {
     var clamped = target;
     if (clamped < Duration.zero) clamped = Duration.zero;
     if (_duration > Duration.zero && clamped > _duration) clamped = _duration;
-
     _position = clamped;
     _player?.seek(clamped);
     notifyListeners();

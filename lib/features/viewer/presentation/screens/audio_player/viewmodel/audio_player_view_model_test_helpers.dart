@@ -30,4 +30,7 @@ extension AudioPlayerViewModelTestHelpers on AudioPlayerViewModel {
     _isInitialized = true;
     notifyTestListeners();
   }
+
+  @visibleForTesting
+  void handleTrackEndedForTesting() => _handleTrackEnded();
 }

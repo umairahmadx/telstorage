@@ -22,6 +22,7 @@ import '../../../../core/utils/file_reader_stub.dart'
 
 import 'upload_task.dart';
 import 'upload_event.dart';
+import 'upload_failure_helper.dart';
 import 'upload_state.dart';
 
 export 'upload_task.dart';
@@ -59,6 +60,7 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
   /// Delay between online recovery polls.
   final Duration _retryDelay;
 
+  UploadSingleError? _lastFailure; // Last non-cancelled batch failure.
   /// Maximum concurrent upload workers.
   static const int _maxConcurrentWorkers = 3;
 
@@ -103,6 +105,7 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
 
   /// Handles adding multiple tasks to queue.
   void _onAddUploads(AddUploads event, Emitter<UploadState> emit) {
+    if (_totalCount == 0) _lastFailure = null;
     _queue.addAll(event.tasks);
     _totalCount += event.tasks.length;
 
@@ -251,7 +254,11 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
       _completedCount = 0;
       _isWaitingForNetwork = false;
       await NotificationService.instance.stopTransferSession();
-      emit(UploadSuccess("All files"));
+      if (_lastFailure == null) {
+        emit(UploadSuccess("All files"));
+      } else if (state is! UploadSingleError) {
+        emit(UploadError(_lastFailure!.message));
+      }
       return;
     }
 
@@ -431,25 +438,17 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
   void _onUploadFailed(UploadFailed event, Emitter<UploadState> emit) {
     _completedCount++;
     _activeWorkers--;
-    final queue = TransferQueueService.instance;
-    final failedTaskId = event.taskId;
-    for (final task in queue.tasks) {
-      final matches = failedTaskId != null
-          ? task.id == failedTaskId
-          : task.name == event.fileName;
-      if (matches &&
-          task.status != TransferStatus.completed &&
-          task.status != TransferStatus.cancelled &&
-          task.status != TransferStatus.failed) {
-        queue.updateTask(
-          task.id,
-          status: TransferStatus.failed,
-          error: event.message,
-        );
-        if (failedTaskId != null) break;
-      }
-    }
-    emit(UploadSingleError(fileName: event.fileName, message: event.message));
+    markFailedUploadTask(
+      TransferQueueService.instance,
+      fileName: event.fileName,
+      message: event.message,
+      taskId: event.taskId,
+    );
+    _lastFailure = UploadSingleError(
+      fileName: event.fileName,
+      message: event.message,
+    );
+    emit(_lastFailure!);
     _safeAdd(ProcessNextUpload());
   }
 
@@ -467,6 +466,7 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
     _completedCount = 0;
     _activeWorkers = 0;
     _isWaitingForNetwork = false;
+    _lastFailure = null;
     NotificationService.instance.stopTransferSession();
     emit(UploadIdle());
   }

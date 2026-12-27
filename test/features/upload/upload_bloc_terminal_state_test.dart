@@ -23,6 +23,46 @@ class _FakeUploadService implements UploadService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _SelectiveUploadService implements UploadService {
+  final Duration failDelay;
+  final Duration successDelay;
+
+  _SelectiveUploadService({
+    this.failDelay = Duration.zero,
+    this.successDelay = Duration.zero,
+  });
+
+  @override
+  Future<Result<Map<String, dynamic>>> uploadFile(
+    Uint8List? bytes,
+    String name,
+    String? folderId,
+    Function(double progress, String status) onProgress, {
+    String? filePath,
+    int? fileLength,
+    bool skipGlobalMetadataUpdate = false,
+    bool suppressCompletionNotification = false,
+    String? taskId,
+    String? precomputedHash,
+    Uint8List? precomputedThumbnailBytes,
+    String? thumbnailExtension,
+  }) async {
+    if (name.startsWith('fail')) {
+      await Future<void>.delayed(failDelay);
+      return const Failure(UnknownFailure('boom'));
+    }
+    await Future<void>.delayed(successDelay);
+    return Success({'file_id': 'ok_$name', 'name': name});
+  }
+
+  @override
+  Future<void> commitUploadBatch(
+      List<Map<String, dynamic>> completedFiles) async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _CancelledUploadService implements UploadService {
   @override
   Future<Result<Map<String, dynamic>>> uploadFile(
@@ -141,6 +181,62 @@ void main() {
 
       expect(bloc.state, isNot(isA<UploadWaitingForNetwork>()));
       expect(bloc.state, isA<UploadSuccess>());
+    });
+
+    test('single failed upload keeps terminal UploadSingleError state',
+        () async {
+      ServiceLocator.instance
+          .setUploadServiceForTesting(_SelectiveUploadService());
+      final task = UploadTask(
+        id: 'terminal_fail_single',
+        bytes: Uint8List.fromList([1, 2, 3]),
+        name: 'fail_single.bin',
+        size: 3,
+      );
+
+      bloc.add(AddUploads([task]));
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+
+      expect(bloc.state, isA<UploadSingleError>());
+      final error = bloc.state as UploadSingleError;
+      expect(error.fileName, 'fail_single.bin');
+      expect(error.message, contains('boom'));
+    });
+
+    test('mixed batch keeps failure state instead of reporting success',
+        () async {
+      ServiceLocator.instance.setUploadServiceForTesting(
+        _SelectiveUploadService(
+          failDelay: const Duration(milliseconds: 20),
+          successDelay: const Duration(milliseconds: 120),
+        ),
+      );
+      final failed = UploadTask(
+        id: 'terminal_fail_mixed',
+        bytes: Uint8List.fromList([1, 2, 3]),
+        name: 'fail_mixed.bin',
+        size: 3,
+      );
+      final succeeded = UploadTask(
+        id: 'terminal_ok_mixed',
+        bytes: Uint8List.fromList([4, 5, 6]),
+        name: 'ok_mixed.bin',
+        size: 3,
+      );
+
+      bloc.add(AddUploads([failed, succeeded]));
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+
+      expect(
+        bloc.state,
+        anyOf(isA<UploadError>(), isA<UploadSingleError>()),
+      );
+      final message = switch (bloc.state) {
+        UploadError(:final message) => message,
+        UploadSingleError(:final message) => message,
+        _ => '',
+      };
+      expect(message, contains('boom'));
     });
 
     test('failed upload only marks the matching task when names repeat',

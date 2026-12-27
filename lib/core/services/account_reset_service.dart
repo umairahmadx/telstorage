@@ -50,8 +50,10 @@ class AccountResetService {
             tag: 'AccountResetService');
       }
 
-      // Collect remote messages to delete
+      // Collect remote messages to delete, including chunks and thumbnails
+      // belonging to files that are not listed in the recent-files shortcut.
       final messagesToDelete = <int>{};
+      final refsById = <String, FileRef>{};
       if (currentMeta != null) {
         if (currentMeta.metadataMessageId > 0) {
           messagesToDelete.add(currentMeta.metadataMessageId);
@@ -60,17 +62,53 @@ class AccountResetService {
           if (msgId > 0) messagesToDelete.add(msgId);
         }
         for (final ref in currentMeta.recentFiles) {
-          if (ref.metadataMessageId != null && ref.metadataMessageId! > 0) {
-            messagesToDelete.add(ref.metadataMessageId!);
+          refsById[ref.fileId] = ref;
+        }
+        for (final folderId in currentMeta.folderPartitionsMap.keys) {
+          final partition = await _metadata.fetchFolderPartition(folderId);
+          if (partition != null) {
+            for (final ref in partition.files) {
+              refsById[ref.fileId] = ref;
+            }
+          }
+        }
+        for (final ref in refsById.values) {
+          final metaMsgId = ref.metadataMessageId;
+          if (metaMsgId != null && metaMsgId > 0) {
+            messagesToDelete.add(metaMsgId);
+          }
+          if (ref.metaFileId.isEmpty) continue;
+          try {
+            final bytes = await _telegram.downloadByFileId(ref.metaFileId);
+            final meta = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+            final chunks = meta['chunks'] as List? ?? const [];
+            for (final chunk in chunks) {
+              if (chunk is Map) {
+                final id = chunk['message_id'];
+                if (id is int && id > 0) messagesToDelete.add(id);
+              }
+            }
+            final thumbId = meta['thumbnail_message_id'];
+            if (thumbId is int && thumbId > 0) messagesToDelete.add(thumbId);
+          } catch (e) {
+            AppLogger.w(
+                'Could not inspect remote metadata ${ref.metaFileId} during reset: $e',
+                tag: 'AccountResetService');
           }
         }
       }
 
       onProgress?.call(0.3, 'Deleting remote partition and metadata files...');
-      for (final msgId in messagesToDelete) {
+      if (messagesToDelete.isNotEmpty) {
         try {
-          await _telegram.deleteMessage(msgId);
-        } catch (_) {}
+          await _telegram.deleteMessages(messagesToDelete.toList());
+        } catch (_) {
+          for (final msgId in messagesToDelete) {
+            try {
+              await _telegram.deleteMessage(msgId);
+            } catch (_) {}
+          }
+        }
       }
 
       onProgress?.call(0.5, 'Unpinning all channel messages...');

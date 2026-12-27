@@ -3,6 +3,7 @@
  * Description: Unit tests validating the AccountResetService channel wipe, unpinning, and pristine state re-initialization.
  */
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -11,18 +12,31 @@ import 'package:hive/hive.dart';
 import 'package:telstorage/core/constants/app_constants.dart';
 import 'package:telstorage/core/models/app_metadata.dart';
 import 'package:telstorage/core/models/file_record.dart';
+import 'package:telstorage/core/models/folder_partition.dart';
 import 'package:telstorage/core/models/folder_record.dart';
 import 'package:telstorage/core/models/pending_action.dart';
 import 'package:telstorage/core/services/account_reset_service.dart';
 import 'package:telstorage/core/services/hive_service.dart';
 import 'package:telstorage/core/services/metadata_service.dart';
+import 'package:telstorage/core/services/telegram_rate_limiter.dart';
 import 'package:telstorage/core/services/telegram_service.dart';
 
 class _FakeTelegramResetService extends TelegramService {
   final List<int> deletedMessageIds = [];
+  final Map<String, Uint8List> files = {};
   bool unpinnedAll = false;
   int pinnedMsgId = 0;
   int uploadCount = 0;
+
+  @override
+  Future<Uint8List> downloadByFileId(
+    String fileId, [
+    RequestPriority priority = RequestPriority.normal,
+  ]) async {
+    final bytes = files[fileId];
+    if (bytes == null) throw StateError('Missing file $fileId');
+    return bytes;
+  }
 
   @override
   Future<void> deleteMessage(int messageId) async {
@@ -60,12 +74,20 @@ class _FakeTelegramResetService extends TelegramService {
 
 class _FakeMetadataResetService extends MetadataService {
   AppMetadata meta;
+  final Map<String, FolderPartition> partitions;
 
-  _FakeMetadataResetService(this.meta, TelegramService telegram)
-      : super(telegram);
+  _FakeMetadataResetService(
+    this.meta,
+    TelegramService telegram, {
+    this.partitions = const {},
+  }) : super(telegram);
 
   @override
   Future<AppMetadata> fetch() async => meta;
+
+  @override
+  Future<FolderPartition?> fetchFolderPartition(String folderId) async =>
+      partitions[folderId];
 }
 
 class _FakeSecureStorage extends FlutterSecureStorage {
@@ -110,7 +132,7 @@ void main() {
     if (!Hive.isAdapterRegistered(1)) {
       Hive.registerAdapter(FolderRecordAdapter());
     }
-    if (!Hive.isAdapterRegistered(2)) {
+    if (!Hive.isAdapterRegistered(3)) {
       Hive.registerAdapter(PendingActionAdapter());
     }
 
@@ -205,5 +227,80 @@ void main() {
     final savedMetaMsgId =
         await fakeStorage.read(key: AppConstants.keyMetadataMessageId);
     expect(savedMetaMsgId, isNotNull);
+  });
+
+  test(
+      'AccountResetService deletes chunks and thumbnails for all partitioned files',
+      () async {
+    final fakeTelegram = _FakeTelegramResetService();
+    final fakeStorage = _FakeSecureStorage();
+    await fakeStorage.write(
+        key: AppConstants.keyEmail, value: 'test@example.com');
+    Uint8List metadataFor(String fileId, List<int> chunkIds, int thumbId) {
+      return Uint8List.fromList(utf8.encode(jsonEncode({
+        'file_id': fileId,
+        'chunks': [
+          for (final id in chunkIds) {'message_id': id},
+        ],
+        'thumbnail_message_id': thumbId,
+      })));
+    }
+
+    fakeTelegram.files['mf-1'] = metadataFor('file-1', [60], 61);
+    fakeTelegram.files['mf-2'] = metadataFor('file-2', [50, 51], 52);
+
+    final recentRef = FileRef(
+      fileId: 'file-1',
+      metaFileId: 'mf-1',
+      name: 'file1.txt',
+      metadataMessageId: 40,
+    );
+    final olderRef = FileRef(
+      fileId: 'file-2',
+      metaFileId: 'mf-2',
+      name: 'file2.txt',
+      metadataMessageId: 41,
+    );
+    final meta = AppMetadata(
+      owner: 'test@example.com',
+      storageUsedMb: 100.0,
+      totalFiles: 5,
+      metadataMessageId: 10,
+      folders: [],
+      folderPartitionsMap: {'root': 20, 'f1': 30},
+      recentFiles: [recentRef],
+      categories: {},
+      lastSynced: DateTime.now(),
+    );
+    final fakeMetadata = _FakeMetadataResetService(
+      meta,
+      fakeTelegram,
+      partitions: {
+        'root': FolderPartition(
+          folderId: 'root',
+          messageId: 20,
+          files: [recentRef],
+        ),
+        'f1': FolderPartition(
+          folderId: 'f1',
+          messageId: 30,
+          files: [olderRef],
+        ),
+      },
+    );
+    final service = AccountResetService(
+      telegram: fakeTelegram,
+      metadata: fakeMetadata,
+      hive: HiveService.instance,
+      storage: fakeStorage,
+    );
+
+    final result = await service.resetChannelAndLocalData();
+
+    expect(result.isSuccess, isTrue);
+    expect(
+      fakeTelegram.deletedMessageIds,
+      containsAll([10, 20, 30, 40, 41, 50, 51, 52, 60, 61]),
+    );
   });
 }

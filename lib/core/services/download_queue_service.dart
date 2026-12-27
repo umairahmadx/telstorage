@@ -150,8 +150,8 @@ class DownloadQueueService {
 
     if (!_runningFileIds.contains(file.fileId)) {
       _activeCancellationTokens[file.fileId] = false;
-      _activePauseTokens[file.fileId] = false;
     }
+    _activePauseTokens[file.fileId] = false;
     _processQueue();
   }
 

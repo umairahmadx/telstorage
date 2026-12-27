@@ -295,9 +295,10 @@ class UploadService implements UploadServiceContract {
               ChunkResumeService.instance.getUploadedChunks(resumeKey);
           var uploadedBytesBefore = 0;
           final shaSink = AccumulatorSink<Digest>();
-          final shaInput =
-              hash.isEmpty ? sha256.startChunkedConversion(shaSink) : null;
-
+          // Projected FastStart bytes differ from the source-file hash.
+          final shaInput = hash.isEmpty || chunker.isFastStartProjected
+              ? sha256.startChunkedConversion(shaSink)
+              : null;
           for (var i = 0; i < totalParts; i++) {
             final chunkIndex = i + 1;
             // Check for pause/cancel

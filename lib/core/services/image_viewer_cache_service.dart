@@ -370,13 +370,16 @@ class ImageViewerCacheService {
           _showMessage(context, 'Failed to download image for sharing.');
           return;
         }
+        final shareName = MediaPreviewHelper.viewableFilename(file.name);
         await SharePlus.instance.share(
           ShareParams(
             files: [
               XFile.fromData(
                 bytes,
-                name: file.name,
-                mimeType: file.mimeType.isEmpty ? null : file.mimeType,
+                name: shareName,
+                mimeType: shareName != file.name
+                    ? 'image/jpeg'
+                    : (file.mimeType.isEmpty ? null : file.mimeType),
               ),
             ],
             text: file.name,
@@ -450,7 +453,7 @@ class ImageViewerCacheService {
           return false;
         }
         final result = await ServiceLocator.instance.downloadService
-            .saveAndOpen(bytes, file.name);
+            .saveAndOpen(bytes, MediaPreviewHelper.viewableFilename(file.name));
         if (context.mounted) _showMessage(context, result.message);
         return result.success;
       }
@@ -467,10 +470,12 @@ class ImageViewerCacheService {
         }
         return false;
       }
+      final saveName = MediaPreviewHelper.saveFilenameForSource(
+          file.name, sourceFile.path, (await getCacheTargetFile(file)).path);
       final bytes = await sourceFile.readAsBytes();
       final result = await ServiceLocator.instance.downloadService.saveAndOpen(
         bytes,
-        file.name,
+        saveName,
       );
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

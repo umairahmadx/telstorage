@@ -159,8 +159,15 @@ class Mp4FastStartProjector {
       // Read moov box into RAM and patch chunk offsets.
       await raf.setPosition(moovInfo.offset);
       final moovBytes = Uint8List.fromList(await raf.read(moovInfo.size));
-      final patchSuccess =
-          _patchChunkOffsets(moovBytes, moovInfo.size, moovInfo.size);
+      // Only bytes moved from the [mdat, moov) range shift by moov size;
+      // offsets before mdat or after moov keep their original virtual position.
+      final patchSuccess = _patchChunkOffsets(
+        moovBytes,
+        moovInfo.size,
+        mdatInfo.offset,
+        moovInfo.offset,
+        moovInfo.size,
+      );
 
       // Enterprise guard: stco 32-bit overflow detected (file >4 GB using stco instead of co64).
       if (!patchSuccess) {
@@ -264,21 +271,42 @@ class Mp4FastStartProjector {
     return boxes;
   }
 
-  /// Recursively patches all stco (32-bit) and co64 (64-bit) chunk offset tables
-  /// inside the moov box by adding [delta] to every entry.
+  /// Recursively patches stco (32-bit) and co64 (64-bit) chunk offset tables
+  /// inside the moov box, adding [delta] only to entries in [shiftStart, shiftEnd).
   ///
-  /// Returns `false` if any stco offset would overflow 32-bit unsigned range.
-  static bool _patchChunkOffsets(Uint8List data, int end, int delta) {
+  /// Entries outside the moved `mdat` range keep their virtual byte position.
+  /// Returns `false` if any shifted stco offset would overflow uint32.
+  static bool _patchChunkOffsets(
+    Uint8List data,
+    int end,
+    int shiftStart,
+    int shiftEnd,
+    int delta,
+  ) {
     final limit = end < data.length ? end : data.length;
     if (limit < 8) return false;
     final headerSize =
         data.length >= 16 && ByteData.sublistView(data).getUint32(0) == 1
             ? 16
             : 8;
-    return _patchRecursive(data, headerSize, limit, delta);
+    return _patchRecursive(
+      data,
+      headerSize,
+      limit,
+      shiftStart,
+      shiftEnd,
+      delta,
+    );
   }
 
-  static bool _patchRecursive(Uint8List data, int start, int end, int delta) {
+  static bool _patchRecursive(
+    Uint8List data,
+    int start,
+    int end,
+    int shiftStart,
+    int shiftEnd,
+    int delta,
+  ) {
     var pos = start;
     final bdata = ByteData.sublistView(data);
 
@@ -297,13 +325,16 @@ class Mp4FastStartProjector {
       if (boxSize < 8 || pos + boxSize > end) break;
 
       if (type == 'stco') {
-        if (!_patchStco32(bdata, pos + headerSize, pos + boxSize, delta)) {
+        if (!_patchStco32(bdata, pos + headerSize, pos + boxSize, shiftStart,
+            shiftEnd, delta)) {
           return false;
         }
       } else if (type == 'co64') {
-        _patchCo6464(bdata, pos + headerSize, pos + boxSize, delta);
+        _patchCo6464(bdata, pos + headerSize, pos + boxSize, shiftStart,
+            shiftEnd, delta);
       } else if (_containerTypes.contains(type)) {
-        if (!_patchRecursive(data, pos + headerSize, pos + boxSize, delta)) {
+        if (!_patchRecursive(data, pos + headerSize, pos + boxSize, shiftStart,
+            shiftEnd, delta)) {
           return false;
         }
       }
@@ -315,13 +346,20 @@ class Mp4FastStartProjector {
 
   /// Patches stco 32-bit offsets. Returns false if any offset would overflow uint32.
   static bool _patchStco32(
-      ByteData bd, int contentStart, int boxEnd, int delta) {
+    ByteData bd,
+    int contentStart,
+    int boxEnd,
+    int shiftStart,
+    int shiftEnd,
+    int delta,
+  ) {
     if (contentStart + 8 > boxEnd) return true;
     final entryCount = bd.getUint32(contentStart + 4);
     for (var i = 0; i < entryCount; i++) {
       final p = contentStart + 8 + i * 4;
       if (p + 4 > boxEnd) break;
       final original = bd.getUint32(p);
+      if (original < shiftStart || original >= shiftEnd) continue;
       final patched = original + delta;
       if (patched > _maxUint32) return false;
       bd.setUint32(p, patched);
@@ -330,13 +368,21 @@ class Mp4FastStartProjector {
   }
 
   static void _patchCo6464(
-      ByteData bd, int contentStart, int boxEnd, int delta) {
+    ByteData bd,
+    int contentStart,
+    int boxEnd,
+    int shiftStart,
+    int shiftEnd,
+    int delta,
+  ) {
     if (contentStart + 8 > boxEnd) return;
     final entryCount = bd.getUint32(contentStart + 4);
     for (var i = 0; i < entryCount; i++) {
       final p = contentStart + 8 + i * 8;
       if (p + 8 > boxEnd) break;
-      bd.setUint64(p, bd.getUint64(p) + delta);
+      final original = bd.getUint64(p);
+      if (original < shiftStart || original >= shiftEnd) continue;
+      bd.setUint64(p, original + delta);
     }
   }
 

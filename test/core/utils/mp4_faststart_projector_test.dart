@@ -264,6 +264,56 @@ void main() {
       );
     });
 
+    test(
+        'TC-FS-07: offsets before mdat and after moov keep their virtual positions',
+        () async {
+      final ftyp = _createBox('ftyp', Uint8List.fromList([1, 2, 3, 4]));
+      final mdat1 = _createBox(
+          'mdat', Uint8List.fromList(List.generate(200, (i) => i % 256)));
+      final moovTemplate = _createMoovBoxWithStco([0, 0, 0]);
+      const ftypPayloadOffset = 8;
+      final firstMdatDataOffset = ftyp.length + 8;
+      final moovOffset = ftyp.length + mdat1.length;
+      final secondMdatDataOffset = moovOffset + moovTemplate.length + 8;
+      final offsets = [
+        ftypPayloadOffset,
+        firstMdatDataOffset,
+        secondMdatDataOffset,
+      ];
+      final moov = _createMoovBoxWithStco(offsets);
+      final mdat2 = _createBox(
+        'mdat',
+        Uint8List.fromList(List.generate(100, (i) => 255 - i)),
+      );
+      final originalMp4 =
+          Uint8List.fromList([...ftyp, ...mdat1, ...moov, ...mdat2]);
+      final mp4File = File(p.join(tempDir.path, 'two_mdats.mp4'));
+      await mp4File.writeAsBytes(originalMp4);
+
+      final projector = await Mp4FastStartProjector.create(
+        filePath: mp4File.path,
+        fileSize: originalMp4.length,
+      );
+      expect(projector, isNotNull);
+
+      final virtualBytes = await projector!.readSlice(0, projector.virtualSize);
+      final moovInVirtual =
+          virtualBytes.sublist(ftyp.length, ftyp.length + moov.length);
+      final stcoIdx = _findSublist(moovInVirtual, 'stco'.codeUnits);
+      expect(stcoIdx, isNonNegative);
+      final bdata = ByteData.sublistView(moovInVirtual);
+      expect(bdata.getUint32(stcoIdx + 8), equals(offsets.length));
+      expect(bdata.getUint32(stcoIdx + 12), equals(ftypPayloadOffset));
+      expect(
+        bdata.getUint32(stcoIdx + 16),
+        equals(firstMdatDataOffset + moov.length),
+      );
+      expect(
+        bdata.getUint32(stcoIdx + 20),
+        equals(secondMdatDataOffset),
+      );
+    });
+
     test('TC-FS-05: RawStreamChunker integrates with Mp4FastStartProjector',
         () async {
       final ftyp = _createBox('ftyp', Uint8List.fromList([1, 2, 3, 4]));

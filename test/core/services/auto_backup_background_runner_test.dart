@@ -29,6 +29,7 @@ class _FakeBackupService extends AutoBackupService {
   int skippedUnresolvable = 0;
   bool failWatermark = false;
   final Set<String> failingRuleIds = {};
+  final Set<String> failingSubfolderPaths = {};
   int watermarkCalls = 0;
 
   _FakeBackupService(Box<BackupLedgerEntry> ledgerBox, this.upload)
@@ -119,6 +120,20 @@ class _FakeBackupService extends AutoBackupService {
   }
 
   @override
+  Future<Result<String>> ensureSubfolderPath(
+    BackupRule rule,
+    String relativeDir, {
+    Map<String, String>? cache,
+  }) async {
+    if (failingSubfolderPaths.contains(relativeDir)) {
+      return const Failure(UnknownFailure('Folder setup failed'));
+    }
+    final id = 'sub-$relativeDir';
+    cache?[relativeDir] = id;
+    return Success(id);
+  }
+
+  @override
   Future<Result<int>> enforceRetention(BackupRule rule) async =>
       const Success(0);
 }
@@ -130,6 +145,7 @@ class _FakeUploadService extends UploadService {
 
   bool failUpload = false;
   bool failCommit = false;
+  int uploadCalls = 0;
   int commitCalls = 0;
 
   @override
@@ -147,6 +163,7 @@ class _FakeUploadService extends UploadService {
     Uint8List? precomputedThumbnailBytes,
     String? thumbnailExtension,
   }) async {
+    uploadCalls++;
     if (failUpload) return const Failure(UnknownFailure('upload failed'));
     return const Success({'metadata_file_id': 'cloud-file-1'});
   }
@@ -389,6 +406,60 @@ void main() {
     expect(outcome.uploadedPhotos, 1);
     expect(outcome.label, contains('Backup scan failed'));
     expect(outcome.needsRetry, isTrue);
+    expect(stateBox.get(AppConstants.autoBackupDueKey), isTrue);
+  });
+
+  test('directory folder setup failure happens before any upload starts',
+      () async {
+    final dirRule = BackupRule(
+      id: 'dir:/photos',
+      albumName: 'Photos',
+      enabled: true,
+      backfillDone: true,
+      kind: 'directory',
+      sourcePath: '/photos',
+      windowStartMinutes: 0,
+      windowEndMinutes: 1440,
+    );
+    await rulesBox.put(dirRule.id, dirRule);
+    await stateBox.put(AppConstants.autoBackupDueKey, true);
+    const goodAsset = BackupAsset(
+      assetId: '/photos/good/a.jpg',
+      title: 'a.jpg',
+      relativePath: 'good/',
+      modifiedMs: 1000,
+      sizeBytes: 10,
+      isVideo: false,
+    );
+    const badAsset = BackupAsset(
+      assetId: '/photos/bad/b.jpg',
+      title: 'b.jpg',
+      relativePath: 'bad/',
+      modifiedMs: 2000,
+      sizeBytes: 20,
+      isVideo: false,
+    );
+    final backup = _FakeBackupService(ledgerBox, upload)
+      ..planUploads = [
+        const BackupUploadItem(
+          asset: goodAsset,
+          destinationName: 'a.jpg',
+        ),
+        const BackupUploadItem(
+          asset: badAsset,
+          destinationName: 'b.jpg',
+        ),
+      ]
+      ..failingSubfolderPaths.add('bad/');
+    final uploads = _FakeUploadService();
+
+    final outcome = await runner(backup, uploads).run();
+
+    expect(outcome.status, BackupRunStatus.failed);
+    expect(outcome.label, contains('Folder setup failed'));
+    expect(uploads.uploadCalls, 0);
+    expect(uploads.commitCalls, 0);
+    expect(backup.watermarkCalls, 0);
     expect(stateBox.get(AppConstants.autoBackupDueKey), isTrue);
   });
 

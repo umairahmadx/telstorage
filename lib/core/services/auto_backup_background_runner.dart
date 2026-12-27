@@ -266,6 +266,16 @@ class AutoBackupBackgroundRunner {
     var photos = 0;
     var videos = 0;
 
+    // Resolve all paths and destination folders before uploading anything so
+    // a late folder-setup failure cannot leave unmetered uploads whose batch
+    // metadata/ledger commit never runs.
+    final plannedUploads = <({
+      BackupUploadItem upload,
+      String taskId,
+      String path,
+      bool isTemporary,
+      String folderId,
+    })>[];
     for (final upload in result.uploads) {
       final taskId =
           'backup:${upload.asset.assetId}:${upload.asset.fingerprint}';
@@ -292,23 +302,34 @@ class AutoBackupBackgroundRunner {
         }
         folderId = sub.dataOrNull!;
       }
+      plannedUploads.add((
+        upload: upload,
+        taskId: taskId,
+        path: resolved.path,
+        isTemporary: resolved.isTemporary,
+        folderId: folderId,
+      ));
+    }
+
+    for (final plan in plannedUploads) {
+      final upload = plan.upload;
       final outcome = await _uploads.uploadFile(
         null,
         upload.destinationName,
-        folderId,
+        plan.folderId,
         (_, __) {},
-        filePath: resolved.path,
+        filePath: plan.path,
         fileLength: upload.asset.sizeBytes,
         skipGlobalMetadataUpdate: true,
         // The scheduler emits one "Backup complete" summary; per-file
         // notifications would storm the tray during a backfill (F4).
         suppressCompletionNotification: true,
-        taskId: taskId,
+        taskId: plan.taskId,
       );
 
-      if (resolved.isTemporary) {
+      if (plan.isTemporary) {
         try {
-          final tempF = File(resolved.path);
+          final tempF = File(plan.path);
           if (tempF.existsSync()) {
             tempF.deleteSync();
           }
@@ -339,7 +360,7 @@ class AutoBackupBackgroundRunner {
       }
       completed.add(upload);
       destinationIds[upload.asset.assetId] = destinationId;
-      destinationFolders[upload.asset.assetId] = folderId;
+      destinationFolders[upload.asset.assetId] = plan.folderId;
       metadataBatch.add(fileMeta);
       if (upload.asset.isVideo) {
         videos++;

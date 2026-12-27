@@ -52,6 +52,13 @@ class DownloadService implements DownloadServiceContract {
 
   DownloadService(this._telegram);
 
+  Future<void> _waitUntilResumedOrCancelled(String fileId) async {
+    while (TransferQueueService.instance.isPaused(fileId) &&
+        !TransferQueueService.instance.isCancelled(fileId)) {
+      await Future.delayed(const Duration(seconds: 1));
+    }
+  }
+
   // ── Core download pipeline ─────────────────────────────────────────────────
 
   @override
@@ -85,10 +92,7 @@ class DownloadService implements DownloadServiceContract {
       const int maxParallel = 3;
 
       for (var i = 0; i < chunks.length; i += maxParallel) {
-        while (TransferQueueService.instance.isPaused(record.fileId) &&
-            !TransferQueueService.instance.isCancelled(record.fileId)) {
-          await Future.delayed(const Duration(seconds: 1));
-        }
+        await _waitUntilResumedOrCancelled(record.fileId);
         if (TransferQueueService.instance.isCancelled(record.fileId)) {
           throw Exception('Download cancelled by user');
         }
@@ -116,6 +120,7 @@ class DownloadService implements DownloadServiceContract {
         builder.add(partBytes);
       }
 
+      await _waitUntilResumedOrCancelled(record.fileId);
       if (TransferQueueService.instance.isCancelled(record.fileId)) {
         throw Exception('Download cancelled by user');
       }
@@ -194,14 +199,9 @@ class DownloadService implements DownloadServiceContract {
       );
 
       for (var i = 0; i < chunks.length; i++) {
+        await _waitUntilResumedOrCancelled(record.fileId);
         if (TransferQueueService.instance.isCancelled(record.fileId)) {
           throw Exception('Download cancelled by user');
-        }
-        while (TransferQueueService.instance.isPaused(record.fileId)) {
-          await Future.delayed(const Duration(seconds: 1));
-          if (TransferQueueService.instance.isCancelled(record.fileId)) {
-            throw Exception('Download cancelled by user');
-          }
         }
 
         final part = chunks[i];
@@ -217,6 +217,7 @@ class DownloadService implements DownloadServiceContract {
         );
       }
 
+      await _waitUntilResumedOrCancelled(record.fileId);
       if (TransferQueueService.instance.isCancelled(record.fileId)) {
         throw Exception('Download cancelled by user');
       }

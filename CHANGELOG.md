@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Defaulted the video player's software brightness fallback to full brightness, so videos no longer start dimmed by a 50% overlay on platforms where hardware brightness control is unavailable.
 - Held download completion after the final chunk when a download is paused, so pausing a single-chunk or final-chunk transfer no longer finishes the download while its status is still paused.
 - Upgraded an already-queued thumbnail request to immediate network priority when a visible widget requests it as priority, instead of only moving it to the front of the queue.
 - Stored the hash of the FastStart-projected upload payload for large MP4/MOV files instead of the unprojected source hash, so downloads pass SHA-256 verification instead of failing as corrupted.

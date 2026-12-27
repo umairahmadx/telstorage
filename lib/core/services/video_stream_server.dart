@@ -90,7 +90,8 @@ class VideoStreamServer {
         _activeFiles.remove(fileId);
         _streamGenerations.remove(fileId);
         _cacheGeneration++;
-        _metadataCache.removeWhere((k, _) => k.startsWith('$fileId:'));
+        _metadataCache
+            .removeWhere((k, _) => k == fileId || k.startsWith('$fileId:'));
         _inFlightMetadata.removeWhere((k, _) => k.startsWith('$fileId:'));
         _pipeliner.cancelForFile(fileId);
         _prefetchCoordinator.cancelForFile(fileId);

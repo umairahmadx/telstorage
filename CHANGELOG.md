@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cleared seeded video-stream metadata when a file unregisters, so reopening or replacing a video does not reuse stale chunk mappings from the previous playback session.
 - Removed every partitioned file's remote metadata, chunks, and thumbnail messages during an account/channel reset, not only the recent-files shortcut, so old files no longer remain stored in the Telegram channel after a wipe.
 - Preserved newer local file metadata ids and pending rename/move details when cloud sync seeds recent files, so a synced recently renamed file no longer points at its deleted old metadata message and becomes unreadable.
 - Shifted FastStart MP4 chunk offsets only for media bytes moved with the `mdat` region, leaving sample offsets before `mdat` or after `moov` unchanged instead of corrupting files with trailing media boxes.

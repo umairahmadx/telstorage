@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Kept deduplicated uploads in the completed transfer state after reporting final progress, instead of reverting them to an active uploading task.
 - Saved and shared converted RAW/EPS/JP2/JXL image previews with a matching `.jpg` filename and MIME type instead of mislabeling JPEG bytes with the original source extension.
 - Limited batch download apply-to-all Skip to files that actually conflict, so non-conflicting files in the same batch or folder still download.
 - Failed folder uploads when a nested TelStorage destination folder cannot be created, instead of silently uploading those files into the parent folder.

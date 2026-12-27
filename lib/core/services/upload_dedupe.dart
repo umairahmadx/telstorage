@@ -120,9 +120,13 @@ class UploadDeduplicator {
       }
     }
 
-    TransferQueueService.instance
-        .updateTask(fileId, status: TransferStatus.completed);
     onProgress(1.0, 'Upload complete (Instant Deduplication)!');
+    TransferQueueService.instance.updateTask(
+      fileId,
+      status: TransferStatus.completed,
+      progress: 1.0,
+      currentStage: 'Upload complete (Instant Deduplication)!',
+    );
 
     return DedupeLink(fileMeta: fileMeta, savedFile: savedFile);
   }

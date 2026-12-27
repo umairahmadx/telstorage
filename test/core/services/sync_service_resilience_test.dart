@@ -371,6 +371,71 @@ void main() {
               'Pending folder delete must not be reverted by partition sync');
     });
 
+    test(
+        'TC-07: syncFromTelegram keeps newer local metadata ids for a pending rename',
+        () async {
+      final remoteRef = FileRef(
+        fileId: 'file_007',
+        metaFileId: 'meta_old',
+        name: 'old_name.pdf',
+        folderId: null,
+        sizeMb: 2.0,
+        metadataMessageId: 100,
+      );
+      final fakeMeta = AppMetadata(
+        owner: 'test@user.com',
+        storageUsedMb: 2.0,
+        totalFiles: 1,
+        metadataMessageId: 100,
+        folders: [],
+        categories: {},
+        folderPartitionsMap: {'root': 200},
+        recentFiles: [remoteRef],
+        lastSynced: DateTime.now(),
+      );
+      final metadataService = FakeMetadataService(
+        mockMeta: fakeMeta,
+        partitions: {
+          'root': FolderPartition(
+            folderId: 'root',
+            messageId: 200,
+            files: [remoteRef],
+          ),
+        },
+      );
+      await hiveService.saveFile(FileRecord(
+        fileId: 'file_007',
+        name: 'new_name.pdf',
+        folderId: 'folder_dest',
+        metadataMessageId: 250,
+        metadataFileId: 'meta_new',
+        sizeMb: 2.0,
+        mimeType: 'application/pdf',
+        uploadedAt: DateTime.now(),
+        chunkCount: 1,
+        sha256Hash: 'hash',
+      ));
+      await pendingBox.put(
+        'pending_rename_007',
+        PendingAction(
+          id: 'pending_rename_007',
+          actionType: AppConstants.actionRenameFile,
+          payload: {'fileId': 'file_007', 'name': 'new_name.pdf'},
+          timestamp: DateTime.now(),
+        ),
+      );
+
+      final syncService = SyncService(metadataService, hiveService);
+      await syncService.syncFromTelegram();
+
+      final fileInHive = hiveService.getFile('file_007');
+      expect(fileInHive, isNotNull);
+      expect(fileInHive!.name, 'new_name.pdf');
+      expect(fileInHive.folderId, 'folder_dest');
+      expect(fileInHive.metadataMessageId, 250);
+      expect(fileInHive.metadataFileId, 'meta_new');
+    });
+
     test('TC-06: syncFromTelegram removes files inside deleted remote folders',
         () async {
       final fakeMeta = AppMetadata(

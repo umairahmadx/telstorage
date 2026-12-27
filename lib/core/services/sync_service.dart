@@ -184,21 +184,23 @@ class SyncService {
       for (final ref in appMeta.recentFiles) {
         if (pendingDeletedFileIds.contains(ref.fileId)) continue;
         final existing = _hive.getFile(ref.fileId);
-        final name = pendingRenamedOrMovedFileIds.contains(ref.fileId) &&
-                existing != null
-            ? existing.name
-            : ref.name;
-        final folderId = pendingRenamedOrMovedFileIds.contains(ref.fileId) &&
-                existing != null
-            ? existing.folderId
-            : ref.folderId;
+        final isLocalNewer = existing != null &&
+            existing.metadataMessageId > (ref.metadataMessageId ?? 0);
+        final preserveLocal = isLocalNewer ||
+            (pendingRenamedOrMovedFileIds.contains(ref.fileId) &&
+                existing != null);
+        final name = preserveLocal ? existing.name : ref.name;
+        final folderId = preserveLocal ? existing.folderId : ref.folderId;
 
         recentRecords.add(FileRecord(
           fileId: ref.fileId,
           name: name,
           folderId: folderId,
-          metadataMessageId: ref.metadataMessageId ?? 0,
-          metadataFileId: ref.metaFileId,
+          metadataMessageId: isLocalNewer
+              ? existing.metadataMessageId
+              : (ref.metadataMessageId ?? 0),
+          metadataFileId:
+              isLocalNewer ? existing.metadataFileId : ref.metaFileId,
           sizeMb: ref.sizeMb ?? 0.0,
           mimeType: ref.mimeType ?? 'application/octet-stream',
           uploadedAt: ref.uploadedAt != null

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Preserved newer local file metadata ids and pending rename/move details when cloud sync seeds recent files, so a synced recently renamed file no longer points at its deleted old metadata message and becomes unreadable.
 - Shifted FastStart MP4 chunk offsets only for media bytes moved with the `mdat` region, leaving sample offsets before `mdat` or after `moov` unchanged instead of corrupting files with trailing media boxes.
 - Defaulted the video player's software brightness fallback to full brightness, so videos no longer start dimmed by a 50% overlay on platforms where hardware brightness control is unavailable.
 - Held download completion after the final chunk when a download is paused, so pausing a single-chunk or final-chunk transfer no longer finishes the download while its status is still paused.

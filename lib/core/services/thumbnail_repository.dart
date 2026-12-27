@@ -19,7 +19,7 @@ import 'telegram_service.dart';
 class _ThumbnailRequest {
   final FileRecord file;
   final Completer<dynamic> completer;
-  final bool isPriority;
+  bool isPriority;
   bool isCancelled = false;
   bool isEvicted = false;
 
@@ -190,21 +190,23 @@ class ThumbnailRepository {
     final memHit = getMemoryCachedBytes(file.fileId);
     if (memHit != null) return Future<dynamic>.value(memHit);
 
-    // 2. Check active in-flight or existing queued future to deduplicate
-    if (_activeDownloads.containsKey(file.fileId)) {
-      return _activeDownloads[file.fileId]!;
-    }
-
-    // 3. Check if already waiting in pending queue
+    // 2. Check pending queue first so a priority request can promote it;
+    // in-flight requests are already executing and cannot be reprioritized.
     for (int i = 0; i < _pendingQueue.length; i++) {
       if (_pendingQueue[i].file.fileId == file.fileId) {
         if (isPriority) {
           final req = _pendingQueue.removeAt(i);
+          req.isPriority = true;
           _pendingQueue.insert(0, req);
           return req.completer.future;
         }
         return _pendingQueue[i].completer.future;
       }
+    }
+
+    // 3. Check active in-flight future to deduplicate concurrent requests
+    if (_activeDownloads.containsKey(file.fileId)) {
+      return _activeDownloads[file.fileId]!;
     }
 
     final completer = Completer<dynamic>();

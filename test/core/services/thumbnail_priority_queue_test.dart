@@ -15,6 +15,7 @@ import 'package:telstorage/core/utils/thumbnail_helper_native.dart';
 
 class _MockTelegramService extends TelegramService {
   final List<String> downloadedFileIds = [];
+  final List<RequestPriority> downloadedPriorities = [];
   final Map<String, Completer<Uint8List>> inFlightCompleters = {};
   bool autoResolve = true;
 
@@ -24,6 +25,7 @@ class _MockTelegramService extends TelegramService {
     RequestPriority priority = RequestPriority.normal,
   ]) async {
     downloadedFileIds.add(fileId);
+    downloadedPriorities.add(priority);
     if (!autoResolve) {
       final completer = Completer<Uint8List>();
       inFlightCompleters[fileId] = completer;
@@ -174,6 +176,31 @@ void main() {
       expect(
           mockTelegram.downloadedFileIds.contains('thumb_file_pause_1'), isTrue,
           reason: 'Resumed queue must process pending requests');
+    });
+
+    test(
+        'TC-THUMB-05: Promoting a queued request uses immediate network priority',
+        () async {
+      mockTelegram.autoResolve = false;
+      final f1 = makeRecord('file_priority_1');
+      final req1 = repository.getThumbnailData(f1);
+
+      final f2 = makeRecord('file_priority_2');
+      final first = repository.getThumbnailData(f2);
+      final promoted = repository.getThumbnailData(f2, isPriority: true);
+      expect(promoted, same(first));
+
+      await mockTelegram.waitForDownload('thumb_file_priority_1');
+      mockTelegram.inFlightCompleters['thumb_file_priority_1']
+          ?.complete(Uint8List.fromList([1]));
+      await req1;
+
+      await mockTelegram.waitForDownload('thumb_file_priority_2');
+      expect(mockTelegram.downloadedPriorities.last,
+          equals(RequestPriority.immediate));
+      mockTelegram.inFlightCompleters['thumb_file_priority_2']
+          ?.complete(Uint8List.fromList([2]));
+      await promoted;
     });
 
     test(

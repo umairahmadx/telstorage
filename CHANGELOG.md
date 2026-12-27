@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Upgraded an already-queued thumbnail request to immediate network priority when a visible widget requests it as priority, instead of only moving it to the front of the queue.
 - Stored the hash of the FastStart-projected upload payload for large MP4/MOV files instead of the unprojected source hash, so downloads pass SHA-256 verification instead of failing as corrupted.
 - Notified audio player listeners when the final track finishes with repeat off, so the play button and artwork rotation stop instead of showing stale playing state.
 - Preserved failed upload details as the terminal UploadBloc state instead of overwriting a failed or partially failed batch with `UploadSuccess("All files")` once the queue drained.

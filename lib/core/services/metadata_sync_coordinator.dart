@@ -105,12 +105,20 @@ class MetadataSyncCoordinator {
       return;
     }
 
-    _pendingUpdates.remove(fileId);
+    final priorUpdate = _pendingUpdates.remove(fileId);
+    final existingRemoval = _pendingRemovals[fileId];
+    // A pending move has not been committed remotely yet, so remove from its
+    // original source partition rather than the optimistic destination.
+    final removalFolderId = existingRemoval != null
+        ? existingRemoval.folderId
+        : (priorUpdate != null && priorUpdate.folderChanged
+            ? priorUpdate.oldFolderId
+            : folderId);
     _pendingRemovals[fileId] = _PendingRemoval(
       fileId: fileId,
       sizeMb: sizeMb,
       mimeType: mimeType,
-      folderId: folderId,
+      folderId: removalFolderId,
     );
 
     if (debounce) {

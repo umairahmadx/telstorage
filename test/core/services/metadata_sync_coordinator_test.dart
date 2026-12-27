@@ -357,6 +357,53 @@ void main() {
     });
 
     test(
+        'TC-08: remove after pending move deletes from the original source folder',
+        () async {
+      final oldRef = FileRef(
+        fileId: 'move_delete_file',
+        metaFileId: 'meta_move_delete',
+        name: 'contract.pdf',
+        folderId: 'folder_a',
+        sizeMb: 2.0,
+        mimeType: 'application/pdf',
+      );
+      mockPartitionService.partitions['folder_a'] = [oldRef];
+      final movedRef = FileRef(
+        fileId: 'move_delete_file',
+        metaFileId: 'meta_move_delete_2',
+        name: 'contract.pdf',
+        folderId: 'folder_b',
+        sizeMb: 2.0,
+        mimeType: 'application/pdf',
+      );
+      coordinator.enqueueUpdateFileRef(
+        movedRef,
+        oldFolderId: 'folder_a',
+        folderChanged: true,
+        debounce: false,
+      );
+      coordinator.enqueueRemoveFile(
+        'move_delete_file',
+        2.0,
+        'application/pdf',
+        folderId: 'folder_b',
+        debounce: false,
+      );
+
+      await coordinator.flush();
+
+      expect(
+        mockPartitionService.partitions['folder_a'],
+        isNot(contains(
+            predicate<FileRef>((ref) => ref.fileId == 'move_delete_file'))),
+      );
+      expect(
+        mockPartitionService.partitions['folder_b'],
+        isNull,
+      );
+    });
+
+    test(
         'TC-06b: coalescing a move then rename preserves the original source folder',
         () async {
       final now = DateTime.now();

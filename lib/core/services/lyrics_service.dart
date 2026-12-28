@@ -7,7 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -33,6 +33,9 @@ class LyricsService {
   /// In-memory lyrics cache used on web and as a fast native fallback.
   final Map<String, String> _memoryCache = {};
 
+  Future<List<LyricLine>?> Function({String? cacheKey})?
+      _localLyricsPickerOverride;
+
   LyricsService({Dio? dio})
       : _dio = dio ??
             Dio(
@@ -51,6 +54,14 @@ class LyricsService {
   /// Overrides the cache directory for isolated unit testing.
   void setCacheDirForTesting(Directory? dir) {
     _cacheDirOverride = dir;
+  }
+
+  /// Overrides the system file picker for isolated unit testing.
+  @visibleForTesting
+  void setLocalLyricsPickerForTesting(
+    Future<List<LyricLine>?> Function({String? cacheKey})? picker,
+  ) {
+    _localLyricsPickerOverride = picker;
   }
 
   /// Extracts clean track and optional artist names from an audio filename.
@@ -236,6 +247,10 @@ class LyricsService {
   /// Opens system file picker for the user to select a local .lrc or .txt file.
   Future<List<LyricLine>?> pickLocalLyricsFile({String? cacheKey}) async {
     try {
+      final pickerOverride = _localLyricsPickerOverride;
+      if (pickerOverride != null) {
+        return await pickerOverride(cacheKey: cacheKey);
+      }
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['lrc', 'txt'],

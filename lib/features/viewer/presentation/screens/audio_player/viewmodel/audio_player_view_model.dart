@@ -462,9 +462,8 @@ class AudioPlayerViewModel extends ChangeNotifier {
     final lines = await LyricsService.instance.pickLocalLyricsFile(
       cacheKey: track?.fileId,
     );
-    if (!_disposed && lines != null && lines.isNotEmpty) {
-      setLyrics(lines);
-    }
+    if (_disposed || currentTrack?.fileId != track?.fileId) return;
+    if (lines != null && lines.isNotEmpty) setLyrics(lines);
   }
 
   void _updateCurrentLyric() {

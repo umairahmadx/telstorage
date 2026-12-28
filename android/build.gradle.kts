@@ -17,7 +17,7 @@ subprojects {
 
     // AGP 9 checks AAR metadata against each library's compileSdk. Several Flutter
     // plugin subprojects still declare compileSdk 34/35 while their AndroidX
-    // dependencies require API 36, so align every Android module with the app.
+    // dependencies require API 37, so align every Android module with the app.
     afterEvaluate {
         val androidExtension = extensions.findByName("android") ?: return@afterEvaluate
         val setter = androidExtension.javaClass.methods.firstOrNull {
@@ -25,7 +25,7 @@ subprojects {
         }
         if (setter != null) {
             val paramType = setter.parameterTypes[0]
-            val value: Any = if (paramType.isPrimitive) 36 else Integer.valueOf(36)
+            val value: Any = if (paramType.isPrimitive) 37 else Integer.valueOf(37)
             setter.invoke(androidExtension, value)
         }
     }

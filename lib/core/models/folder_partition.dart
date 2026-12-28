@@ -5,7 +5,7 @@
 
 import 'app_metadata.dart';
 
-/// Represents a single folder's metadata partition (stored in folder_<id>.json)
+/// Represents a single folder's metadata partition (stored in `folder_<id>.json`)
 class FolderPartition {
   final String folderId;
   final int messageId; // Telegram message_id of this partition file

@@ -37,7 +37,8 @@ void main() {
     test(
         'searchSubtitles uses dotenv OPENSUBTITLES_API_KEY when no apiKey is passed',
         () async {
-      dotenv.testLoad(fileInput: 'OPENSUBTITLES_API_KEY=test_api_key_123');
+      dotenv.loadFromString(
+          envString: 'OPENSUBTITLES_API_KEY=test_api_key_123');
 
       String? capturedApiKey;
       final dio = Dio();
@@ -86,7 +87,7 @@ void main() {
     test(
         'downloadOpenSubtitle sends POST to /api/v1/download with file_id body and Api-Key',
         () async {
-      dotenv.testLoad(fileInput: 'OPENSUBTITLES_API_KEY=test_key_456');
+      dotenv.loadFromString(envString: 'OPENSUBTITLES_API_KEY=test_key_456');
 
       String? capturedUrl;
       dynamic capturedData;

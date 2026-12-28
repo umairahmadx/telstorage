@@ -33,15 +33,11 @@ class WebShareQueueService {
   final String _boxName;
   final WebShareApiClient _apiClient;
   bool _isProcessing = false;
-
   WebShareQueueService(this._downloadService, this._boxName,
       {WebShareApiClient? apiClient})
       : _apiClient = apiClient ?? WebShareApiClient();
-
   Box get _box => Hive.box(_boxName);
-
   ValueListenable<Box> get listenable => _box.listenable();
-
   List<WebShareJob> get allShares {
     return _box.values
         .map((v) => WebShareJob.fromMap(Map<dynamic, dynamic>.from(v)))
@@ -166,7 +162,6 @@ class WebShareQueueService {
       vanitySlug: vanitySlug,
     );
     await _box.put(file.fileId, job.toMap());
-
     TransferQueueService.instance.addTask(
       TransferTask(
         id: file.fileId,
@@ -178,7 +173,6 @@ class WebShareQueueService {
         currentStage: 'Preparing share…',
       ),
     );
-
     unawaited(_processQueue());
   }
 
@@ -357,6 +351,9 @@ class WebShareQueueService {
         ownerToken: uploadResult['owner_token'] as String,
         storageToId: uploadResult['id'] as String,
       );
+      if (TransferQueueService.instance.isCancelled(current.fileId)) {
+        throw Exception('Share cancelled by user');
+      }
       await _box.put(current.fileId, current.toMap());
       TransferQueueService.instance.updateTask(
         current.fileId,
@@ -378,6 +375,9 @@ class WebShareQueueService {
       final storedJob = _box.get(current.fileId);
       if (storedJob != null) {
         current = WebShareJob.fromMap(Map<dynamic, dynamic>.from(storedJob));
+      }
+      if (TransferQueueService.instance.isCancelled(current.fileId)) {
+        throw Exception('Share cancelled by user');
       }
       // ── Step 4: Save Share Record ─────────────────────────────────────────
       current = current.copyWith(

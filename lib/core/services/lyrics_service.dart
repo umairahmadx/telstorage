@@ -221,7 +221,7 @@ class LyricsService {
   /// Opens system file picker for the user to select a local .lrc or .txt file.
   Future<List<LyricLine>?> pickLocalLyricsFile({String? cacheKey}) async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final result = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['lrc', 'txt'],
       );

@@ -102,7 +102,7 @@ abstract final class UploadFilePickerHelper {
     try {
       if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
         // Web/Desktop fallback: use FilePicker with media filter
-        final result = await FilePicker.platform.pickFiles(
+        final result = await FilePicker.pickFiles(
           type: FileType.media,
           allowMultiple: true,
         );
@@ -191,7 +191,7 @@ abstract final class UploadFilePickerHelper {
           await StoragePermissionHelper.ensureStoragePermission(context);
       if (!hasPermission || !context.mounted) return;
 
-      final dirPath = await FilePicker.platform.getDirectoryPath();
+      final dirPath = await FilePicker.getDirectoryPath();
       if (dirPath == null || dirPath.isEmpty || !context.mounted) return;
 
       final scanResult = await UploadFolderHelper.scanAndQueueFolder(

@@ -12,8 +12,17 @@ import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/services/document_viewer_cache_service.dart';
 import 'package:telstorage/core/utils/app_logger.dart';
 
+/// Signature for persisting edited document content.
+typedef SaveEditedDocument = Future<Result<FileRecord>> Function(
+  FileRecord oldRecord,
+  String newContent, {
+  void Function(double progress, String status)? onProgress,
+});
+
 /// State controller for document viewing, searching, and editing.
 class DocumentViewerViewModel extends ChangeNotifier {
+  final SaveEditedDocument _saveDocument;
+
   /// Current target file record.
   FileRecord _currentFile;
 
@@ -68,7 +77,12 @@ class DocumentViewerViewModel extends ChangeNotifier {
   }
 
   /// Constructs DocumentViewerViewModel.
-  DocumentViewerViewModel({required FileRecord file}) : _currentFile = file;
+  DocumentViewerViewModel({
+    required FileRecord file,
+    @visibleForTesting SaveEditedDocument? saveDocument,
+  })  : _currentFile = file,
+        _saveDocument =
+            saveDocument ?? DocumentViewerCacheService.instance.saveEditedFile;
 
   FileRecord get currentFile => _currentFile;
   File? get localFile => _localFile;
@@ -224,10 +238,11 @@ class DocumentViewerViewModel extends ChangeNotifier {
     _statusMessage = 'Saving changes to Telegram…';
     _notify();
 
+    final contentToSave = _textContent;
     try {
-      final result = await DocumentViewerCacheService.instance.saveEditedFile(
+      final result = await _saveDocument(
         _currentFile,
-        _textContent,
+        contentToSave,
         onProgress: (pct, msg) {
           _progress = pct;
           _statusMessage = msg;
@@ -238,7 +253,7 @@ class DocumentViewerViewModel extends ChangeNotifier {
       if (result is Success<FileRecord>) {
         _currentFile = result.data;
         if (kIsWeb) {
-          _documentBytes = Uint8List.fromList(utf8.encode(_textContent));
+          _documentBytes = Uint8List.fromList(utf8.encode(contentToSave));
         } else {
           // Repoint the local file: the superseded cache entry is deleted during
           // save, so the old path must not linger on the ViewModel.
@@ -247,10 +262,11 @@ class DocumentViewerViewModel extends ChangeNotifier {
                 .getCacheTargetFile(result.data);
           } catch (_) {}
         }
-        _originalContent = _textContent;
-        _isDirty = false;
-        _isEditMode = false;
-        _statusMessage = 'Saved';
+        _originalContent = contentToSave;
+        final hasNewerEdits = _textContent != contentToSave;
+        _isDirty = hasNewerEdits;
+        if (!hasNewerEdits) _isEditMode = false;
+        _statusMessage = hasNewerEdits ? 'Unsaved changes remain' : 'Saved';
         return true;
       }
 

@@ -182,4 +182,41 @@ void main() {
 
     await expectLater(saving, completion(isFalse));
   });
+
+  test('edits made while a save is in flight remain unsaved', () async {
+    final gate = Completer<Result<FileRecord>>();
+    String? uploadedContent;
+    final savedRecord = FileRecord(
+      fileId: 'txt2',
+      name: 'notes.dart',
+      metadataMessageId: 3,
+      sizeMb: 0.1,
+      mimeType: 'text/plain',
+      uploadedAt: DateTime.now(),
+      chunkCount: 1,
+      sha256Hash: 'h3',
+    );
+    final vm = DocumentViewerViewModel(
+      file: mockText,
+      saveDocument: (oldRecord, newContent, {onProgress}) {
+        uploadedContent = newContent;
+        return gate.future;
+      },
+    );
+    vm.setTextContent('a');
+    vm.toggleEditMode();
+    vm.updateTextContent('b');
+
+    final saving = vm.saveChanges();
+    vm.updateTextContent('c');
+    gate.complete(Success(savedRecord));
+
+    expect(await saving, isTrue);
+    expect(uploadedContent, equals('b'));
+    expect(vm.currentFile.fileId, equals('txt2'));
+    expect(vm.textContent, equals('c'));
+    expect(vm.isDirty, isTrue);
+    expect(vm.isEditMode, isTrue);
+    expect(vm.statusMessage, equals('Unsaved changes remain'));
+  });
 }

@@ -156,7 +156,7 @@ class SubtitleService {
   /// Prompts user to pick a local subtitle file from storage.
   Future<String?> pickLocalSubtitleFile() async {
     try {
-      final result = await FilePicker.pickFiles(
+      final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['srt', 'vtt', 'sub', 'ass', 'ssa'],
       );

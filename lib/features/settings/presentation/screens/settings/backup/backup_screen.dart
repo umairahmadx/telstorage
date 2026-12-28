@@ -178,7 +178,7 @@ class _BackupScreenState extends State<BackupScreen> {
     final hasPermission =
         await StoragePermissionHelper.ensureStoragePermission(context);
     if (!hasPermission || !mounted) return;
-    final dirPath = await FilePicker.getDirectoryPath();
+    final dirPath = await FilePicker.platform.getDirectoryPath();
     if (dirPath == null || dirPath.isEmpty || !mounted) return;
     await _addRuleAndPrompt(() => _vm.rules.addDirectory(dirPath));
   }

@@ -3,9 +3,8 @@
  * Description: Verification test confirming zero-copy DeviceFilePickerSheet integration and concurrency mutex locking.
  */
 
+import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
-// ignore: implementation_imports
-import 'package:file_picker/src/platform/file_picker_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,7 +21,7 @@ import 'package:telstorage/shared/widgets/device_file_picker/device_file_picker_
 import 'package:telstorage/shared/widgets/mobile_shell.dart';
 import 'package:telstorage/shared/widgets/mobile_shell/mobile_bottom_nav.dart';
 
-class MockThrowingFilePicker extends FilePickerPlatform {
+class MockThrowingFilePicker extends FilePicker {
   int totalCalls = 0;
 
   @override
@@ -32,17 +31,40 @@ class MockThrowingFilePicker extends FilePickerPlatform {
     FileType type = FileType.any,
     List<String>? allowedExtensions,
     Function(FilePickerStatus p1)? onFileLoading,
-    int compressionQuality = 0,
+    bool allowCompression = true,
+    int compressionQuality = 30,
     bool allowMultiple = false,
     bool withData = false,
     bool withReadStream = false,
     bool lockParentWindow = false,
     bool readSequential = false,
-    bool cancelUploadOnWindowBlur = true,
   }) async {
     totalCalls++;
     return null;
   }
+
+  @override
+  Future<bool?> clearTemporaryFiles() async => true;
+
+  @override
+  Future<String?> getDirectoryPath({
+    String? dialogTitle,
+    bool lockParentWindow = false,
+    String? initialDirectory,
+  }) async =>
+      null;
+
+  @override
+  Future<String?> saveFile({
+    String? dialogTitle,
+    String? fileName,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Uint8List? bytes,
+    bool lockParentWindow = false,
+  }) async =>
+      null;
 }
 
 class FakeBrowserBloc extends Cubit<BrowserState> implements BrowserBloc {
@@ -88,7 +110,6 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late MockThrowingFilePicker mockPicker;
-  late FilePickerPlatform originalPicker;
   late FakeBrowserBloc browserBloc;
   late FakeUploadBloc uploadBloc;
   late FakeHomeCubit homeCubit;
@@ -96,9 +117,8 @@ void main() {
 
   setUp(() {
     StoragePermissionHelper.permissionOverrideForTesting = true;
-    originalPicker = FilePickerPlatform.instance;
     mockPicker = MockThrowingFilePicker();
-    FilePickerPlatform.instance = mockPicker;
+    FilePicker.platform = mockPicker;
     browserBloc = FakeBrowserBloc();
     uploadBloc = FakeUploadBloc();
     homeCubit = FakeHomeCubit();
@@ -108,7 +128,6 @@ void main() {
   });
 
   tearDown(() {
-    FilePickerPlatform.instance = originalPicker;
     StoragePermissionHelper.permissionOverrideForTesting = null;
     ServiceLocator.instance.setInitializedForTesting(false);
   });
@@ -150,7 +169,7 @@ void main() {
     expect(find.byType(DeviceFilePickerSheet), findsOneWidget,
         reason: 'DeviceFilePickerSheet should be opened directly');
 
-    // Verify third-party FilePicker.pickFiles is NEVER called
+    // Verify third-party FilePicker.platform.pickFiles is NEVER called
     expect(mockPicker.totalCalls, 0,
         reason: 'External FilePicker.pickFiles should not be invoked');
 

@@ -27,7 +27,7 @@ dependencies:
   hive: ^2.2.3
 
   # File picking
-  file_picker: ^11.0.3
+  file_picker: ^10.3.11
 
   # Unique IDs
   uuid: ^4.7.0

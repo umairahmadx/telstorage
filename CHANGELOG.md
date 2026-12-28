@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Restored a running download's task status and pause control when it resumes from pause instead of showing it as pending in the queue.
 - Honoured web-share cancellation after a single-file upload completes, deleting the remote link and recording the job as cancelled instead of marking a cancelled share complete.
 - Stopped old-session sync and metadata timers during `ServiceLocator.reset()` and cancelled in-flight thumbnail requests, so a logged-out account's timers cannot process or flush the next account's queued work.
 - Made `TelegramRateLimiter.reset()` release the in-flight waiter and invalidate the old queue-processing loop, so logout/reset no longer leaves a request hanging or lets a stale loop race new requests.

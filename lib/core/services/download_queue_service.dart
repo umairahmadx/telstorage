@@ -182,11 +182,11 @@ class DownloadQueueService {
     await job.save();
     _activePauseTokens[fileId] = false;
     _activeCancellationTokens[fileId] = false;
-
+    final running = _runningFileIds.contains(fileId);
     TransferQueueService.instance.updateTask(
       fileId,
-      status: TransferStatus.pending,
-      currentStage: 'Waiting in queue…',
+      status: running ? TransferStatus.downloading : TransferStatus.pending,
+      currentStage: running ? 'Resuming download…' : 'Waiting in queue…',
     );
     _processQueue();
   }

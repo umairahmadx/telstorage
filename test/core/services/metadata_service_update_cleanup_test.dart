@@ -42,11 +42,11 @@ class _MemoryStorage extends FlutterSecureStorage {
   @override
   Future<String?> read(
           {required String key,
-          IOSOptions? iOptions,
+          dynamic iOptions,
           AndroidOptions? aOptions,
           LinuxOptions? lOptions,
           WebOptions? webOptions,
-          MacOsOptions? mOptions,
+          dynamic mOptions,
           WindowsOptions? wOptions}) async =>
       values[key];
 
@@ -54,11 +54,11 @@ class _MemoryStorage extends FlutterSecureStorage {
   Future<void> write(
       {required String key,
       required String? value,
-      IOSOptions? iOptions,
+      dynamic iOptions,
       AndroidOptions? aOptions,
       LinuxOptions? lOptions,
       WebOptions? webOptions,
-      MacOsOptions? mOptions,
+      dynamic mOptions,
       WindowsOptions? wOptions}) async {
     if (value != null) values[key] = value;
   }

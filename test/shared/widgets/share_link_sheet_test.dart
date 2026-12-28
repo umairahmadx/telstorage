@@ -247,6 +247,45 @@ void main() {
     });
 
     testWidgets(
+        'TC-07: progress exits and surfaces an error when no share job appears',
+        (tester) async {
+      final queue = _FakeWebShareQueue();
+      ServiceLocator.instance.setWebShareQueueForTesting(queue);
+      ServiceLocator.instance.setInitializedForTesting(true);
+      addTearDown(
+        () => ServiceLocator.instance.setInitializedForTesting(false),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: ShareLinkSheet(
+              file: testFile,
+              shareUrl: null,
+              onGenerateLink: (_, __, ___, ____) {},
+            ),
+          ),
+        ),
+      );
+
+      await tester.ensureVisible(find.text('Generate Secure Link'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Generate Secure Link'));
+      await tester.pump();
+      expect(find.text('Cancel Share'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pump();
+
+      expect(find.text('Cancel Share'), findsNothing);
+      expect(find.text('Generate Secure Link'), findsOneWidget);
+      expect(find.textContaining('Share could not be started'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 100));
+    });
+
+    testWidgets(
         'TC-06: selecting Unlimited downloads clears the max download quota',
         (tester) async {
       int? capturedMaxDownloads = 99;

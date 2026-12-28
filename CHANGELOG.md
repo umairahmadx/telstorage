@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Stopped the share sheet from polling forever when the expected share job never appears, returning to the config state with an error instead.
 - Stopped uploads cancelled while a payload or metadata request was completing from being committed, and cleaned up their uploaded remote messages and resume cache.
 - Restored a running download's task status and pause control when it resumes from pause instead of showing it as pending in the queue.
 - Honoured web-share cancellation after a single-file upload completes, deleting the remote link and recording the job as cancelled instead of marking a cancelled share complete.

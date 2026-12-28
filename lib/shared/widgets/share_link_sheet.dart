@@ -59,6 +59,7 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
   double _progress = 0.0;
   String _currentStage = 'Preparing secure link…';
   Timer? _progressPollTimer;
+  static const int _maxMissingSharePolls = 25;
 
   @override
   void initState() {
@@ -102,13 +103,25 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
 
   void _startProgressPolling() {
     _progressPollTimer?.cancel();
+    var missingPolls = 0;
     _progressPollTimer = Timer.periodic(const Duration(milliseconds: 400), (_) {
       if (!mounted) return;
       try {
-        if (!ServiceLocator.instance.isInitialized) return;
+        if (!ServiceLocator.instance.isInitialized) {
+          if (++missingPolls >= _maxMissingSharePolls) {
+            _handleShareJobUnavailable();
+          }
+          return;
+        }
         final job = ServiceLocator.instance.webShareQueue
             .getActiveShare(widget.file.fileId);
-        if (job == null) return;
+        if (job == null) {
+          if (++missingPolls >= _maxMissingSharePolls) {
+            _handleShareJobUnavailable();
+          }
+          return;
+        }
+        missingPolls = 0;
 
         if (job.isComplete && job.shareUrl != null) {
           _progressPollTimer?.cancel();
@@ -148,6 +161,23 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
         }
       } catch (_) {}
     });
+  }
+
+  void _handleShareJobUnavailable() {
+    _progressPollTimer?.cancel();
+    if (!mounted) return;
+    setState(() {
+      _isInProgress = false;
+      _hasActiveShare = false;
+    });
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: const Text('Share could not be started. Please try again.'),
+        backgroundColor:
+            Theme.of(context).extension<AppColorsExtension>()?.error,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   @override

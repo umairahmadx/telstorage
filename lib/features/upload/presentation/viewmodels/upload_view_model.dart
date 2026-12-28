@@ -230,9 +230,9 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
     if (index >= 0) {
       final removed = _queue.removeAt(index);
       await removed.cleanupCacheFile();
+      if (_totalCount > 0) _totalCount--;
     }
     TransferQueueService.instance.cancelTask(event.taskId);
-    if (_totalCount > 0) _totalCount--;
     if (_isWaitingForNetwork && _queue.isEmpty && _activeWorkers == 0) {
       _isWaitingForNetwork = false;
       _safeAdd(ProcessNextUpload());

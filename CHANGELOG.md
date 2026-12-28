@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Kept the upload progress total accurate when cancelling an in-flight upload, so the next queued upload in the same batch is not shown with an out-of-range progress count.
 - Kept a web folder ZIP export cancelled while the browser save was starting in the cancelled state instead of overwriting it as completed.
 - Restored architecture guardrail compliance in the adaptive desktop UI by resolving breadcrumbs and upload actions through the browser/home layers and keeping the shared shell free of new feature dependencies.
 - Kept edits typed while a document save is in flight marked as unsaved with the saved snapshot content, instead of treating the newer text as saved and leaving the editor read-only.

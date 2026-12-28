@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Waited for cache-limit enforcement to finish after caching a full-resolution image, so eviction completes before the download reports ready and tests do not race temporary-directory cleanup.
 - Rejected empty or whitespace-only directory paths when adding a backup source, instead of creating a rule pointing at `.`.
 - Notified cache listeners after caching full-resolution images and after LRU eviction removes cached files, so cache stats and settings cards refresh consistently.
 - Notified cache listeners after clearing thumbnail or temporary-transfer caches on native targets, matching the other cache partitions so cache stats and cards refresh consistently.

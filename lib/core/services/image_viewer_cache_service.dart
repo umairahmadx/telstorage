@@ -317,8 +317,8 @@ class ImageViewerCacheService {
           targetFile.setLastModifiedSync(DateTime.now());
         } catch (_) {}
 
-        // Enforce user-defined cache budget in the background
-        AppCacheManager.instance.enforceCacheLimit();
+        // Enforce user-defined cache budget before reporting completion
+        await AppCacheManager.instance.enforceCacheLimit();
         AppCacheManager.instance.notifyCacheChanged();
 
         AppLogger.i(

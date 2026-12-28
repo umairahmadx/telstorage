@@ -234,6 +234,13 @@ class TransferQueueService {
     return tasks[index].status == TransferStatus.cancelled;
   }
 
+  /// Throws when [id] has been cancelled, guarding async pipeline stages.
+  void throwIfCancelled(String id) {
+    if (isCancelled(id)) {
+      throw Exception('Transfer cancelled by user');
+    }
+  }
+
   void _updateNotification() {
     final active = activeTasks;
     NotificationService.instance.updateTransferNotification(active);

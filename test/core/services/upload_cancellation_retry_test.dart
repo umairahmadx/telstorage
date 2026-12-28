@@ -18,8 +18,13 @@ import 'package:telstorage/core/services/upload_service.dart';
 import 'package:telstorage/core/utils/connectivity.dart';
 
 class _FakeHiveService extends Fake implements HiveService {
+  final List<FileRecord> saved = [];
+
   @override
-  List<FileRecord> get allFiles => const [];
+  List<FileRecord> get allFiles => saved;
+
+  @override
+  Future<void> saveFile(FileRecord file) async => saved.add(file);
 }
 
 class _FakeMetadataService extends Fake implements MetadataService {}
@@ -42,6 +47,36 @@ class _CancellingTelegramService extends Fake implements TelegramService {
       status: TransferStatus.cancelled,
     );
     throw Exception('Upload cancelled by user');
+  }
+}
+
+class _CancelAfterPayloadUploadTelegram extends Fake
+    implements TelegramService {
+  _CancelAfterPayloadUploadTelegram(this.taskId);
+
+  final String taskId;
+  int uploadCalls = 0;
+  final List<int> deletedMessageIds = [];
+
+  @override
+  Future<Map<String, dynamic>> uploadBytesWithFileId(
+    Uint8List bytes,
+    String filename, {
+    void Function(int sent, int total)? onSendProgress,
+  }) async {
+    uploadCalls++;
+    if (uploadCalls == 2) {
+      TransferQueueService.instance.updateTask(
+        taskId,
+        status: TransferStatus.cancelled,
+      );
+    }
+    return {'message_id': uploadCalls, 'file_id': 'file_$uploadCalls'};
+  }
+
+  @override
+  Future<void> deleteMessages(List<int> messageIds) async {
+    deletedMessageIds.addAll(messageIds);
   }
 }
 
@@ -83,6 +118,49 @@ void main() {
     expect((result as Failure<Map<String, dynamic>>).failure,
         isA<CancelledFailure>());
     expect(telegram.uploadCalls, equals(1));
+  });
+
+  test('cancellation after payload upload stops before metadata commit',
+      () async {
+    Connectivity.mockConnectionStatus = true;
+    const taskId = 'cancel_after_payload';
+    TransferQueueService.instance.addTask(
+      TransferTask(
+        id: taskId,
+        name: 'blob.bin',
+        type: TransferType.upload,
+        sizeMb: 0.001,
+        addedAt: DateTime.now(),
+        status: TransferStatus.uploading,
+      ),
+    );
+    final telegram = _CancelAfterPayloadUploadTelegram(taskId);
+    final hive = _FakeHiveService();
+    final service = UploadService(
+      telegram,
+      _FakeMetadataService(),
+      hive,
+    );
+
+    final result = await service.uploadFile(
+      Uint8List.fromList([1, 2, 3, 4]),
+      'blob.bin',
+      null,
+      (_, __) {},
+      taskId: taskId,
+      precomputedThumbnailBytes: Uint8List.fromList([5, 6, 7]),
+      thumbnailExtension: 'jpg',
+    );
+
+    expect(result, isA<Failure<Map<String, dynamic>>>());
+    expect((result as Failure<Map<String, dynamic>>).failure,
+        isA<CancelledFailure>());
+    expect(telegram.uploadCalls, equals(2));
+    expect(telegram.deletedMessageIds, containsAll([1, 2]));
+    expect(hive.saved, isEmpty);
+    final task = TransferQueueService.instance.tasks
+        .firstWhere((task) => task.id == taskId);
+    expect(task.status, equals(TransferStatus.cancelled));
   });
 
   test('retryTelegramRequest does not retry cancellation exceptions', () async {

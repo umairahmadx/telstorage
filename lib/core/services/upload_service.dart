@@ -38,6 +38,8 @@ import 'video_stream_server.dart';
 import 'upload_dedupe.dart';
 import 'upload_service_contract.dart';
 import 'upload_batch_sync.dart';
+import 'upload_cancel_cleanup.dart';
+import 'upload_retry.dart';
 
 /// Handles chunked and streaming uploads to Telegram with non-blocking hashing and STORE ZIP packaging.
 class UploadService implements UploadServiceContract {
@@ -48,21 +50,6 @@ class UploadService implements UploadServiceContract {
   UploadService(this._telegram, this._metadata, this._hive);
 
   static const int _partSize = AppConstants.chunkSizeBytes; // 19 MB
-
-  Future<T> _withRetry<T>(Future<T> Function() fn,
-      {int maxAttempts = 3}) async {
-    for (int attempt = 1;; attempt++) {
-      try {
-        return await fn();
-      } catch (e) {
-        if (e.toString().contains('cancelled by user')) rethrow;
-        if (attempt >= maxAttempts) rethrow;
-        AppLogger.w('Upload attempt $attempt failed ($e), retrying…',
-            tag: 'UploadService');
-        await Future.delayed(Duration(seconds: 1 << (attempt - 1)));
-      }
-    }
-  }
 
   /// Posts a completed-upload notification with the shared actions.
   Future<void> _notifyComplete({
@@ -102,6 +89,9 @@ class UploadService implements UploadServiceContract {
     return await TransferConcurrencyCoordinator.instance.runGuarded(() async {
       String? transferId;
       String? fileHash, activeResumeKey;
+      final uploadedMessageIds = <int>[];
+      int? uploadedThumbnailMessageId;
+      int? uploadedMetadataMessageId;
       try {
         AppLogger.d('Starting upload for: $name', tag: 'UploadService');
 
@@ -234,6 +224,7 @@ class UploadService implements UploadServiceContract {
                 await resume.saveThumbnailFileId(resumeKey, thumbnailFileId);
               }
               if (thumbnailMessageId != null) {
+                uploadedThumbnailMessageId = thumbnailMessageId;
                 await resume.saveThumbnailMessageId(
                     resumeKey, thumbnailMessageId);
               }
@@ -252,7 +243,7 @@ class UploadService implements UploadServiceContract {
           AppLogger.d('Small file — uploading directly', tag: 'UploadService');
 
           final uploadPayload = bytes ?? await readFileBytes(filePath!);
-          final result = await _withRetry(
+          final result = await retryUpload(
             () => _telegram.uploadBytesWithFileId(
               uploadPayload,
               name,
@@ -264,9 +255,11 @@ class UploadService implements UploadServiceContract {
               },
             ),
           );
+          final messageId = result['message_id'] as int;
+          uploadedMessageIds.add(messageId);
           chunkInfos.add(ChunkInfo(
             index: 1,
-            messageId: result['message_id'] as int,
+            messageId: messageId,
             fileId: result['file_id'] as String,
             sizeMb: sizeMb,
             partName: name,
@@ -339,7 +332,7 @@ class UploadService implements UploadServiceContract {
                 'Part $chunkIndex/$totalParts: "$partName" (${(partBytes.length / 1048576).toStringAsFixed(2)} MB)',
                 tag: 'UploadService');
 
-            final result = await _withRetry(
+            final result = await retryUpload(
               () => _telegram.uploadBytesWithFileId(
                 partBytes,
                 partName,
@@ -353,9 +346,11 @@ class UploadService implements UploadServiceContract {
             );
             uploadedBytesBefore += partBytes.length;
 
+            final messageId = result['message_id'] as int;
+            uploadedMessageIds.add(messageId);
             final chunkInfo = ChunkInfo(
               index: chunkIndex,
-              messageId: result['message_id'] as int,
+              messageId: messageId,
               fileId: result['file_id'] as String,
               sizeMb: partBytes.length / 1048576,
               partName: partName,
@@ -372,6 +367,7 @@ class UploadService implements UploadServiceContract {
           }
         }
 
+        TransferQueueService.instance.throwIfCancelled(fileId);
         // ── Step 3: Upload per-file metadata JSON ─────────────────────────────
         internalOnProgress(0.92, 'Saving file index…');
         final fileMeta = <String, dynamic>{
@@ -390,11 +386,14 @@ class UploadService implements UploadServiceContract {
         };
 
         final metaBytes = Uint8List.fromList(utf8.encode(jsonEncode(fileMeta)));
-        final metaResult = await _withRetry(
+        final metaResult = await retryUpload(
           () => _telegram.uploadBytesWithFileId(metaBytes, '$fileId.json'),
         );
-        fileMeta['metadata_message_id'] = metaResult['message_id'] as int;
+        final metaMessageId = metaResult['message_id'] as int;
+        uploadedMetadataMessageId = metaMessageId;
+        fileMeta['metadata_message_id'] = metaMessageId;
         fileMeta['metadata_file_id'] = metaResult['file_id'] as String;
+        TransferQueueService.instance.throwIfCancelled(fileId);
 
         // ── Step 4: Save to local Hive + batch or single metadata update ──────
         internalOnProgress(0.96, 'Updating storage index…');
@@ -455,16 +454,17 @@ class UploadService implements UploadServiceContract {
         final wasCancelled = transferId != null &&
             TransferQueueService.instance.isCancelled(transferId);
         if (wasCancelled) {
-          try {
-            if (activeResumeKey != null) {
-              await ChunkResumeService.instance.clearFileCache(activeResumeKey);
-            }
-            if (fileHash != null &&
-                fileHash.isNotEmpty &&
-                fileHash != activeResumeKey) {
-              await ChunkResumeService.instance.clearFileCache(fileHash);
-            }
-          } catch (_) {}
+          await cleanupCancelledUpload(
+            telegram: _telegram,
+            messageIds: [
+              if (uploadedThumbnailMessageId != null)
+                uploadedThumbnailMessageId,
+              ...uploadedMessageIds,
+              if (uploadedMetadataMessageId != null) uploadedMetadataMessageId,
+            ],
+            activeResumeKey: activeResumeKey,
+            fileHash: fileHash,
+          );
         }
         if (transferId != null) {
           TransferQueueService.instance.updateTask(transferId,

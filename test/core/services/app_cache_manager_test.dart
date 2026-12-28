@@ -130,6 +130,48 @@ void main() {
       }
     });
 
+    test('clearThumbnailCache and clearTempCache notify cache listeners',
+        () async {
+      final dir = Directory.systemTemp.createTempSync('app_cache_notify_test_');
+      try {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (MethodCall methodCall) async => dir.path,
+        );
+        final thumbDir = Directory('${dir.path}/thumbnails')..createSync();
+        final videoThumbDir = Directory('${dir.path}/video_thumbs')
+          ..createSync();
+        File('${thumbDir.path}/thumb.jpg').writeAsStringSync('thumb');
+        File('${videoThumbDir.path}/video.jpg').writeAsStringSync('thumb');
+        final ownedTemp = File('${dir.path}/telstorage_cached_tmp.bin')
+          ..writeAsStringSync('tmp');
+        final before = AppCacheManager.instance.cacheChangeNotifier.value;
+
+        await AppCacheManager.instance.clearThumbnailCache();
+        expect(thumbDir.existsSync(), isFalse);
+        expect(videoThumbDir.existsSync(), isFalse);
+        expect(
+          AppCacheManager.instance.cacheChangeNotifier.value,
+          equals(before + 1),
+        );
+
+        await AppCacheManager.instance.clearTempCache();
+        expect(ownedTemp.existsSync(), isFalse);
+        expect(
+          AppCacheManager.instance.cacheChangeNotifier.value,
+          equals(before + 2),
+        );
+      } finally {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (MethodCall methodCall) async => Directory.systemTemp.path,
+        );
+      }
+    });
+
     test('clearTempCache removes only app-owned temp entries', () async {
       final dir = Directory.systemTemp.createTempSync('app_cache_clear_test_');
       try {

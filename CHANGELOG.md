@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Notified cache listeners after clearing thumbnail or temporary-transfer caches on native targets, matching the other cache partitions so cache stats and cards refresh consistently.
 - Preserved a failed metadata flush's pending file addition and merged any newer rename/move update into it, instead of dropping the addition's file count and category totals on retry.
 - Ignored picked local lyrics when the audio player switched tracks while the picker was open, instead of showing the previous track's lyrics on the new track.
 - Removed a download's finalized file when cancellation arrives during the final save step instead of leaving an untracked file on disk.

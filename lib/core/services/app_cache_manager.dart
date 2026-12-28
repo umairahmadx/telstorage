@@ -287,6 +287,7 @@ class AppCacheManager {
       if (thumbDir.existsSync()) thumbDir.deleteSync(recursive: true);
       if (videoThumbDir.existsSync()) videoThumbDir.deleteSync(recursive: true);
 
+      notifyCacheChanged();
       AppLogger.i('Thumbnail cache partition cleared', tag: 'AppCacheManager');
     } catch (e) {
       AppLogger.e('Error clearing thumbnail cache: $e', tag: 'AppCacheManager');
@@ -335,6 +336,7 @@ class AppCacheManager {
         }
       }
       await VideoChunkCacheManager.instance.clearVideoCache();
+      notifyCacheChanged();
       AppLogger.i('Temporary chunk cache cleared', tag: 'AppCacheManager');
     } catch (e) {
       AppLogger.e('Error clearing temp cache: $e', tag: 'AppCacheManager');

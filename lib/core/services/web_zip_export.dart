@@ -149,6 +149,9 @@ abstract final class WebZipExport {
         subpath: 'zip',
       );
       if (!saveResult.success) throw Exception(saveResult.message);
+      if (ZipArchiveService.isTaskCancelled(taskId)) {
+        throw Exception('Share or export cancelled by user');
+      }
 
       if (ServiceLocator.instance.isInitialized) {
         await ServiceLocator.instance.downloadQueue.addOrUpdateZipJob(

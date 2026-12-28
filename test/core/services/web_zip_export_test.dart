@@ -50,6 +50,35 @@ class _FakeDownloadService implements DownloadServiceContract {
       throw UnimplementedError();
 }
 
+class _CancelOnSaveDownloadService extends _FakeDownloadService {
+  final String folderId;
+
+  _CancelOnSaveDownloadService(this.folderId);
+
+  @override
+  Future<SaveResult> saveAndOpen(
+    Uint8List bytes,
+    String filename, {
+    String? subpath,
+    DownloadConflictPolicy policy = DownloadConflictPolicy.overwrite,
+  }) async {
+    final prefix = 'zip_${folderId}_';
+    for (final task in TransferQueueService.instance.tasks) {
+      if (task.id.startsWith(prefix)) {
+        TransferQueueService.instance.updateTask(
+          task.id,
+          status: TransferStatus.cancelled,
+        );
+      }
+    }
+    return const SaveResult(
+      savedPath: 'web_download.zip',
+      message: 'Download started',
+      success: true,
+    );
+  }
+}
+
 FileRecord _record(String name) => FileRecord(
       fileId: name,
       name: name,
@@ -151,5 +180,32 @@ void main() {
       ),
       throwsA(isA<Exception>()),
     );
+  });
+
+  test('cancellation during browser save keeps the export cancelled', () async {
+    final folder = FolderRecord(
+      id: 'cancel-save-folder',
+      name: 'Cancelled Folder',
+      createdAt: DateTime(2026, 1, 1),
+    );
+
+    final result = await WebZipExport.exportFolderAsZip(
+      folder: folder,
+      items: [
+        FolderFileItem(
+          file: _record('a.txt'),
+          relativePath: 'a.txt',
+          subpath: '',
+        ),
+      ],
+      downloadService: _CancelOnSaveDownloadService(folder.id),
+    );
+
+    expect(result, isNull);
+    final tasks = TransferQueueService.instance.tasks
+        .where((t) => t.id.startsWith('zip_${folder.id}_'))
+        .toList();
+    expect(tasks, hasLength(1));
+    expect(tasks.single.status, equals(TransferStatus.cancelled));
   });
 }

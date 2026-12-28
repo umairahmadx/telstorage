@@ -89,7 +89,7 @@ dependencies:
 
   # PDF Rendering
   pdfx: ^2.11.1
-  pdfrx: ^2.2.24
+  pdfrx: 2.4.8
 
   # Text & Code Editing
   re_editor: ^0.10.0

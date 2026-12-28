@@ -8,10 +8,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:telstorage/core/constants/app_constants.dart';
 import 'package:telstorage/core/models/file_record.dart';
+import 'package:telstorage/core/models/folder_record.dart';
 import 'package:telstorage/core/services/backup_restore_service.dart';
 import 'package:telstorage/core/services/document_viewer_cache_service.dart';
 import 'package:telstorage/core/services/image_viewer_cache_service.dart';
-import 'package:telstorage/core/services/service_locator.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
 import 'package:telstorage/features/viewer/presentation/screens/audio_player/audio_player_screen.dart';
 import 'package:telstorage/features/viewer/presentation/screens/document_viewer/document_viewer_screen.dart';
@@ -66,28 +66,25 @@ abstract final class BrowserScreenHelpers {
   }
 
   /// Whether the current folder sits inside a root `Backup` tree.
-  static bool canRestoreFromCurrentFolder(BrowserState state) {
+  static bool canRestoreFromCurrentFolder(
+    BrowserState state, {
+    required List<FolderRecord> allFolders,
+  }) {
     final folderId = state.currentFolderId;
     if (folderId == null) return false;
-    try {
-      final allFolders =
-          ServiceLocator.instance.storageRepository.currentFolders;
-      return backupSourceNameForFolder(
-            folderId: folderId,
-            allFolders: allFolders,
-          ) !=
-          null;
-    } catch (_) {
-      return backupSourceNameForFolder(
-            folderId: folderId,
-            allFolders: state.folders,
-          ) !=
-          null;
-    }
+    return backupSourceNameForFolder(
+          folderId: folderId,
+          allFolders: allFolders,
+        ) !=
+        null;
   }
 
   /// Builds the batch multi-selection action bar for [state].
-  static Widget buildBatchBar(BuildContext context, BrowserState state) {
+  static Widget buildBatchBar(
+    BuildContext context,
+    BrowserState state, {
+    required List<FolderRecord> allFolders,
+  }) {
     final visibleFolderIds = state.folders.map((f) => f.id).toSet();
     final visibleFileIds = state.files.map((f) => f.fileId).toSet();
     final totalVisible = visibleFolderIds.length + visibleFileIds.length;
@@ -105,7 +102,10 @@ abstract final class BrowserScreenHelpers {
           .read<BrowserBloc>()
           .add(ToggleSelectAll(selectAll: !isAllSelected)),
       onDownload: () => BrowserBatchActions.handleBatchDownload(context, state),
-      onRestore: canRestoreFromCurrentFolder(state)
+      onRestore: canRestoreFromCurrentFolder(
+        state,
+        allFolders: allFolders,
+      )
           ? () => BrowserBatchActions.handleBatchRestore(context, state)
           : null,
       onDelete: () => BrowserBatchActions.handleBatchDelete(context, state),

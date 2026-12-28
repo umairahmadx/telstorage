@@ -66,6 +66,29 @@ abstract final class BrowserFilterHelper {
     );
   }
 
+  /// Resolves the root-to-[folderId] ancestor chain using [repository].
+  static List<FolderRecord> resolveBreadcrumbs(
+    StorageRepositoryContract repository,
+    String? folderId,
+  ) {
+    if (folderId == null) return const [];
+    final chain = <FolderRecord>[];
+    final visited = <String>{};
+    String? cursor = folderId;
+    while (cursor != null && visited.add(cursor)) {
+      FolderRecord? folder;
+      try {
+        folder = repository.getFolder(cursor);
+      } catch (_) {
+        folder = null;
+      }
+      if (folder == null) break;
+      chain.add(folder);
+      cursor = folder.parentId;
+    }
+    return chain.reversed.toList();
+  }
+
   /// Sorts folders and files based on criteria and sort order.
   static void sortItems(
     List<FolderRecord> folders,

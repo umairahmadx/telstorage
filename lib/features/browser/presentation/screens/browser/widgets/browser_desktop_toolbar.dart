@@ -5,7 +5,6 @@
 
 import 'package:flutter/material.dart';
 import 'package:telstorage/core/models/folder_record.dart';
-import 'package:telstorage/core/services/service_locator.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
 import 'package:telstorage/shared/widgets/adaptive/desktop_page_header.dart';
 import 'package:telstorage/shared/widgets/app_search_field.dart';
@@ -15,6 +14,9 @@ import '../viewmodel/browser_view_model.dart';
 class BrowserDesktopToolbar extends StatelessWidget {
   /// Current BrowserState.
   final BrowserState state;
+
+  /// Resolved root-to-current ancestor breadcrumb chain.
+  final List<FolderRecord> breadcrumbs;
 
   /// Optional locked category when screen was opened directly for a category.
   final String? fixedCategory;
@@ -47,6 +49,7 @@ class BrowserDesktopToolbar extends StatelessWidget {
   const BrowserDesktopToolbar({
     super.key,
     required this.state,
+    required this.breadcrumbs,
     this.fixedCategory,
     required this.searchCtrl,
     this.showInspectorToggle = false,
@@ -58,32 +61,9 @@ class BrowserDesktopToolbar extends StatelessWidget {
     required this.onToggleInspector,
   });
 
-  /// Resolves ancestor breadcrumb chain from root to [folderId].
-  List<FolderRecord> _resolveBreadcrumbs(String? folderId) {
-    if (folderId == null || !ServiceLocator.instance.isInitialized) {
-      return const [];
-    }
-    final chain = <FolderRecord>[];
-    final visited = <String>{};
-    String? cursor = folderId;
-    while (cursor != null && visited.add(cursor)) {
-      FolderRecord? folder;
-      try {
-        folder = ServiceLocator.instance.storageRepository.getFolder(cursor);
-      } catch (_) {
-        folder = null;
-      }
-      if (folder == null) break;
-      chain.add(folder);
-      cursor = folder.parentId;
-    }
-    return chain.reversed.toList();
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColorsExtension>()!;
-    final breadcrumbs = _resolveBreadcrumbs(state.currentFolderId);
     final rootLabel = fixedCategory != null
         ? '${fixedCategory![0].toUpperCase()}${fixedCategory!.substring(1)}'
         : (state.category != null

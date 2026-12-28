@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:telstorage/core/models/file_record.dart';
+import 'package:telstorage/core/models/folder_record.dart';
 import 'package:telstorage/core/services/service_locator.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
 import 'package:telstorage/shared/widgets/adaptive/app_breakpoints.dart';
@@ -16,6 +17,7 @@ import 'package:telstorage/shared/widgets/dialogs/app_dialogs.dart';
 import 'package:telstorage/shared/widgets/feedback/app_empty_state.dart';
 import 'package:telstorage/shared/widgets/mobile_shell.dart';
 import 'viewmodel/browser_view_model.dart';
+import 'viewmodel/browser_filter_helper.dart';
 import 'widgets/browser_desktop_toolbar.dart';
 import 'widgets/browser_dialogs.dart';
 import 'widgets/browser_floating_clipboard_bar.dart';
@@ -204,6 +206,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 if (isDesktopChrome)
                   BrowserDesktopToolbar(
                     state: state,
+                    breadcrumbs: _resolveBreadcrumbs(state.currentFolderId),
                     fixedCategory: widget.category,
                     searchCtrl: _searchCtrl,
                     showInspectorToggle: isLargeDesktop,
@@ -293,6 +296,29 @@ class _BrowserScreenState extends State<BrowserScreen> {
     return null;
   }
 
+  /// Resolves all known folders from storage for hierarchy checks.
+  List<FolderRecord> _resolveAllFolders() {
+    try {
+      return ServiceLocator.instance.storageRepository.currentFolders;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Resolves root-to-[folderId] ancestor chain for desktop breadcrumbs.
+  List<FolderRecord> _resolveBreadcrumbs(String? folderId) {
+    if (folderId == null) return const [];
+    try {
+      if (!ServiceLocator.instance.isInitialized) return const [];
+      return BrowserFilterHelper.resolveBreadcrumbs(
+        ServiceLocator.instance.storageRepository,
+        folderId,
+      );
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// Keeps inspector record synced with updated file list in state.
   FileRecord? _resolveInspectedFile(BrowserState state) {
     final target = _inspectedFile;
@@ -334,7 +360,11 @@ class _BrowserScreenState extends State<BrowserScreen> {
                   : _buildContent(state, isExpanded: isExpanded),
             ),
             if (state.isMultiSelect)
-              BrowserScreenHelpers.buildBatchBar(context, state),
+              BrowserScreenHelpers.buildBatchBar(
+                context,
+                state,
+                allFolders: _resolveAllFolders(),
+              ),
           ],
         ),
         if (state.hasClipboard)

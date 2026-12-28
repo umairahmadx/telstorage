@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Restored architecture guardrail compliance in the adaptive desktop UI by resolving breadcrumbs and upload actions through the browser/home layers and keeping the shared shell free of new feature dependencies.
 - Kept edits typed while a document save is in flight marked as unsaved with the saved snapshot content, instead of treating the newer text as saved and leaving the editor read-only.
 - Recorded the image that was actually saved when a save completes after the viewer swipes to another image, instead of marking the newly active image as saved.
 - Preserved every diagnostic log emitted during the same frame in the Error Logs view instead of letting stale post-frame snapshots overwrite earlier records.

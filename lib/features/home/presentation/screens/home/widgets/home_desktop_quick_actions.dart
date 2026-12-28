@@ -5,12 +5,11 @@
 
 import 'package:flutter/material.dart';
 import 'package:telstorage/core/navigation/navigation_intent.dart';
-import 'package:telstorage/core/services/service_locator.dart';
 import 'package:telstorage/core/theme/app_icons.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
 import 'package:telstorage/core/utils/platform_support.dart';
+import 'package:telstorage/features/upload/presentation/viewmodels/upload_file_picker_helper.dart';
 import 'package:telstorage/shared/widgets/app_surface_card.dart';
-import 'package:telstorage/shared/widgets/mobile_shell/mobile_shell_actions.dart';
 import '../viewmodel/home_view_model.dart';
 
 /// Quick actions Bento card displayed alongside storage overview on desktop HomeScreen.
@@ -18,8 +17,15 @@ class HomeDesktopQuickActions extends StatelessWidget {
   /// Current HomeState used for sync status display.
   final HomeState state;
 
+  /// Navigation callback supplied by the owning screen.
+  final ValueChanged<AppDestination> onNavigate;
+
   /// Constructs HomeDesktopQuickActions.
-  const HomeDesktopQuickActions({super.key, required this.state});
+  const HomeDesktopQuickActions({
+    super.key,
+    required this.state,
+    required this.onNavigate,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -80,8 +86,7 @@ class HomeDesktopQuickActions extends StatelessWidget {
                 child: _QuickActionTile(
                   icon: AppIcons.navFiles,
                   label: 'Browse Files',
-                  onTap: () => ServiceLocator.instance.navigation
-                      .navigateTo(AppDestination.files),
+                  onTap: () => onNavigate(AppDestination.files),
                 ),
               ),
               const SizedBox(width: 10),
@@ -89,8 +94,7 @@ class HomeDesktopQuickActions extends StatelessWidget {
                 child: _QuickActionTile(
                   icon: AppIcons.navTransfer,
                   label: 'Transfers',
-                  onTap: () => ServiceLocator.instance.navigation
-                      .navigateTo(AppDestination.transferDownloads),
+                  onTap: () => onNavigate(AppDestination.transferDownloads),
                 ),
               ),
             ],

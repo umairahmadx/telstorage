@@ -333,8 +333,12 @@ class _HomeScreenState extends State<HomeScreen> {
                                   const SizedBox(width: 20),
                                   Expanded(
                                     flex: 2,
-                                    child:
-                                        HomeDesktopQuickActions(state: state),
+                                    child: HomeDesktopQuickActions(
+                                      state: state,
+                                      onNavigate: (destination) =>
+                                          ServiceLocator.instance.navigation
+                                              .navigateTo(destination),
+                                    ),
                                   ),
                                 ],
                               )

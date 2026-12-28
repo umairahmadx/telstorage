@@ -23,18 +23,17 @@ import '../../features/browser/presentation/screens/browser/browser_screen.dart'
 import '../../features/browser/presentation/screens/browser/viewmodel/browser_view_model.dart';
 import '../../features/downloads/presentation/screens/downloads/downloads_screen.dart';
 import '../../features/home/presentation/screens/home/home_screen.dart';
-import '../../features/home/presentation/screens/home/viewmodel/home_view_model.dart';
 import '../../features/settings/presentation/screens/settings/settings_screen.dart';
 import '../../features/upload/presentation/viewmodels/incoming_share_destination_sheet.dart';
 import '../../features/upload/presentation/viewmodels/incoming_share_service.dart';
 import '../../features/upload/presentation/viewmodels/incoming_share_file_stub.dart'
     if (dart.library.io) '../../features/upload/presentation/viewmodels/incoming_share_file_native.dart';
+import '../../features/upload/presentation/viewmodels/upload_file_picker_helper.dart';
 import '../../features/upload/presentation/viewmodels/upload_view_model.dart';
 import 'adaptive/app_breakpoints.dart';
 import 'app_drawer.dart';
 import 'mobile_shell/desktop_sidebar.dart';
 import 'mobile_shell/mobile_bottom_nav.dart';
-import 'mobile_shell/mobile_shell_actions.dart';
 import 'mobile_shell/mobile_shell_notification_handler.dart';
 import 'tab_visibility_scope.dart';
 
@@ -317,13 +316,50 @@ class MobileShellState extends State<MobileShell> {
     MobileShellActions.showAddMenu(context, currentIndex: _currentIndex);
   }
 
-  /// Safely reads current cloud storage usage from HomeCubit if available.
-  double _readStorageUsedMb(BuildContext context) {
+  /// Reads current cloud storage usage from the local index when available.
+  double _readStorageUsedMb() {
     try {
-      return context.watch<HomeCubit>().state.storageUsedMb;
+      if (!ServiceLocator.instance.isInitialized) return 0;
+      return ServiceLocator.instance.hive.totalSizeMb;
     } catch (_) {
       return 0;
     }
+  }
+
+  /// Builds the desktop sidebar with live storage usage updates.
+  Widget _buildDesktopSidebar(
+    BuildContext context, {
+    required int activeTransferTab,
+    required String? activeCategory,
+    required bool isSidebarExpanded,
+  }) {
+    Widget buildSidebar() => DesktopSidebar(
+          currentIndex: _currentIndex,
+          activeTransferTab: activeTransferTab,
+          activeCategory: activeCategory,
+          isExpanded: isSidebarExpanded,
+          storageUsedMb: _readStorageUsedMb(),
+          onTabSelected: switchTab,
+          onDestinationSelected: (destination) {
+            if (destination == AppDestination.files) {
+              context.read<BrowserBloc>().add(LoadDirectory());
+            }
+            ServiceLocator.instance.navigation.navigateTo(destination);
+          },
+          onCategorySelected: _openCategory,
+          onToggleExpanded: () => setState(() {
+            _sidebarExpandedOverride = !isSidebarExpanded;
+          }),
+        );
+    try {
+      if (ServiceLocator.instance.isInitialized) {
+        return ValueListenableBuilder(
+          valueListenable: ServiceLocator.instance.hive.filesListenable,
+          builder: (_, __, ___) => buildSidebar(),
+        );
+      }
+    } catch (_) {}
+    return buildSidebar();
   }
 
   /// Safely reads active category filter from BrowserBloc if available.
@@ -350,7 +386,6 @@ class MobileShellState extends State<MobileShell> {
         : (_currentIndex == 2 ? 0 : _currentIndex);
     final activeTransferTab =
         ServiceLocator.instance.navigation.lastTransferTab;
-    final storageUsedMb = _readStorageUsedMb(context);
     final activeCategory = _readActiveCategory(context);
 
     return LayoutBuilder(
@@ -396,24 +431,11 @@ class MobileShellState extends State<MobileShell> {
             body: useDesktopChrome
                 ? Row(
                     children: [
-                      DesktopSidebar(
-                        currentIndex: _currentIndex,
+                      _buildDesktopSidebar(
+                        context,
                         activeTransferTab: activeTransferTab,
                         activeCategory: activeCategory,
-                        isExpanded: isSidebarExpanded,
-                        storageUsedMb: storageUsedMb,
-                        onTabSelected: switchTab,
-                        onDestinationSelected: (destination) {
-                          if (destination == AppDestination.files) {
-                            context.read<BrowserBloc>().add(LoadDirectory());
-                          }
-                          ServiceLocator.instance.navigation
-                              .navigateTo(destination);
-                        },
-                        onCategorySelected: _openCategory,
-                        onToggleExpanded: () => setState(() {
-                          _sidebarExpandedOverride = !isSidebarExpanded;
-                        }),
+                        isSidebarExpanded: isSidebarExpanded,
                       ),
                       VerticalDivider(
                         width: 1,

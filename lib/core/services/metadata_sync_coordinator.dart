@@ -387,13 +387,17 @@ class MetadataSyncCoordinator {
   ) {
     for (final addition in additions) {
       final id = addition['file_id'] as String?;
-      if (id == null ||
-          _pendingAdditions.containsKey(id) ||
-          _pendingRemovals.containsKey(id) ||
-          _pendingUpdates.containsKey(id)) {
+      if (id == null) continue;
+      final pendingUpdate = _pendingUpdates.remove(id);
+      if (_pendingRemovals.containsKey(id) ||
+          _pendingAdditions.containsKey(id)) {
         continue;
       }
-      _pendingAdditions[id] = addition;
+      final merged = Map<String, dynamic>.from(addition);
+      if (pendingUpdate != null) {
+        _mergeRefIntoAddition(merged, pendingUpdate.ref);
+      }
+      _pendingAdditions[id] = merged;
     }
     for (final removal in removals) {
       final id = removal.fileId;
@@ -412,6 +416,26 @@ class MetadataSyncCoordinator {
         continue;
       }
       _pendingUpdates[id] = update;
+    }
+  }
+
+  void _mergeRefIntoAddition(
+    Map<String, dynamic> addition,
+    FileRef ref,
+  ) {
+    addition['name'] = ref.name;
+    addition['folder_id'] = ref.folderId;
+    addition['metadata_file_id'] = ref.metaFileId;
+    if (ref.sizeMb != null) addition['size_mb'] = ref.sizeMb;
+    if (ref.mimeType != null) addition['mime_type'] = ref.mimeType;
+    if (ref.uploadedAt != null) addition['uploaded_at'] = ref.uploadedAt;
+    if (ref.chunkCount != null) addition['chunk_count'] = ref.chunkCount;
+    if (ref.sha256 != null) addition['sha256'] = ref.sha256;
+    if (ref.metadataMessageId != null) {
+      addition['metadata_message_id'] = ref.metadataMessageId;
+    }
+    if (ref.thumbnailFileId != null) {
+      addition['thumbnail_file_id'] = ref.thumbnailFileId;
     }
   }
 

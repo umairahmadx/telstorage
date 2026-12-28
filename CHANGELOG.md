@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Preserved a failed metadata flush's pending file addition and merged any newer rename/move update into it, instead of dropping the addition's file count and category totals on retry.
 - Ignored picked local lyrics when the audio player switched tracks while the picker was open, instead of showing the previous track's lyrics on the new track.
 - Removed a download's finalized file when cancellation arrives during the final save step instead of leaving an untracked file on disk.
 - Kept the upload progress total accurate when cancelling an in-flight upload, so the next queued upload in the same batch is not shown with an out-of-range progress count.

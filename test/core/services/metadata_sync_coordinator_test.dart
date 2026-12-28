@@ -3,6 +3,7 @@
  * Description: Unit tests validating debounced metadata sync, coalesced partition updates, explicit flush, and net-zero burst cancelation.
  */
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -95,6 +96,29 @@ class _FlakyUpdateMetadataService extends _MockMetadataService {
     final copy =
         jsonDecode(jsonEncode(currentMeta.toJson())) as Map<String, dynamic>;
     return AppMetadata.fromJson(copy);
+  }
+
+  @override
+  Future<void> update(AppMetadata meta) async {
+    if (shouldFail) throw Exception('transient update failure');
+    return super.update(meta);
+  }
+}
+
+class _GatedFailFetchMetadataService extends _MockMetadataService {
+  _GatedFailFetchMetadataService(super.currentMeta);
+
+  final Completer<void> fetchStarted = Completer<void>();
+  final Completer<void> fetchGate = Completer<void>();
+  bool shouldFail = true;
+
+  @override
+  Future<AppMetadata> fetch() async {
+    fetchCallCount++;
+    if (!fetchStarted.isCompleted) fetchStarted.complete();
+    await fetchGate.future;
+    if (shouldFail) throw Exception('transient fetch failure');
+    return currentMeta;
   }
 
   @override
@@ -648,6 +672,66 @@ void main() {
             ?.where((ref) => ref.fileId == 'retry_update_file')
             .length,
         equals(1),
+      );
+    });
+
+    test(
+        'failed flush keeps pending addition when a newer update arrives in flight',
+        () async {
+      final metadata = _GatedFailFetchMetadataService(initialMeta);
+      final retryCoordinator = MetadataSyncCoordinator(
+        metadata,
+        mockPartitionService,
+        debounceDuration: const Duration(milliseconds: 100),
+      );
+      addTearDown(retryCoordinator.dispose);
+
+      retryCoordinator.enqueueAddFile(
+        {
+          'file_id': 'inflight_add',
+          'name': 'old.txt',
+          'metadata_file_id': 'meta_old',
+          'size_mb': 2.0,
+          'mime_type': 'text/plain',
+          'uploaded_at': DateTime.now().toIso8601String(),
+        },
+        debounce: false,
+      );
+
+      final firstFlush = retryCoordinator.flush();
+      await metadata.fetchStarted.future;
+      retryCoordinator.enqueueUpdateFileRef(
+        FileRef(
+          fileId: 'inflight_add',
+          metaFileId: 'meta_new',
+          name: 'renamed.txt',
+          folderId: 'dest_folder',
+          sizeMb: 2.0,
+          mimeType: 'text/plain',
+        ),
+        debounce: false,
+      );
+      metadata.fetchGate.complete();
+      await expectLater(firstFlush, throwsA(isA<Exception>()));
+      expect(retryCoordinator.hasPending, isTrue);
+
+      metadata.shouldFail = false;
+      await retryCoordinator.flush();
+
+      expect(retryCoordinator.hasPending, isFalse);
+      expect(metadata.updateCallCount, equals(1));
+      expect(metadata.currentMeta.totalFiles, equals(1));
+      expect(metadata.currentMeta.storageUsedMb, equals(2.0));
+      final ref = mockPartitionService.partitions['dest_folder']?.single;
+      expect(ref?.fileId, equals('inflight_add'));
+      expect(ref?.name, equals('renamed.txt'));
+      expect(ref?.metaFileId, equals('meta_new'));
+      final rootRefs =
+          mockPartitionService.partitions[AppConstants.rootFolderPartitionId] ??
+              const [];
+      expect(
+        rootRefs.where((entry) => entry.fileId == 'inflight_add'),
+        isEmpty,
       );
     });
 

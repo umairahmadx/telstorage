@@ -229,7 +229,6 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
   void _handleDoubleTap(
       TapDownDetails details, PhotoViewController controller) {
     if (_zoomAnimationController.isAnimating) return;
-
     final currentScale = controller.scale ?? 1.0;
     final currentPosition = controller.position;
     final screenSize = MediaQuery.of(context).size;
@@ -308,14 +307,15 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
 
   Future<void> _handleSave() async {
     if (_isSaving) return;
+    final file = _currentFile;
     setState(() => _isSaving = true);
-    final success = await ImageViewerCacheService.instance
-        .saveToDevice(_currentFile, context);
+    final success =
+        await ImageViewerCacheService.instance.saveToDevice(file, context);
     if (mounted) {
       setState(() {
         _isSaving = false;
         if (success) {
-          _savedFileIds.add(_currentFile.fileId);
+          _savedFileIds.add(file.fileId);
         }
       });
     }

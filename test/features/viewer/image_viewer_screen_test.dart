@@ -3,13 +3,18 @@
  * Description: Widget tests for ImageViewerScreen verifying initial index, swipe navigation, immersive mode toggling, and UI actions.
  */
 
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image/image.dart' as img;
 import 'package:photo_view/photo_view_gallery.dart';
+import 'package:telstorage/core/models/download_conflict_policy.dart';
 import 'package:telstorage/core/models/file_record.dart';
+import 'package:telstorage/core/services/download_service.dart';
+import 'package:telstorage/core/services/service_locator.dart';
 import 'package:telstorage/core/theme/app_icons.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
 import 'package:telstorage/features/viewer/presentation/screens/image_viewer/image_viewer_screen.dart';
@@ -17,6 +22,25 @@ import 'package:telstorage/features/viewer/presentation/screens/image_viewer/wid
 import 'package:telstorage/features/viewer/presentation/screens/image_viewer/widgets/image_viewer_top_bar.dart';
 import 'package:telstorage/features/viewer/presentation/screens/image_viewer/widgets/image_zoom_page.dart';
 import 'package:telstorage/features/viewer/presentation/screens/image_viewer/widgets/responsive_page_scroll_physics.dart';
+
+class _GatedSaveDownloadService extends Fake implements DownloadService {
+  _GatedSaveDownloadService(this.gate);
+
+  final Completer<void> gate;
+  int saveCalls = 0;
+
+  @override
+  Future<SaveResult> saveAndOpen(
+    Uint8List bytes,
+    String filename, {
+    String? subpath,
+    DownloadConflictPolicy policy = DownloadConflictPolicy.overwrite,
+  }) async {
+    saveCalls++;
+    await gate.future;
+    return const SaveResult(success: true, message: 'Saved');
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -458,6 +482,70 @@ void main() {
 
       expect(find.text('mountain_sunset.png'), findsOneWidget);
       expect(find.text('2 of 3'), findsOneWidget);
+    });
+
+    testWidgets(
+        'TC-15: save completing after a swipe marks the saved image, not the active one',
+        (tester) async {
+      final gate = Completer<void>();
+      final fake = _GatedSaveDownloadService(gate);
+      ServiceLocator.instance.setDownloadServiceForTesting(fake);
+      ServiceLocator.instance.setInitializedForTesting(false);
+      addTearDown(() {
+        ServiceLocator.instance.setInitializedForTesting(false);
+        if (!gate.isCompleted) gate.complete();
+      });
+      final cacheDir = Directory('${tempDir.path}/image_cache')
+        ..createSync(recursive: true);
+      final image = img.Image(width: 8, height: 8);
+      img.fill(image, color: img.ColorRgb8(40, 120, 200));
+      final jpeg = img.encodeJpg(image);
+      File('${cacheDir.path}/img_01.jpg').writeAsBytesSync(jpeg);
+      File('${cacheDir.path}/img_02.jpg').writeAsBytesSync(jpeg);
+
+      await tester.pumpWidget(buildTestViewer(initialIndex: 0));
+      await tester.pump();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ImageViewerBottomBar),
+          matching: find.byIcon(AppIcons.download),
+        ),
+      );
+      await tester.pump();
+      for (var i = 0; i < 20 && fake.saveCalls == 0; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      expect(fake.saveCalls, equals(1));
+
+      await tester.fling(find.byType(PageView), const Offset(-400, 0), 1000);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('mountain_sunset.png'), findsOneWidget);
+
+      gate.complete();
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+
+      var bottomBar = tester
+          .widget<ImageViewerBottomBar>(find.byType(ImageViewerBottomBar));
+      expect(bottomBar.file.fileId, equals('img_02'));
+      expect(bottomBar.isSaving, isFalse);
+      expect(bottomBar.isSaved, isFalse,
+          reason: 'the image swiped to must not be marked as saved');
+
+      await tester.fling(find.byType(PageView), const Offset(400, 0), 1000);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      bottomBar = tester
+          .widget<ImageViewerBottomBar>(find.byType(ImageViewerBottomBar));
+      expect(bottomBar.file.fileId, equals('img_01'));
+      expect(bottomBar.isSaved, isTrue,
+          reason: 'the image that was actually saved must be marked');
     });
   });
 }

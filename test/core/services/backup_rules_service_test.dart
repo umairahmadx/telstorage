@@ -125,6 +125,16 @@ void main() {
       expect(second.isFailure, isTrue);
     });
 
+    test('addDirectory rejects empty and whitespace paths', () async {
+      for (final input in ['', '   ', '\t\n']) {
+        final result = await service.addDirectory(input);
+        expect(result.isFailure, isTrue,
+            reason: 'Path "$input" should be rejected');
+        expect(result.failureOrNull?.message, 'Folder path is empty');
+      }
+      expect(rulesBox.length, 0);
+    });
+
     test('remove deletes only the targeted rule', () async {
       await service.seedDefaultSources();
       final added = await service.addAlbum('Screenshots');

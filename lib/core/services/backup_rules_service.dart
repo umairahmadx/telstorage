@@ -129,7 +129,11 @@ class BackupRulesService {
   /// Directory rule ids are the normalized absolute path, which makes the
   /// duplicate check exact.
   Future<Result<BackupRule>> addDirectory(String directoryPath) async {
-    final normalized = p.normalize(directoryPath).replaceAll('\\', '/');
+    final trimmed = directoryPath.trim();
+    if (trimmed.isEmpty) {
+      return const Failure(UnknownFailure('Folder path is empty'));
+    }
+    final normalized = p.normalize(trimmed).replaceAll('\\', '/');
     if (normalized.isEmpty) {
       return const Failure(UnknownFailure('Folder path is empty'));
     }

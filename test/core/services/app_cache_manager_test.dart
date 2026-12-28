@@ -115,11 +115,16 @@ void main() {
         }
         oldest.setLastModifiedSync(DateTime(2026, 1, 1));
         newest.setLastModifiedSync(DateTime(2026, 6, 1));
+        final before = AppCacheManager.instance.cacheChangeNotifier.value;
 
         await AppCacheManager.instance.enforceCacheLimit(1);
 
         expect(oldest.existsSync(), isFalse);
         expect(newest.existsSync(), isTrue);
+        expect(
+          AppCacheManager.instance.cacheChangeNotifier.value,
+          equals(before + 1),
+        );
       } finally {
         if (dir.existsSync()) dir.deleteSync(recursive: true);
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

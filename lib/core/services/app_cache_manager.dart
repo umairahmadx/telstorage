@@ -428,6 +428,7 @@ class AppCacheManager {
       // Evict large full-resolution image files and document files first, then thumbnails
       final List<File> files = [...imageFiles, ...docFiles, ...thumbFiles];
 
+      var evictedAny = false;
       if (files.isNotEmpty) {
         int freedBytes = 0;
         final targetBytesToFree = stats.totalBytes - (maxBytes * 0.85).toInt();
@@ -438,6 +439,7 @@ class AppCacheManager {
             final len = file.lengthSync();
             file.deleteSync();
             freedBytes += len;
+            evictedAny = true;
           } catch (_) {}
         }
         AppLogger.i(
@@ -448,6 +450,7 @@ class AppCacheManager {
       // Also evict video chunks respecting the configured ceiling
       await VideoChunkCacheManager.instance
           .evictOldestIfNeeded(maxSizeBytes: maxBytes);
+      if (evictedAny) notifyCacheChanged();
     } catch (e) {
       AppLogger.w('enforceCacheLimit warning: $e', tag: 'AppCacheManager');
     }

@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:telstorage/core/models/file_record.dart';
+import 'package:telstorage/core/services/app_cache_manager.dart';
 import 'package:telstorage/core/services/download_service.dart';
 import 'package:telstorage/core/services/image_viewer_cache_service.dart';
 import 'package:telstorage/core/services/service_locator.dart';
@@ -283,6 +284,33 @@ void main() {
       expect(resolved, isNotNull);
       expect(resolved!.path, isNot(thumbFile.path));
       expect(await resolved.readAsBytes(), fullBytes);
+    });
+
+    test('caching a full image notifies cache listeners', () async {
+      final downloadService = _BytesDownloadService(Uint8List.fromList([9, 8]));
+      ServiceLocator.instance.setInitializedForTesting(false);
+      ServiceLocator.instance.setDownloadServiceForTesting(downloadService);
+      final service = ImageViewerCacheService.instance;
+      final file = FileRecord(
+        fileId: 'notify_full_res_image',
+        name: 'notify.jpg',
+        metadataMessageId: 16,
+        sizeMb: 0.5,
+        mimeType: 'image/jpeg',
+        uploadedAt: DateTime(2026, 1, 1),
+        chunkCount: 1,
+        sha256Hash: 'hash_notify',
+      );
+      final before = AppCacheManager.instance.cacheChangeNotifier.value;
+
+      final cached = await service.downloadImageToCache(file);
+
+      expect(cached, isNotNull);
+      expect(cached!.existsSync(), isTrue);
+      expect(
+        AppCacheManager.instance.cacheChangeNotifier.value,
+        greaterThan(before),
+      );
     });
   });
 }

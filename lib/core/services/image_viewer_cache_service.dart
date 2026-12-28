@@ -319,6 +319,7 @@ class ImageViewerCacheService {
 
         // Enforce user-defined cache budget in the background
         AppCacheManager.instance.enforceCacheLimit();
+        AppCacheManager.instance.notifyCacheChanged();
 
         AppLogger.i(
           'Cached full image ${file.name} (${targetFile.lengthSync()} bytes)',

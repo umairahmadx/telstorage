@@ -14,6 +14,24 @@ Future<void> cleanupCancelledUpload({
   String? fileHash,
 }) async {
   final uniqueIds = messageIds.where((id) => id > 0).toSet();
+  try {
+    final resumeKeys = <String>{
+      if (activeResumeKey != null && activeResumeKey.isNotEmpty)
+        activeResumeKey,
+      if (fileHash != null && fileHash.isNotEmpty) fileHash,
+    };
+    for (final key in resumeKeys) {
+      final cachedThumb =
+          ChunkResumeService.instance.getCachedThumbnailMessageId(key);
+      if (cachedThumb != null && cachedThumb > 0) {
+        uniqueIds.add(cachedThumb);
+      }
+      for (final chunk
+          in ChunkResumeService.instance.getUploadedChunks(key).values) {
+        if (chunk.messageId > 0) uniqueIds.add(chunk.messageId);
+      }
+    }
+  } catch (_) {}
   if (uniqueIds.isNotEmpty) {
     try {
       await telegram.deleteMessages(uniqueIds.toList());

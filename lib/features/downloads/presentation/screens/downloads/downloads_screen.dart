@@ -14,6 +14,8 @@ import '../../../../../../core/navigation/navigation_intent.dart';
 import '../../../../../../core/services/service_locator.dart';
 import '../../../../../../core/theme/app_theme.dart';
 import '../../../../../../core/utils/file_opener_helper.dart';
+import '../../../../../../shared/widgets/adaptive/adaptive_modal.dart';
+import '../../../../../../shared/widgets/adaptive/app_breakpoints.dart';
 import '../../../../../../shared/widgets/dialogs/app_dialogs.dart';
 import '../../../../../../shared/widgets/feedback/app_empty_state.dart';
 import '../../../../../../shared/widgets/share_link_sheet.dart';
@@ -22,6 +24,7 @@ import '../../../../../../shared/widgets/typography/app_section_label.dart';
 import 'viewmodel/downloads_view_model.dart';
 import 'widgets/downloads_active_section.dart';
 import 'widgets/downloads_completed_section.dart';
+import 'widgets/downloads_desktop_summary_pane.dart';
 import 'widgets/downloads_header.dart';
 import 'widgets/downloads_shared_section.dart';
 
@@ -201,14 +204,12 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     }
   }
 
-  /// Displays share configuration modal for a downloaded file.
+  /// Displays share configuration modal adaptively.
   void _showShareSheet(FileRecord file) {
     final existing = context.read<TransferCubit>().getShareJob(file.fileId);
 
-    showModalBottomSheet(
+    showAdaptiveModal(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (ctx) => ShareLinkSheet(
         file: file,
         shareUrl: existing?.shareUrl,
@@ -225,174 +226,227 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     );
   }
 
+  /// Clears completed transfer records after confirmation.
+  Future<void> _confirmClearCompleted() async {
+    final cubit = context.read<TransferCubit>();
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await AppDialogs.showConfirm(
+      context,
+      title: 'Clear Transfer History',
+      message: 'Are you sure you want to clear completed transfer records?',
+      confirmText: 'Clear',
+      isDestructive: true,
+    );
+    if (ok != true || !mounted) return;
+    final cleared = await cubit.clearCompletedDownloads();
+    if (!mounted || cleared) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          cubit.state.errorMessage ?? 'Could not clear transfer history.',
+        ),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColorsExtension>()!;
+    final isDesktopChrome = context.isDesktopChrome;
+    final isExpanded = context.isExpandedLayout;
+
+    final header = DownloadsHeader(
+      activeTab: _activeTab,
+      isSearching: _isSearching,
+      searchCtrl: _searchCtrl,
+      onTabChanged: (i) => setState(() => _activeTab = i),
+      onToggleSearch: () {
+        setState(() {
+          _isSearching = !_isSearching;
+          if (!_isSearching) _searchCtrl.clear();
+        });
+      },
+      onSearchQueryChanged: (val) => setState(() {}),
+      onClearCompleted: _confirmClearCompleted,
+    );
+
+    final bodyContent = BlocBuilder<TransferCubit, TransferState>(
+      builder: (context, state) {
+        final query = _searchCtrl.text.toLowerCase().trim();
+
+        // Active transfers
+        final activeTransfers = state.activeTasks.where((t) {
+          if (!t.isActive) return false;
+          if (_activeTab == 0 && t.type != TransferType.download) {
+            return false;
+          }
+          if (_activeTab == 1 && t.type != TransferType.upload) {
+            return false;
+          }
+          if (_activeTab == 2 && t.type != TransferType.share) {
+            return false;
+          }
+          if (query.isNotEmpty && !t.name.toLowerCase().contains(query)) {
+            return false;
+          }
+          return true;
+        }).toList();
+
+        final activeIds = activeTransfers.map((t) => t.id).toSet();
+
+        // Completed downloads (strictly completed and mutually exclusive from active)
+        final completedDownloads = state.downloadJobs.where((j) {
+          if (!j.isComplete) return false;
+          if (activeIds.contains(j.fileId)) return false;
+          if (query.isNotEmpty && !j.name.toLowerCase().contains(query)) {
+            return false;
+          }
+          return true;
+        }).toList();
+
+        // Completed uploads (latest 10 items)
+        final uploadFiles = state.uploadJobs
+            .where((f) {
+              if (query.isNotEmpty && !f.name.toLowerCase().contains(query)) {
+                return false;
+              }
+              return true;
+            })
+            .take(10)
+            .toList();
+
+        // Completed shared links
+        final sharedLinks = state.shareJobs.where((s) {
+          if (!s.isComplete) return false;
+          final f = context.read<TransferCubit>().getFile(s.fileId);
+          final name = f?.name ?? s.name;
+          if (query.isNotEmpty && !name.toLowerCase().contains(query)) {
+            return false;
+          }
+          return true;
+        }).toList();
+
+        final hasItems = activeTransfers.isNotEmpty ||
+            (_activeTab == 0 && completedDownloads.isNotEmpty) ||
+            (_activeTab == 1 && uploadFiles.isNotEmpty) ||
+            (_activeTab == 2 && sharedLinks.isNotEmpty);
+
+        final mainList = !hasItems
+            ? AppEmptyState(
+                icon: _activeTab == 0
+                    ? Icons.cloud_download_outlined
+                    : (_activeTab == 1
+                        ? Icons.cloud_upload_outlined
+                        : Icons.share_outlined),
+                title: _activeTab == 0
+                    ? 'No Downloads'
+                    : (_activeTab == 1 ? 'No Uploads' : 'No Shared Links'),
+                subtitle: _activeTab == 0
+                    ? 'Downloaded files will appear here.'
+                    : (_activeTab == 1
+                        ? 'Uploaded files will appear here.'
+                        : 'Files shared via web link will appear here.'),
+              )
+            : ListView(
+                controller: _scrollController,
+                padding: EdgeInsets.symmetric(
+                  horizontal: isDesktopChrome ? 0 : 16,
+                  vertical: isDesktopChrome ? 8 : 0,
+                ),
+                children: [
+                  DownloadsActiveSection(activeTransfers: activeTransfers),
+                  if (_activeTab == 0 && completedDownloads.isNotEmpty)
+                    DownloadsCompletedSection(
+                      completedDownloads: completedDownloads,
+                      onOpenFile: _openFile,
+                      onShareJob: _handleShareCompletedJob,
+                      onDeleteJob: _deleteDownloadedFile,
+                    ),
+                  if (_activeTab == 1 && uploadFiles.isNotEmpty) ...[
+                    AppSectionLabel(
+                      label: 'Recent Uploads (${uploadFiles.length})',
+                      padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+                    ),
+                    ...uploadFiles.map(
+                      (file) => AppFileTile(
+                        file: file,
+                        heroPrefix: 'uploads',
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          _showShareSheet(file);
+                        },
+                        trailing: IconButton(
+                          icon: Icon(Icons.share_outlined,
+                              color: colors.textSecondary, size: 20),
+                          onPressed: () {
+                            HapticFeedback.lightImpact();
+                            _showShareSheet(file);
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (_activeTab == 2 && sharedLinks.isNotEmpty)
+                    DownloadsSharedSection(
+                      sharedLinks: sharedLinks,
+                      onCopyUrl: _copyUrl,
+                      onShareUrl: _shareUrl,
+                      onDeleteShareLink: _deleteShareLink,
+                    ),
+                ],
+              );
+
+        if (!isExpanded) {
+          return isDesktopChrome
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: mainList,
+                )
+              : mainList;
+        }
+
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppBreakpoints.maxContentWidth,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 13, child: mainList),
+                  const SizedBox(width: 24),
+                  SizedBox(
+                    width: 310,
+                    child: SingleChildScrollView(
+                      child: DownloadsDesktopSummaryPane(
+                        state: state,
+                        onCopyUrl: _copyUrl,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
 
     return Scaffold(
       backgroundColor: colors.bgPrimary,
-      appBar: DownloadsHeader(
-        activeTab: _activeTab,
-        isSearching: _isSearching,
-        searchCtrl: _searchCtrl,
-        onTabChanged: (i) => setState(() => _activeTab = i),
-        onToggleSearch: () {
-          setState(() {
-            _isSearching = !_isSearching;
-            if (!_isSearching) _searchCtrl.clear();
-          });
-        },
-        onSearchQueryChanged: (val) => setState(() {}),
-        onClearCompleted: () async {
-          final cubit = context.read<TransferCubit>();
-          final messenger = ScaffoldMessenger.of(context);
-          final ok = await AppDialogs.showConfirm(
-            context,
-            title: 'Clear Transfer History',
-            message:
-                'Are you sure you want to clear completed transfer records?',
-            confirmText: 'Clear',
-            isDestructive: true,
-          );
-          if (ok != true || !mounted) return;
-          final cleared = await cubit.clearCompletedDownloads();
-          if (!mounted || cleared) return;
-          messenger.showSnackBar(
-            SnackBar(
-              content: Text(cubit.state.errorMessage ??
-                  'Could not clear transfer history.'),
-              behavior: SnackBarBehavior.floating,
-              duration: const Duration(seconds: 2),
-            ),
-          );
-        },
-      ),
-      body: BlocBuilder<TransferCubit, TransferState>(
-        builder: (context, state) {
-          final query = _searchCtrl.text.toLowerCase().trim();
-
-          // Active transfers
-          final activeTransfers = state.activeTasks.where((t) {
-            if (!t.isActive) return false;
-            if (_activeTab == 0 && t.type != TransferType.download) {
-              return false;
-            }
-            if (_activeTab == 1 && t.type != TransferType.upload) {
-              return false;
-            }
-            if (_activeTab == 2 && t.type != TransferType.share) {
-              return false;
-            }
-            if (query.isNotEmpty && !t.name.toLowerCase().contains(query)) {
-              return false;
-            }
-            return true;
-          }).toList();
-
-          final activeIds = activeTransfers.map((t) => t.id).toSet();
-
-          // Completed downloads (strictly completed and mutually exclusive from active)
-          final completedDownloads = state.downloadJobs.where((j) {
-            if (!j.isComplete) return false;
-            if (activeIds.contains(j.fileId)) return false;
-            if (query.isNotEmpty && !j.name.toLowerCase().contains(query)) {
-              return false;
-            }
-            return true;
-          }).toList();
-
-          // Completed uploads (latest 10 items)
-          final uploadFiles = state.uploadJobs
-              .where((f) {
-                if (query.isNotEmpty && !f.name.toLowerCase().contains(query)) {
-                  return false;
-                }
-                return true;
-              })
-              .take(10)
-              .toList();
-
-          // Completed shared links
-          final sharedLinks = state.shareJobs.where((s) {
-            if (!s.isComplete) return false;
-            final f = context.read<TransferCubit>().getFile(s.fileId);
-            final name = f?.name ?? s.name;
-            if (query.isNotEmpty && !name.toLowerCase().contains(query)) {
-              return false;
-            }
-            return true;
-          }).toList();
-
-          final hasItems = activeTransfers.isNotEmpty ||
-              (_activeTab == 0 && completedDownloads.isNotEmpty) ||
-              (_activeTab == 1 && uploadFiles.isNotEmpty) ||
-              (_activeTab == 2 && sharedLinks.isNotEmpty);
-
-          if (!hasItems) {
-            return AppEmptyState(
-              icon: _activeTab == 0
-                  ? Icons.cloud_download_outlined
-                  : (_activeTab == 1
-                      ? Icons.cloud_upload_outlined
-                      : Icons.share_outlined),
-              title: _activeTab == 0
-                  ? 'No Downloads'
-                  : (_activeTab == 1 ? 'No Uploads' : 'No Shared Links'),
-              subtitle: _activeTab == 0
-                  ? 'Downloaded files will appear here.'
-                  : (_activeTab == 1
-                      ? 'Uploaded files will appear here.'
-                      : 'Files shared via web link will appear here.'),
-            );
-          }
-
-          return ListView(
-            controller: _scrollController,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            children: [
-              DownloadsActiveSection(activeTransfers: activeTransfers),
-              if (_activeTab == 0 && completedDownloads.isNotEmpty)
-                DownloadsCompletedSection(
-                  completedDownloads: completedDownloads,
-                  onOpenFile: _openFile,
-                  onShareJob: _handleShareCompletedJob,
-                  onDeleteJob: _deleteDownloadedFile,
-                ),
-              if (_activeTab == 1 && uploadFiles.isNotEmpty) ...[
-                AppSectionLabel(
-                  label: 'Recent Uploads (${uploadFiles.length})',
-                  padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
-                ),
-                ...uploadFiles.map(
-                  (file) => AppFileTile(
-                    file: file,
-                    heroPrefix: 'uploads',
-                    onTap: () {
-                      HapticFeedback.lightImpact();
-                      _showShareSheet(file);
-                    },
-                    trailing: IconButton(
-                      icon: Icon(Icons.share_outlined,
-                          color: colors.textSecondary, size: 20),
-                      onPressed: () {
-                        HapticFeedback.lightImpact();
-                        _showShareSheet(file);
-                      },
-                    ),
-                  ),
-                ),
+      appBar: isDesktopChrome ? null : header,
+      body: isDesktopChrome
+          ? Column(
+              children: [
+                header,
+                Expanded(child: bodyContent),
               ],
-              if (_activeTab == 2 && sharedLinks.isNotEmpty)
-                DownloadsSharedSection(
-                  sharedLinks: sharedLinks,
-                  onCopyUrl: _copyUrl,
-                  onShareUrl: _shareUrl,
-                  onDeleteShareLink: _deleteShareLink,
-                ),
-            ],
-          );
-        },
-      ),
+            )
+          : bodyContent,
     );
   }
 }

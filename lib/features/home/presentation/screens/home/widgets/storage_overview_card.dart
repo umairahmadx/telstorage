@@ -39,10 +39,15 @@ class StorageOverviewCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Storage Overview',
-                style: Theme.of(context).textTheme.headlineSmall,
+              Expanded(
+                child: Text(
+                  'Storage Overview',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
+              const SizedBox(width: 8),
               const AppStatusBadge(
                 icon: Icons.all_inclusive_rounded,
                 label: 'Unlimited',
@@ -66,8 +71,9 @@ class StorageOverviewCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 16,
+            runSpacing: 12,
             children: [
               _buildStatItem(colors, Icons.cloud_upload_outlined, 'Uploaded',
                   '$totalFiles Files'),
@@ -88,6 +94,7 @@ class StorageOverviewCard extends StatelessWidget {
   Widget _buildStatItem(
       AppColorsExtension colors, IconData icon, String label, String value) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Container(
           width: 36,

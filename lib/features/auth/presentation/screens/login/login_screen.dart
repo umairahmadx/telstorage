@@ -8,7 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../../core/routing/app_router.dart';
 import '../../../../../core/theme/app_theme.dart';
+import '../../../../../shared/widgets/adaptive/app_breakpoints.dart';
 import '../../viewmodels/auth_view_model.dart';
+import 'widgets/login_desktop_layout.dart';
 
 /// Screen component providing the login interface.
 class LoginScreen extends StatefulWidget {
@@ -141,7 +143,13 @@ class _LoginScreenState extends State<LoginScreen>
       builder: (context, state) {
         _isLoading = state is AuthLoading;
         return Scaffold(
-          body: _buildMobile(),
+          body: context.isDesktopChrome
+              ? LoginDesktopLayout(
+                  fadeAnimation: _fadeIn,
+                  logo: _logoBox(56, 16, 30),
+                  form: _buildForm(colors),
+                )
+              : _buildMobile(),
         );
       },
     );

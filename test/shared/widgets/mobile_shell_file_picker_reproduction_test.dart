@@ -19,7 +19,7 @@ import 'package:telstorage/features/upload/presentation/viewmodels/upload_file_p
 import 'package:telstorage/features/upload/presentation/viewmodels/upload_view_model.dart';
 import 'package:telstorage/shared/widgets/device_file_picker/device_file_picker_sheet.dart';
 import 'package:telstorage/shared/widgets/mobile_shell.dart';
-import 'package:telstorage/shared/widgets/mobile_shell/desktop_nav_rail.dart';
+import 'package:telstorage/shared/widgets/mobile_shell/desktop_sidebar.dart';
 import 'package:telstorage/shared/widgets/mobile_shell/mobile_bottom_nav.dart';
 
 class MockThrowingFilePicker extends FilePicker {
@@ -159,13 +159,17 @@ void main() {
     await tester.pumpWidget(buildTestWidget());
     await tester.pumpAndSettle();
 
-    expect(find.byType(DesktopNavRail), findsOneWidget);
+    expect(find.byType(DesktopSidebar), findsOneWidget);
     expect(find.byType(MobileNavBar), findsNothing);
   });
 
   testWidgets(
     'Upload Files uses in-app DeviceFilePickerSheet directly and bypasses FilePicker.pickFiles',
     (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
@@ -210,6 +214,10 @@ void main() {
   testWidgets(
     'Re-entrancy mutex lock prevents concurrent file picker sheet invocations',
     (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();

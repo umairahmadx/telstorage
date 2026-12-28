@@ -11,6 +11,8 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_colors_extension.dart';
 import '../../../core/theme/app_icons.dart';
 
+import '../adaptive/adaptive_modal.dart';
+
 /// Bottom sheet dialog presenting available upload and creation actions in a 2-column grid.
 class MobileAddActionSheet extends StatelessWidget {
   /// Callback when user selects Photos & Videos.
@@ -34,7 +36,7 @@ class MobileAddActionSheet extends StatelessWidget {
     this.onNewFolder,
   });
 
-  /// Displays the add action sheet.
+  /// Displays the add action modal adaptively.
   static void show(
     BuildContext context, {
     required VoidCallback onMedia,
@@ -42,10 +44,8 @@ class MobileAddActionSheet extends StatelessWidget {
     VoidCallback? onFolder,
     VoidCallback? onNewFolder,
   }) {
-    showModalBottomSheet<void>(
+    showAdaptiveModal<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
       builder: (_) => MobileAddActionSheet(
         onMedia: onMedia,
         onFiles: onFiles,

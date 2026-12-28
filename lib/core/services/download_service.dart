@@ -39,6 +39,18 @@ class SaveResult {
       {this.savedPath, required this.message, required this.success});
 }
 
+/// Removes a finalized download file after its task was cancelled mid-save.
+Future<void> discardCancelledDownloadFile(
+  SaveResult result,
+  Future<bool> Function(String path) deleteLocalFile,
+) async {
+  final savedPath = result.savedPath;
+  if (savedPath == null || savedPath.isEmpty) return;
+  try {
+    await deleteLocalFile(savedPath);
+  } catch (_) {}
+}
+
 /// Handles file download pipeline — non-blocking, works on Web / Android / iOS.
 ///
 /// Download flow:

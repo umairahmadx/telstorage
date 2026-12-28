@@ -82,10 +82,7 @@ class DownloadQueueService {
 
   /// Clears all completed download job records.
   Future<void> clearCompleted() async {
-    final completed = completedJobs;
-    for (final job in completed) {
-      await _box.delete(job.fileId);
-    }
+    await _box.deleteAll(completedJobs.map((job) => job.fileId));
   }
 
   /// Check if a download is cancelled
@@ -401,7 +398,10 @@ class DownloadQueueService {
           subpath: job.subpath,
           policy: policy,
         );
-        if (_isCancelled(fileId)) return;
+        if (_isCancelled(fileId)) {
+          await discardCancelledDownloadFile(saveResult, _deleteLocalFile);
+          return;
+        }
         if (saveResult.success) {
           if (policy == DownloadConflictPolicy.overwrite &&
               job.localPath != null &&

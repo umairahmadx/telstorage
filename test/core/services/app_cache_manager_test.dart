@@ -135,6 +135,43 @@ void main() {
       }
     });
 
+    test(
+        'enforceCacheLimit budgets video chunks against other cache partitions',
+        () async {
+      final dir = Directory.systemTemp.createTempSync('app_cache_video_limit_');
+      try {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (MethodCall methodCall) async => dir.path,
+        );
+        final chunkDir = Directory('${dir.path}/video_chunks/vid_1')
+          ..createSync(recursive: true);
+        final chunk = File('${chunkDir.path}/chunk_0.part')
+          ..writeAsBytesSync(List.filled(700 * 1024, 1));
+        File('${dir.path}/app.hive')
+            .writeAsBytesSync(List.filled(500 * 1024, 1));
+        final before = AppCacheManager.instance.cacheChangeNotifier.value;
+
+        await AppCacheManager.instance.enforceCacheLimit(1);
+
+        expect(chunk.existsSync(), isFalse);
+        final stats = await AppCacheManager.instance.getPartitionStats();
+        expect(stats.totalBytes, lessThanOrEqualTo(1024 * 1024));
+        expect(
+          AppCacheManager.instance.cacheChangeNotifier.value,
+          equals(before + 1),
+        );
+      } finally {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (MethodCall methodCall) async => Directory.systemTemp.path,
+        );
+      }
+    });
+
     test('clearThumbnailCache and clearTempCache notify cache listeners',
         () async {
       final dir = Directory.systemTemp.createTempSync('app_cache_notify_test_');

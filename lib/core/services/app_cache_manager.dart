@@ -426,11 +426,13 @@ class AppCacheManager {
           .sort((a, b) => a.lastModifiedSync().compareTo(b.lastModifiedSync()));
 
       // Evict large full-resolution image files and document files first, then thumbnails
+      final videoBytesBefore =
+          await VideoChunkCacheManager.instance.getTotalVideoCacheBytes();
       final List<File> files = [...imageFiles, ...docFiles, ...thumbFiles];
 
       var evictedAny = false;
+      var freedBytes = 0;
       if (files.isNotEmpty) {
-        int freedBytes = 0;
         final targetBytesToFree = stats.totalBytes - (maxBytes * 0.85).toInt();
 
         for (final file in files) {
@@ -447,9 +449,19 @@ class AppCacheManager {
             tag: 'AppCacheManager');
       }
 
-      // Also evict video chunks respecting the configured ceiling
-      await VideoChunkCacheManager.instance
-          .evictOldestIfNeeded(maxSizeBytes: maxBytes);
+      // Video chunks share the budget with database, temp, and other
+      // partitions; only evict them down to the remaining allowance.
+      final remainingTotal = stats.totalBytes - freedBytes;
+      if (remainingTotal > maxBytes && videoBytesBefore > 0) {
+        final nonVideoBytes =
+            (remainingTotal - videoBytesBefore).clamp(0, remainingTotal);
+        final videoBudget = (maxBytes - nonVideoBytes).clamp(0, maxBytes);
+        await VideoChunkCacheManager.instance
+            .evictOldestIfNeeded(maxSizeBytes: videoBudget);
+        final videoBytesAfter =
+            await VideoChunkCacheManager.instance.getTotalVideoCacheBytes();
+        if (videoBytesAfter < videoBytesBefore) evictedAny = true;
+      }
       if (evictedAny) notifyCacheChanged();
     } catch (e) {
       AppLogger.w('enforceCacheLimit warning: $e', tag: 'AppCacheManager');

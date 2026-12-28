@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Enforced the configured cache limit against video chunks and other cache partitions together, and notified listeners after evicting video chunks, instead of leaving the total cache over budget.
 - Deleted previously uploaded chunk and thumbnail messages from Telegram when cancelling a resumed upload, instead of only deleting the current attempt's messages and orphaning cached messages.
 - Waited for cache-limit enforcement to finish after caching a full-resolution image, so eviction completes before the download reports ready and tests do not race temporary-directory cleanup.
 - Rejected empty or whitespace-only directory paths when adding a backup source, instead of creating a rule pointing at `.`.

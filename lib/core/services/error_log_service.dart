@@ -259,24 +259,28 @@ class ErrorLogService {
   /// Appends the record to the in-memory list, capping at [maxLogCapacity].
   ///
   /// The notifier is updated post-frame when inside a frame to avoid
-  /// setState-during-build, and directly otherwise.
+  /// setState-during-build, and directly otherwise. The record is appended to
+  /// the latest notifier value when the callback runs so multiple records
+  /// logged in one frame are not overwritten by stale snapshots.
   void _publish(ErrorLogRecord record) {
+    try {
+      final scheduler = SchedulerBinding.instance;
+      if (scheduler.schedulerPhase == SchedulerPhase.idle) {
+        _appendToNotifier(record);
+      } else {
+        scheduler.addPostFrameCallback((_) => _appendToNotifier(record));
+      }
+    } catch (_) {
+      _appendToNotifier(record);
+    }
+  }
+
+  void _appendToNotifier(ErrorLogRecord record) {
     final updated = List<ErrorLogRecord>.from(_logsNotifier.value)..add(record);
     while (updated.length > maxLogCapacity) {
       updated.removeAt(0);
     }
-    try {
-      final scheduler = SchedulerBinding.instance;
-      if (scheduler.schedulerPhase == SchedulerPhase.idle) {
-        _logsNotifier.value = updated;
-      } else {
-        scheduler.addPostFrameCallback((_) {
-          _logsNotifier.value = updated;
-        });
-      }
-    } catch (_) {
-      _logsNotifier.value = updated;
-    }
+    _logsNotifier.value = updated;
   }
 
   /// Persists a record to the Hive box, pruning FIFO beyond capacity.

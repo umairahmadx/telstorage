@@ -1,5 +1,5 @@
 /// In-memory model representing a public share job on storage.to.
-/// Persisted in Hive as a Map<dynamic, dynamic>.
+/// Persisted in Hive as a `Map<dynamic, dynamic>`.
 class WebShareJob {
   final String fileId;
   final String name;

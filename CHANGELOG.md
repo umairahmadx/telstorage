@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Released the backup run lease by clearing only the owner key and wrote the claim timestamp before the owner, so an old release cannot erase a new owner's timestamp and a freshly claimed lease is never paired with an apparently stale timestamp.
 - Registered an in-flight video chunk before opening its Telegram stream, so concurrent range requests for the same chunk wait for the active download instead of starting duplicate network streams and sharing ownership.
 - Cleaned up and closed the temporary video chunk cache file when committing a streamed chunk fails, instead of leaving orphaned `.part.tmp` files in the cache directory.
 - Skipped backup rule saves when the source was removed from Hive during an active run, so deleting a backup source no longer lets the run's watermark, backfill, or enable-all updates recreate it.

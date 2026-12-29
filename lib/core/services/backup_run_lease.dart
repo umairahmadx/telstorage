@@ -38,6 +38,7 @@ class BackupRunLease {
 
   /// The claim timestamp, or null when no lease is held.
   DateTime? get claimedAt {
+    if (holder == null) return null;
     final ms = int.tryParse(_box.get(AppConstants.backupRunLeaseAtKey) ?? '');
     return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
   }
@@ -71,18 +72,22 @@ class BackupRunLease {
   }
 
   /// Releases the lease only when [owner] is the current holder.
+  ///
+  /// Only the owner key is cleared; a stale timestamp is ignored while no
+  /// owner is recorded, and deleting it after yielding could erase a new
+  /// owner's timestamp written during the release.
   Future<void> release(String owner) async {
     if (holder != owner) return;
     await _box.delete(AppConstants.backupRunLeaseOwnerKey);
-    await _box.delete(AppConstants.backupRunLeaseAtKey);
   }
 
-  /// Writes the owner and timestamp together.
+  /// Writes the timestamp before the owner so another isolate never observes a
+  /// freshly claimed owner paired with an old, apparently-stale timestamp.
   Future<void> _write(String owner, DateTime now) async {
-    await _box.put(AppConstants.backupRunLeaseOwnerKey, owner);
     await _box.put(
       AppConstants.backupRunLeaseAtKey,
       '${now.millisecondsSinceEpoch}',
     );
+    await _box.put(AppConstants.backupRunLeaseOwnerKey, owner);
   }
 }

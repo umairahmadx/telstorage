@@ -139,7 +139,7 @@ class AudioPlayerViewModel extends ChangeNotifier {
       await p.setRate(_playbackSpeed);
       await p.open(source.media, play: true);
       if (gen != _initGeneration) {
-        _cleanupPlayer();
+        _cleanupStalePlayer(p);
         return;
       }
 

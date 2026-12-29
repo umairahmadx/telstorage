@@ -45,4 +45,14 @@ extension VideoPlayerViewModelTestHelpers on VideoPlayerViewModel {
     _isInitialized = true;
     _attachPlayerListeners();
   }
+
+  /// Sets only the active mock player for unit tests.
+  @visibleForTesting
+  void setMockPlayerOnlyForTesting(Player p) {
+    _player = p;
+  }
+
+  /// Exercises the stale-generation cleanup guard for unit tests.
+  @visibleForTesting
+  void cleanupStalePlayerForTesting(Player stale) => _cleanupStalePlayer(stale);
 }

@@ -207,5 +207,20 @@ void main() {
       expect(viewModel.errorMessage, isNull);
       expect(notified, isTrue);
     });
+
+    test('stale player cleanup does not dispose a newer active player', () {
+      final stale = _DisposablePlayer();
+      final active = _DisposablePlayer();
+      viewModel.setMockPlayerForTesting(active);
+
+      viewModel.cleanupStalePlayerForTesting(stale);
+      expect(stale.disposed, isFalse);
+      expect(active.disposed, isFalse);
+      expect(viewModel.player, same(active));
+
+      viewModel.cleanupStalePlayerForTesting(active);
+      expect(active.disposed, isTrue);
+      expect(viewModel.player, isNull);
+    });
   });
 }

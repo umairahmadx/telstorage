@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Guarded audio/video player initialization cleanup so a stale generation finishing after a track switch only disposes its own player instead of tearing down the newer active player.
 - Serialized folder create/rename/move metadata updates under the shared metadata mutation lock so concurrent folder operations no longer overwrite each other's remote metadata changes.
 - Cleaned up video chunk staging temp files when a chunk write or rename fails, so failed cache commits no longer leave orphaned `.part.tmp` files behind.
 - Stopped and disposed active audio playback, cleared stale playback state, and released the wakelock when the audio player is initialized with an empty playlist.

@@ -55,5 +55,8 @@ extension AudioPlayerViewModelTestHelpers on AudioPlayerViewModel {
   }
 
   @visibleForTesting
+  void cleanupStalePlayerForTesting(Player stale) => _cleanupStalePlayer(stale);
+
+  @visibleForTesting
   void handleTrackEndedForTesting() => _handleTrackEnded();
 }

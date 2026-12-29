@@ -15,6 +15,7 @@ import '../../../../../../core/utils/app_logger.dart';
 import 'video_buffer_sync_controller.dart';
 import 'video_drag_scrubber.dart';
 
+part 'video_player_view_model_lifecycle.dart';
 part 'video_player_view_model_test_helpers.dart';
 
 /// Manages media_kit playback lifecycle, streaming resolution, audio/subtitle tracks, speed, and viewport scrub state.
@@ -173,7 +174,7 @@ class VideoPlayerViewModel extends ChangeNotifier {
 
       await p.open(source.media, play: true);
       if (gen != _initGeneration) {
-        _cleanupPlayer();
+        _cleanupStalePlayer(p);
         return;
       }
 
@@ -466,16 +467,6 @@ class VideoPlayerViewModel extends ChangeNotifier {
         notifyListeners();
       }
     });
-  }
-
-  void _cleanupPlayer() {
-    for (final s in _subscriptions) {
-      s.cancel();
-    }
-    _subscriptions.clear();
-    _player?.dispose();
-    _player = null;
-    _videoController = null;
   }
 
   /// Notifies listeners during test-only state setup.

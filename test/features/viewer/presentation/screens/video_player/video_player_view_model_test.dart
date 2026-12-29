@@ -4,7 +4,17 @@
  */
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:media_kit/media_kit.dart';
 import 'package:telstorage/features/viewer/presentation/screens/video_player/viewmodel/video_player_view_model.dart';
+
+class _DisposablePlayer extends Fake implements Player {
+  bool disposed = false;
+
+  @override
+  Future<void> dispose() async {
+    disposed = true;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -193,6 +203,21 @@ void main() {
       final delayFuture = vm.adjustSubtitleDelay(const Duration(seconds: 1));
       vm.dispose();
       await expectLater(Future.wait([speedFuture, delayFuture]), completes);
+    });
+
+    test('stale player cleanup does not dispose a newer active player', () {
+      final stale = _DisposablePlayer();
+      final active = _DisposablePlayer();
+      viewModel.setMockPlayerOnlyForTesting(active);
+
+      viewModel.cleanupStalePlayerForTesting(stale);
+      expect(stale.disposed, isFalse);
+      expect(active.disposed, isFalse);
+      expect(viewModel.player, same(active));
+
+      viewModel.cleanupStalePlayerForTesting(active);
+      expect(active.disposed, isTrue);
+      expect(viewModel.player, isNull);
     });
   });
 }

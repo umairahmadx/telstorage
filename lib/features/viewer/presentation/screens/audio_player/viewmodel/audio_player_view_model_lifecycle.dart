@@ -24,6 +24,12 @@ extension AudioPlayerViewModelLifecycle on AudioPlayerViewModel {
     _isLoadingLyrics = true;
   }
 
+  /// Disposes [stale] only when it is still the active player, so an older
+  /// initialization finishing late cannot tear down a newer track's player.
+  void _cleanupStalePlayer(Player stale) {
+    if (identical(_player, stale)) _cleanupPlayer();
+  }
+
   /// Stops playback, releases the active player, and clears stale track state.
   void _stopPlayback() {
     _initGeneration++;

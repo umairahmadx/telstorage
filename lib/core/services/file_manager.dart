@@ -14,6 +14,7 @@ import '../utils/thumbnail_helper_native.dart'
     if (dart.library.js_interop) '../utils/thumbnail_helper_web.dart';
 import 'file_remote_deletion_helper.dart';
 import 'hive_service.dart';
+import 'metadata_category.dart';
 import 'metadata_service.dart';
 import 'metadata_sync_coordinator.dart';
 import 'service_locator.dart';
@@ -41,7 +42,6 @@ class FileManagerService {
 
   Future<void> createFolder(String name,
       {String? parentId, String? folderId}) async {
-    final meta = await _meta.fetch();
     final folder = Folder(
       id: folderId ?? const Uuid().v4(),
       name: name,
@@ -49,32 +49,29 @@ class FileManagerService {
       createdAt: DateTime.now(),
     );
 
-    meta.folders.add(folder);
-    await _meta.update(meta);
+    await _meta.updateFolderMetadata((meta) => meta.folders.add(folder));
     await _hive.saveFolder(FolderRecord.fromFolder(folder));
   }
 
   Future<void> renameFolder(String folderId, String newName) async {
-    final meta = await _meta.fetch();
-    final folder = meta.folders.where((f) => f.id == folderId).firstOrNull;
-    if (folder == null) {
-      throw Exception('Folder "$folderId" not found in remote metadata');
-    }
-    folder.name = newName;
-
-    await _meta.update(meta);
+    await _meta.updateFolderMetadata((meta) {
+      final folder = meta.folders.where((f) => f.id == folderId).firstOrNull;
+      if (folder == null) {
+        throw Exception('Folder "$folderId" not found in remote metadata');
+      }
+      folder.name = newName;
+    });
     await _hive.renameFolder(folderId, newName);
   }
 
   Future<void> moveFolder(String folderId, String? parentId) async {
-    final meta = await _meta.fetch();
-    final folder = meta.folders.where((f) => f.id == folderId).firstOrNull;
-    if (folder == null) {
-      throw Exception('Folder "$folderId" not found in remote metadata');
-    }
-    folder.parentId = parentId;
-
-    await _meta.update(meta);
+    await _meta.updateFolderMetadata((meta) {
+      final folder = meta.folders.where((f) => f.id == folderId).firstOrNull;
+      if (folder == null) {
+        throw Exception('Folder "$folderId" not found in remote metadata');
+      }
+      folder.parentId = parentId;
+    });
     await _hive.moveFolder(folderId, parentId);
   }
 
@@ -142,7 +139,7 @@ class FileManagerService {
               meta.totalFiles = (meta.totalFiles - 1).clamp(0, 10000000);
               meta.storageUsedMb = (meta.storageUsedMb - (ref.sizeMb ?? 0.0))
                   .clamp(0.0, 10000000.0);
-              final category = _category(ref.mimeType ?? '');
+              final category = metadataCategoryForMimeType(ref.mimeType ?? '');
               final catStat = meta.categories[category];
               if (catStat != null) {
                 catStat.count = (catStat.count - 1).clamp(0, 10000000);
@@ -388,25 +385,6 @@ class FileManagerService {
           tag: 'FileManager', error: e);
       rethrow;
     }
-  }
-
-  String _category(String mimeType) {
-    if (mimeType.startsWith('image/')) return 'images';
-    if (mimeType.startsWith('video/')) return 'videos';
-    if (mimeType.startsWith('audio/')) return 'audio';
-    final isDoc = mimeType == 'application/pdf' ||
-        mimeType.contains('document') ||
-        mimeType.contains('text') ||
-        mimeType.contains('sheet') ||
-        mimeType.contains('presentation');
-    if (isDoc) return 'documents';
-    final isArchive = mimeType.contains('zip') ||
-        mimeType.contains('compressed') ||
-        mimeType.contains('tar') ||
-        mimeType.contains('rar') ||
-        mimeType.contains('7z');
-    if (isArchive) return 'archives';
-    return 'others';
   }
 
   Future<void> copyFile({

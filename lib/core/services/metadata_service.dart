@@ -12,6 +12,7 @@ import '../models/app_metadata.dart';
 import '../models/folder_partition.dart';
 import '../utils/app_logger.dart';
 import '../utils/secure_storage.dart';
+import 'metadata_category.dart';
 import 'metadata_partition_service.dart';
 import 'telegram_service.dart';
 
@@ -41,6 +42,16 @@ class MetadataService {
     } finally {
       completer.complete();
     }
+  }
+
+  /// Applies [mutate] to fresh metadata inside the shared mutation lock.
+  Future<void> updateFolderMetadata(
+      void Function(AppMetadata meta) mutate) async {
+    await _synchronized(() async {
+      final meta = await fetch();
+      mutate(meta);
+      await update(meta);
+    });
   }
 
   // ── Public API ─────────────────────────────────────────────────────────────
@@ -145,7 +156,7 @@ class MetadataService {
       latestMeta.storageUsedMb += (fileData['size_mb'] as num).toDouble();
 
       final mimeType = fileData['mime_type'] as String? ?? '';
-      final category = _category(mimeType);
+      final category = metadataCategoryForMimeType(mimeType);
       final catStat = latestMeta.categories.putIfAbsent(
         category,
         () => CategoryStat(count: 0, sizeMb: 0.0),
@@ -201,7 +212,7 @@ class MetadataService {
         latestMeta.storageUsedMb += (fileData['size_mb'] as num).toDouble();
 
         final mimeType = fileData['mime_type'] as String? ?? '';
-        final category = _category(mimeType);
+        final category = metadataCategoryForMimeType(mimeType);
         final catStat = latestMeta.categories.putIfAbsent(
           category,
           () => CategoryStat(count: 0, sizeMb: 0.0),
@@ -295,7 +306,7 @@ class MetadataService {
       latestMeta.totalFiles++;
       latestMeta.storageUsedMb += sizeMb;
 
-      final category = _category(mimeType);
+      final category = metadataCategoryForMimeType(mimeType);
       final catStat = latestMeta.categories.putIfAbsent(
         category,
         () => CategoryStat(count: 0, sizeMb: 0.0),
@@ -345,7 +356,8 @@ class MetadataService {
         }
       }
 
-      final catStat = latestMeta.categories[_category(mimeType)];
+      final catStat =
+          latestMeta.categories[metadataCategoryForMimeType(mimeType)];
       if (catStat != null) {
         catStat.count = (catStat.count - 1).clamp(0, 999999);
         catStat.sizeMb = (catStat.sizeMb - sizeMb).clamp(0.0, double.infinity);
@@ -483,18 +495,5 @@ class MetadataService {
     AppLogger.d('Metadata fetched — ${meta.recentFiles.length} recent file(s)',
         tag: 'MetadataService');
     return meta;
-  }
-
-  String _category(String mimeType) {
-    if (mimeType.startsWith('image/')) return 'images';
-    if (mimeType.startsWith('video/')) return 'videos';
-    if (mimeType.startsWith('audio/')) return 'audio';
-    final isDoc = mimeType == 'application/pdf' ||
-        const ['document', 'text', 'sheet', 'presentation']
-            .any(mimeType.contains);
-    if (isDoc) return 'documents';
-    final isArchive =
-        const ['zip', 'compressed', 'tar', 'rar', '7z'].any(mimeType.contains);
-    return isArchive ? 'archives' : 'others';
   }
 }

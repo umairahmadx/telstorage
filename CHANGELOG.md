@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Serialized folder create/rename/move metadata updates under the shared metadata mutation lock so concurrent folder operations no longer overwrite each other's remote metadata changes.
 - Cleaned up video chunk staging temp files when a chunk write or rename fails, so failed cache commits no longer leave orphaned `.part.tmp` files behind.
 - Stopped and disposed active audio playback, cleared stale playback state, and released the wakelock when the audio player is initialized with an empty playlist.
 - Treated stale, empty, or unreadable cached thumbnails as cache misses and re-downloaded them instead of returning a broken local file path.

@@ -28,6 +28,12 @@ class _FakeMetadataService implements MetadataService {
 
   @override
   Future<AppMetadata> fetch() async => _meta;
+
+  @override
+  Future<void> updateFolderMetadata(
+      void Function(AppMetadata meta) mutate) async {
+    mutate(_meta);
+  }
 }
 
 class _FakeHiveService implements HiveService {

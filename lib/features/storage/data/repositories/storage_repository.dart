@@ -18,9 +18,7 @@ import '../../../../core/services/auth_service.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/services/sync_queue_service.dart';
 import '../../../../core/services/service_locator.dart';
-import '../../../../core/services/chunk_resume_service.dart';
-import '../../../../core/services/document_viewer_cache_service.dart';
-import '../../../../core/services/image_viewer_cache_service.dart';
+import '../../../../core/services/deleted_file_cache_cleanup.dart';
 import '../../../../core/models/download_conflict_policy.dart';
 import '../../../../core/models/web_share_job.dart';
 import 'package:hive/hive.dart';
@@ -249,16 +247,10 @@ class StorageRepository implements StorageRepositoryContract {
       // Optimistic local deletion includes every descendant file and folder.
       for (final file in files) {
         await _hive.deleteFile(file.fileId);
-        try {
-          ServiceLocator.instance.thumbnailRepository.evict(file.fileId);
-          await ChunkResumeService.instance.clearFileCache(file.sha256Hash);
-          await ImageViewerCacheService.instance.evict(file.fileId);
-          await DocumentViewerCacheService.instance.evict(file.fileId);
-          if (ServiceLocator.instance.isInitialized) {
-            await ServiceLocator.instance.downloadQueue
-                .deleteJobAndLocalFile(file.fileId);
-          }
-        } catch (_) {}
+        await cleanupDeletedFileLocalState(
+          file.fileId,
+          sha256Hash: file.sha256Hash,
+        );
       }
       for (final id in folderIds) {
         await _hive.deleteFolder(id);
@@ -471,16 +463,10 @@ class StorageRepository implements StorageRepositoryContract {
 
       await _hive.deleteFile(fileId);
       await _adjustFolderCount(record.folderId, -1);
-      try {
-        ServiceLocator.instance.thumbnailRepository.evict(fileId);
-        await ChunkResumeService.instance.clearFileCache(record.sha256Hash);
-        await ImageViewerCacheService.instance.evict(fileId);
-        await DocumentViewerCacheService.instance.evict(fileId);
-        if (ServiceLocator.instance.isInitialized) {
-          await ServiceLocator.instance.downloadQueue
-              .deleteJobAndLocalFile(fileId);
-        }
-      } catch (_) {}
+      await cleanupDeletedFileLocalState(
+        fileId,
+        sha256Hash: record.sha256Hash,
+      );
 
       final pending = PendingAction(
         id: const Uuid().v4(),

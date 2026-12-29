@@ -6,6 +6,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:path_provider/path_provider.dart';
 import '../constants/app_constants.dart';
 import '../events/domain_event_bus.dart';
 import '../models/backup_ledger_entry.dart';
@@ -29,10 +30,17 @@ class HiveService {
     bool preserveQuarantine = false,
     String? directory,
   }) async {
+    var effectiveDirectory = directory;
+    if (effectiveDirectory == null && !kIsWeb) {
+      try {
+        effectiveDirectory = (await getApplicationDocumentsDirectory()).path;
+      } catch (_) {}
+    }
+    final boxFilePath =
+        effectiveDirectory == null ? null : '$effectiveDirectory/$boxName.hive';
     Uint8List? preOpenBytes;
 
-    if (directory != null) {
-      final boxFilePath = '$directory/$boxName.hive';
+    if (boxFilePath != null) {
       final file = File(boxFilePath);
       try {
         if (await file.exists() && await file.length() > 0) {
@@ -53,8 +61,9 @@ class HiveService {
         final timestamp = DateTime.now().millisecondsSinceEpoch;
         String? quarantinedPath;
 
-        if (preserveQuarantine) {
-          quarantinedPath = '$directory/$boxName.hive.corrupted_$timestamp';
+        if (preserveQuarantine && effectiveDirectory != null) {
+          quarantinedPath =
+              '$effectiveDirectory/$boxName.hive.corrupted_$timestamp';
           try {
             await File(quarantinedPath).writeAsBytes(preOpenBytes, flush: true);
           } catch (e) {
@@ -96,15 +105,24 @@ class HiveService {
       );
 
       String? quarantinedPath;
+      var quarantineSaved = false;
       final timestamp = DateTime.now().millisecondsSinceEpoch;
 
       if (preserveQuarantine &&
           preOpenBytes != null &&
-          preOpenBytes.isNotEmpty) {
-        quarantinedPath = '$directory/$boxName.hive.corrupted_$timestamp';
+          preOpenBytes.isNotEmpty &&
+          effectiveDirectory != null) {
+        quarantinedPath =
+            '$effectiveDirectory/$boxName.hive.corrupted_$timestamp';
         try {
           await File(quarantinedPath).writeAsBytes(preOpenBytes, flush: true);
-        } catch (_) {}
+          quarantineSaved = true;
+        } catch (e) {
+          AppLogger.e(
+            'Failed to save quarantine file: $e',
+            tag: 'HiveService',
+          );
+        }
 
         DomainEventBus.instance.fire(
           CriticalBoxCorruptedEvent(
@@ -118,8 +136,19 @@ class HiveService {
         );
       }
 
-      final recoveryDir =
-          directory != null ? '$directory/recovered_$timestamp' : null;
+      final resetOriginal =
+          boxFilePath != null && (!preserveQuarantine || quarantineSaved);
+      if (resetOriginal) {
+        try {
+          final original = File(boxFilePath);
+          if (await original.exists()) await original.delete();
+        } catch (_) {}
+        return await Hive.openBox<T>(boxName, path: effectiveDirectory);
+      }
+
+      final recoveryDir = effectiveDirectory != null
+          ? '$effectiveDirectory/recovered_$timestamp'
+          : null;
       if (recoveryDir != null) {
         try {
           await Directory(recoveryDir).create(recursive: true);

@@ -5,12 +5,15 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:telstorage/core/events/domain_event_bus.dart';
 import 'package:telstorage/core/services/hive_service.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late Directory tempDir;
 
   setUp(() async {
@@ -116,6 +119,56 @@ void main() {
 
       expect(capturedEvent, isNotNull);
       expect(capturedEvent?.boxName, equals(boxName));
+    });
+
+    test(
+        'TC-04: production path quarantines and recovers corrupt box in place without explicit directory',
+        () async {
+      const boxName = 'pending_actions_production';
+      final boxFile = File('${tempDir.path}/$boxName.hive');
+      await boxFile.writeAsBytes([0xDE, 0xAD, 0xBE, 0xEF, 0x99, 0x88, 0x77]);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'),
+        (MethodCall methodCall) async => tempDir.path,
+      );
+
+      CriticalBoxCorruptedEvent? capturedEvent;
+      final sub =
+          DomainEventBus.instance.on<CriticalBoxCorruptedEvent>().listen((e) {
+        capturedEvent = e;
+      });
+
+      try {
+        final box = await HiveService.openBoxDefensively<dynamic>(
+          boxName,
+          preserveQuarantine: true,
+        );
+
+        expect(box.isOpen, isTrue);
+        expect(box.isEmpty, isTrue);
+        await Future.delayed(const Duration(milliseconds: 50));
+        expect(capturedEvent, isNotNull);
+
+        final quarantinedFiles = tempDir
+            .listSync()
+            .where((f) => f.path.contains('$boxName.hive.corrupted_'))
+            .toList();
+        expect(quarantinedFiles, isNotEmpty);
+        final recoveredDirs = tempDir
+            .listSync()
+            .where((e) => e.path.contains('recovered_'))
+            .toList();
+        expect(recoveredDirs, isEmpty);
+        expect(File('${tempDir.path}/$boxName.hive').existsSync(), isTrue);
+      } finally {
+        await sub.cancel();
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          null,
+        );
+      }
     });
   });
 }

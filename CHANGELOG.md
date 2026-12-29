@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Quarantined corrupt critical Hive boxes and reopened the clean replacement box in the default Hive directory even when startup did not pass an explicit directory, instead of skipping quarantine and creating a recovered box that was ignored on the next launch.
 - Enforced the user-configured cache limit after writing prefetched and streamed video chunks instead of using a hardcoded 250 MB ceiling, and awaited the eviction before reporting the chunk saved.
 - Spaced message-creating Telegram calls by the full send interval even when the rate-limiter queue is backlogged, instead of compressing sends after queued waiters and risking HTTP 429 floods.
 - Enforced the configured cache limit against video chunks and other cache partitions together, and notified listeners after evicting video chunks, instead of leaving the total cache over budget.

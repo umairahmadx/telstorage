@@ -158,7 +158,7 @@ class DownloadQueueService {
     if (job == null) return;
 
     job.status = 'paused';
-    await job.save();
+    await saveDownloadJobIfPresent(_box, job);
     _activePauseTokens[fileId] = true;
 
     TransferQueueService.instance.updateTask(
@@ -176,7 +176,7 @@ class DownloadQueueService {
 
     job.status = 'queued';
     job.error = null;
-    await job.save();
+    await saveDownloadJobIfPresent(_box, job);
     _activePauseTokens[fileId] = false;
     _activeCancellationTokens[fileId] = false;
     final running = _runningFileIds.contains(fileId);
@@ -196,7 +196,7 @@ class DownloadQueueService {
     final hasActiveRun = _runningFileIds.contains(fileId);
     if (_activeStatuses.contains(job.status)) {
       job.status = 'cancelled';
-      await job.save();
+      await saveDownloadJobIfPresent(_box, job);
     }
     if (hasActiveRun) {
       _activeCancellationTokens[fileId] = true;
@@ -291,7 +291,7 @@ class DownloadQueueService {
       if (job.status == 'downloading' || job.status == 'queued') {
         if (job.status == 'downloading') {
           job.status = 'queued';
-          await job.save();
+          await saveDownloadJobIfPresent(_box, job);
         }
         _activeCancellationTokens[job.fileId] = false;
         _activePauseTokens[job.fileId] = false;
@@ -342,7 +342,7 @@ class DownloadQueueService {
     if (fileRecord == null) {
       job.status = 'failed';
       job.error = 'File metadata not found locally';
-      await job.save();
+      await saveDownloadJobIfPresent(_box, job);
       TransferQueueService.instance.updateTask(
         fileId,
         status: TransferStatus.failed,
@@ -354,14 +354,14 @@ class DownloadQueueService {
     }
     job.status = 'downloading';
     job.progress = 0.0;
-    await job.save();
+    await saveDownloadJobIfPresent(_box, job);
     TransferQueueService.instance.updateTask(fileId,
         status: TransferStatus.downloading, currentStage: 'Downloading…');
 
     if (!await Connectivity.hasConnection()) {
       job.status = 'failed';
       job.error = 'No internet connection';
-      await job.save();
+      await saveDownloadJobIfPresent(_box, job);
 
       TransferQueueService.instance.updateTask(fileId,
           status: TransferStatus.failed, error: 'No internet connection');
@@ -388,7 +388,7 @@ class DownloadQueueService {
           (progress, status) async {
             if (_isCancelled(fileId) || isPaused(fileId)) return;
             job.progress = progress;
-            await job.save();
+            await saveDownloadJobIfPresent(_box, job);
             TransferQueueService.instance.updateTask(
               fileId,
               progress: progress,
@@ -416,7 +416,7 @@ class DownloadQueueService {
           job.progress = 1.0;
           job.localPath = saveResult.savedPath;
           job.completedAt = DateTime.now();
-          await job.save();
+          await saveDownloadJobIfPresent(_box, job);
 
           TransferQueueService.instance.updateTask(fileId,
               status: TransferStatus.completed, progress: 1.0);
@@ -438,7 +438,7 @@ class DownloadQueueService {
         } else {
           job.status = 'failed';
           job.error = saveResult.message;
-          await job.save();
+          await saveDownloadJobIfPresent(_box, job);
 
           TransferQueueService.instance.updateTask(fileId,
               status: TransferStatus.failed, error: saveResult.message);
@@ -456,7 +456,7 @@ class DownloadQueueService {
           if (job.status != 'queued') {
             job.status = 'cancelled';
             try {
-              await job.save();
+              await saveDownloadJobIfPresent(_box, job);
             } catch (_) {}
             TransferQueueService.instance
                 .updateTask(fileId, status: TransferStatus.cancelled);
@@ -464,7 +464,7 @@ class DownloadQueueService {
         } else if (isPaused(fileId) || e.toString().contains('Paused')) {
           job.status = 'paused';
           try {
-            await job.save();
+            await saveDownloadJobIfPresent(_box, job);
           } catch (_) {}
           TransferQueueService.instance.updateTask(fileId,
               status: TransferStatus.paused, currentStage: 'Paused');
@@ -472,7 +472,7 @@ class DownloadQueueService {
           job.status = 'failed';
           job.error = e.toString();
           try {
-            await job.save();
+            await saveDownloadJobIfPresent(_box, job);
           } catch (_) {}
           TransferQueueService.instance.updateTask(fileId,
               status: TransferStatus.failed, error: e.toString());

@@ -8,7 +8,9 @@ import 'dart:typed_data';
 import 'package:convert/convert.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:hive/hive.dart';
 import '../models/chunk_info.dart';
+import '../models/download_job.dart';
 import '../models/file_record.dart';
 import '../utils/app_logger.dart';
 import 'transfer_queue_service.dart';
@@ -37,6 +39,16 @@ class SaveResult {
   final bool success;
   const SaveResult(
       {this.savedPath, required this.message, required this.success});
+}
+
+/// Persists [job] only while its key still exists in the queue box, so an
+/// in-flight download that was removed cannot resurrect itself.
+Future<void> saveDownloadJobIfPresent(
+  Box<DownloadJob> box,
+  DownloadJob job,
+) async {
+  if (!box.containsKey(job.fileId)) return;
+  await job.save();
 }
 
 /// Removes a finalized download file after its task was cancelled mid-save.

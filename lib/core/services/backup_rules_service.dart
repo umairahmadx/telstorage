@@ -12,6 +12,7 @@ import 'package:path/path.dart' as p;
 import 'package:telstorage/core/constants/app_constants.dart';
 import 'package:telstorage/core/errors/result.dart';
 import 'package:telstorage/core/models/backup_rule.dart';
+import 'package:telstorage/core/services/backup_rule_persistence.dart';
 import 'package:telstorage/core/utils/platform_support.dart';
 
 /// Owns creation, deletion, and mutation of [BackupRule] sources.
@@ -178,7 +179,7 @@ class BackupRulesService {
       return const Failure(NotFoundFailure('Source not found'));
     }
     change(rule);
-    await rule.save();
+    await saveBackupRuleIfPresent(rule);
     return const Success(null);
   }
 
@@ -187,7 +188,7 @@ class BackupRulesService {
     for (final rule in _rules.values) {
       if (rule.enabled == enabled) continue;
       rule.enabled = enabled;
-      await rule.save();
+      await saveBackupRuleIfPresent(rule);
     }
   }
 }

@@ -165,7 +165,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
       final backfillComplete = backfill && !result.plan.capped;
       if (backfillComplete) {
         rule.backfillDone = true;
-        await rule.save();
+        await saveBackupRuleIfPresent(rule);
       }
       // Stamp the run so the dashboard reports the latest outcome and skips.
       final watermark = await _activeService.advanceWatermark(
@@ -285,7 +285,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
     );
     if (outcome.backfillComplete) {
       rule.backfillDone = true;
-      await rule.save();
+      await saveBackupRuleIfPresent(rule);
     }
     return outcome;
   }

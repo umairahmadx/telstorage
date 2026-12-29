@@ -17,6 +17,7 @@ import 'package:telstorage/core/services/auto_backup_ledger.dart';
 import 'package:telstorage/core/services/auto_backup_sources.dart';
 import 'package:telstorage/core/services/auto_backup_types.dart';
 import 'package:telstorage/core/services/backup_run_stats.dart';
+import 'package:telstorage/core/services/backup_rule_persistence.dart';
 import 'package:telstorage/core/services/file_manager.dart';
 import 'package:telstorage/core/services/folder_traversal_service.dart';
 import 'package:telstorage/core/services/hive_service.dart';
@@ -473,9 +474,8 @@ class AutoBackupService {
   /// [HiveObject.save] on those throws, so only attached rules persist.
   /// Field mutations still apply in memory for both cases.
   Future<void> _saveRule(BackupRule rule) async {
-    if (!rule.isInBox) return;
     try {
-      await rule.save();
+      await saveBackupRuleIfPresent(rule);
     } catch (e) {
       AppLogger.w('Backup: rule save skipped: $e', tag: 'AutoBackup');
     }

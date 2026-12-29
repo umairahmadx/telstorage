@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Prevented cancelled or deleted web share jobs from being recreated in Hive by late progress, failure, or settings writes, so a share cancelled from the progress sheet no longer reappears as an active job and restarts on the next launch.
 - Prevented an in-flight download from resurrecting its Hive job record after the user removed it from the queue, by skipping status saves for keys that no longer exist.
 - Kept native folder ZIP exports cancelled while saving to Downloads in the cancelled state and deleted the saved archive, matching the browser export cancellation behavior instead of overwriting the task as completed.
 - Failed partition overwrites when the existing folder partition cannot be fetched, instead of uploading a replacement and leaving the old partition message orphaned on Telegram with no metadata reference.

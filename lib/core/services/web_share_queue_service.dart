@@ -206,8 +206,8 @@ class WebShareQueueService {
         if (nextJob == null) break;
 
         if (TransferQueueService.instance.isCancelled(nextJob.fileId)) {
-          await _box.put(
-              nextJob.fileId, nextJob.copyWith(status: 'cancelled').toMap());
+          await saveWebShareJobIfPresent(
+              _box, nextJob.copyWith(status: 'cancelled'));
           continue;
         }
         await _runJob(nextJob);
@@ -250,7 +250,7 @@ class WebShareQueueService {
         }
 
         current = current.copyWith(status: 'downloading', progress: 0.0);
-        await _box.put(current.fileId, current.toMap());
+        await saveWebShareJobIfPresent(_box, current);
         TransferQueueService.instance.updateTask(current.fileId,
             status: TransferStatus.downloading,
             progress: 0.0,
@@ -268,7 +268,7 @@ class WebShareQueueService {
             final uploading = stage.startsWith('Uploading');
             current = current.copyWith(
                 progress: p, status: uploading ? 'uploading' : current.status);
-            await _box.put(current.fileId, current.toMap());
+            await saveWebShareJobIfPresent(_box, current);
             TransferQueueService.instance.updateTask(
               current.fileId,
               status: uploading ? TransferStatus.sharing : null,
@@ -280,7 +280,7 @@ class WebShareQueueService {
       } else {
         // ── Single File Path: Download and Upload ─────────────────────────
         current = current.copyWith(status: 'downloading', progress: 0.0);
-        await _box.put(current.fileId, current.toMap());
+        await saveWebShareJobIfPresent(_box, current);
         TransferQueueService.instance.updateTask(current.fileId,
             status: TransferStatus.downloading,
             progress: 0.0,
@@ -309,7 +309,7 @@ class WebShareQueueService {
           status,
         ) async {
           current = current.copyWith(progress: progress * 0.40);
-          await _box.put(current.fileId, current.toMap());
+          await saveWebShareJobIfPresent(_box, current);
           TransferQueueService.instance.updateTask(
             current.fileId,
             progress: current.progress,
@@ -318,7 +318,7 @@ class WebShareQueueService {
         });
 
         current = current.copyWith(status: 'uploading', progress: 0.40);
-        await _box.put(current.fileId, current.toMap());
+        await saveWebShareJobIfPresent(_box, current);
         TransferQueueService.instance.updateTask(
           current.fileId,
           status: TransferStatus.sharing,
@@ -334,7 +334,7 @@ class WebShareQueueService {
           visitorToken: visitorToken,
           onProgress: (pct) async {
             current = current.copyWith(progress: 0.40 + pct * 0.55);
-            await _box.put(current.fileId, current.toMap());
+            await saveWebShareJobIfPresent(_box, current);
             TransferQueueService.instance.updateTask(
               current.fileId,
               progress: current.progress,
@@ -354,7 +354,7 @@ class WebShareQueueService {
       if (TransferQueueService.instance.isCancelled(current.fileId)) {
         throw Exception('Share cancelled by user');
       }
-      await _box.put(current.fileId, current.toMap());
+      await saveWebShareJobIfPresent(_box, current);
       TransferQueueService.instance.updateTask(
         current.fileId,
         currentStage: 'Applying share settings…',
@@ -385,7 +385,7 @@ class WebShareQueueService {
         progress: 1.0,
         completedAt: DateTime.now(),
       );
-      await _box.put(current.fileId, current.toMap());
+      await saveWebShareJobIfPresent(_box, current);
       TransferQueueService.instance.updateTask(
         current.fileId,
         status: TransferStatus.completed,
@@ -466,7 +466,7 @@ class WebShareQueueService {
         error: stopped ? null : e.toString(),
         clearShareUrl: true,
       );
-      await _box.put(current.fileId, current.toMap());
+      await saveWebShareJobIfPresent(_box, current);
       TransferQueueService.instance.updateTask(
         current.fileId,
         status: stopped ? TransferStatus.cancelled : TransferStatus.failed,

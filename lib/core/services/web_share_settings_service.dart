@@ -7,6 +7,25 @@ import 'package:hive_flutter/hive_flutter.dart';
 import '../models/web_share_job.dart';
 import 'web_share_api_client.dart';
 
+/// Saves [job] only while its key still exists in [box], so in-flight share
+/// progress or settings updates cannot resurrect a deleted share record.
+Future<void> saveWebShareJobIfPresent(Box box, WebShareJob job) async {
+  if (!box.containsKey(job.fileId)) return;
+  await box.put(job.fileId, job.toMap());
+}
+
+/// Applies [update] to the latest stored job only while it still exists.
+Future<void> updateWebShareJobIfPresent(
+  Box box,
+  String fileId,
+  WebShareJob Function(WebShareJob job) update,
+) async {
+  final existingMap = box.get(fileId);
+  if (existingMap == null) return;
+  final latest = WebShareJob.fromMap(Map<dynamic, dynamic>.from(existingMap));
+  await box.put(fileId, update(latest).toMap());
+}
+
 /// Helper service for managing remote parameters and metadata for storage.to share links.
 class WebShareSettingsService {
   final WebShareApiClient _apiClient;
@@ -41,7 +60,8 @@ class WebShareSettingsService {
     final success = await _apiClient.setPasswordRemote(
         job.storageToId!, job.ownerToken!, password);
     if (success) {
-      await _box.put(fileId, job.copyWith(password: password).toMap());
+      await updateWebShareJobIfPresent(
+          _box, fileId, (latest) => latest.copyWith(password: password));
     } else {
       throw Exception('Failed password update');
     }
@@ -58,7 +78,8 @@ class WebShareSettingsService {
     final success = await _apiClient.setExpiryRemote(
         job.storageToId!, job.ownerToken!, days);
     if (success) {
-      await _box.put(fileId, job.copyWith(expiryDays: days).toMap());
+      await updateWebShareJobIfPresent(
+          _box, fileId, (latest) => latest.copyWith(expiryDays: days));
     } else {
       throw Exception('Failed expiry update');
     }
@@ -75,14 +96,13 @@ class WebShareSettingsService {
     final success = await _apiClient.setMaxDownloadsRemote(
         job.storageToId!, job.ownerToken!, maxDownloads);
     if (success) {
-      await _box.put(
+      await updateWebShareJobIfPresent(
+        _box,
         fileId,
-        job
-            .copyWith(
-              maxDownloads: maxDownloads,
-              clearMaxDownloads: maxDownloads == null,
-            )
-            .toMap(),
+        (latest) => latest.copyWith(
+          maxDownloads: maxDownloads,
+          clearMaxDownloads: maxDownloads == null,
+        ),
       );
     } else {
       throw Exception('Failed download cap update');
@@ -103,9 +123,11 @@ class WebShareSettingsService {
         job.storageToId!, job.ownerToken!, formattedSlug);
     if (success) {
       final updatedUrl = 'https://storage.to/v/$formattedSlug';
-      await _box.put(
+      await updateWebShareJobIfPresent(
+        _box,
         fileId,
-        job.copyWith(shareUrl: updatedUrl, vanitySlug: formattedSlug).toMap(),
+        (latest) =>
+            latest.copyWith(shareUrl: updatedUrl, vanitySlug: formattedSlug),
       );
     } else {
       throw Exception('Failed vanity slug update');

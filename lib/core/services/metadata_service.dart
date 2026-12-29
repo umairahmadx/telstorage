@@ -46,10 +46,10 @@ class MetadataService {
 
   /// Applies [mutate] to fresh metadata inside the shared mutation lock.
   Future<void> updateFolderMetadata(
-      void Function(AppMetadata meta) mutate) async {
+      FutureOr<void> Function(AppMetadata meta) mutate) async {
     await _synchronized(() async {
       final meta = await fetch();
-      mutate(meta);
+      await mutate(meta);
       await update(meta);
     });
   }

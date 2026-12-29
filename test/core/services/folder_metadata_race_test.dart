@@ -89,6 +89,12 @@ class _RecordingHive extends Fake implements HiveService {
 
   @override
   Future<void> moveFolder(String folderId, String? parentId) async {}
+
+  @override
+  Future<void> removeFolderPartitionMessageId(String folderId) async {}
+
+  @override
+  Future<void> deleteFolder(String folderId) async {}
 }
 
 void main() {
@@ -129,5 +135,48 @@ void main() {
       reason: 'concurrent folder creates must not drop each other',
     );
     expect(hive.savedFolders, hasLength(2));
+  });
+
+  test('deleting one folder while creating another preserves both changes',
+      () async {
+    final telegram = _RacingTelegram();
+    final storage = _MemoryStorage();
+    final hive = _RecordingHive();
+    final initial = AppMetadata(
+      owner: 'owner@example.com',
+      storageUsedMb: 0,
+      totalFiles: 0,
+      metadataMessageId: 0,
+      folders: [
+        Folder(
+          id: 'folder_a',
+          name: 'Alpha',
+          createdAt: DateTime(2026),
+        ),
+      ],
+      categories: {},
+      lastSynced: DateTime(2026),
+    );
+    telegram.stored =
+        Uint8List.fromList(utf8.encode(jsonEncode(initial.toJson())));
+    storage.values[AppConstants.keyMetadataFileId] = 'meta_initial';
+    storage.values[AppConstants.keyMetadataMessageId] = '1';
+
+    final metadata = MetadataService(telegram, storage: storage);
+    final manager = FileManagerService(metadata, telegram, hive);
+
+    final create = manager.createFolder('Beta', folderId: 'folder_b');
+    final delete =
+        manager.deleteFolder('folder_a', folderIds: const ['folder_a']);
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    telegram.uploadGate.complete();
+    await Future.wait([create, delete]);
+
+    final latest = await metadata.fetch();
+    expect(
+      latest.folders.map((folder) => folder.id).toSet(),
+      equals({'folder_b'}),
+      reason: 'folder deletion and creation must not overwrite each other',
+    );
   });
 }

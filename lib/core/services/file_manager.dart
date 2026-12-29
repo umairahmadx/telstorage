@@ -109,62 +109,61 @@ class FileManagerService {
       _collectSubfolderIds(folderId, idsToDelete);
     }
 
-    final meta = await _meta.fetch();
     final handledFileIds =
         fileSnapshots.map((s) => s['fileId'] as String).toSet();
-
-    // Clean up uncached folder partitions and remote files on Telegram
-    for (final id in idsToDelete) {
-      final partMsgId = meta.folderPartitionsMap[id];
-      if (partMsgId != null) {
-        final partition = await _meta.fetchFolderPartition(id);
-        if (partition != null) {
-          for (final ref in partition.files) {
-            if (!handledFileIds.contains(ref.fileId)) {
-              await deleteRemoteFileMessages(
-                telegram: _telegram,
-                fileId: ref.fileId,
-                metadataMessageId: ref.metadataMessageId,
-                metadataFileId: ref.metaFileId,
-                sha256Hash: ref.sha256,
-              );
-              try {
-                if (ServiceLocator.instance.isInitialized) {
-                  await ServiceLocator.instance.thumbnailRepository
-                      .evict(ref.fileId);
-                } else {
-                  await ThumbnailHelper.deleteCachedThumbnail(ref.fileId);
-                }
-              } catch (_) {}
-              meta.totalFiles = (meta.totalFiles - 1).clamp(0, 10000000);
-              meta.storageUsedMb = (meta.storageUsedMb - (ref.sizeMb ?? 0.0))
-                  .clamp(0.0, 10000000.0);
-              final category = metadataCategoryForMimeType(ref.mimeType ?? '');
-              final catStat = meta.categories[category];
-              if (catStat != null) {
-                catStat.count = (catStat.count - 1).clamp(0, 10000000);
-                catStat.sizeMb = (catStat.sizeMb - (ref.sizeMb ?? 0.0))
+    await _meta.updateFolderMetadata((meta) async {
+      // Clean up uncached folder partitions and remote files on Telegram
+      for (final id in idsToDelete) {
+        final partMsgId = meta.folderPartitionsMap[id];
+        if (partMsgId != null) {
+          final partition = await _meta.fetchFolderPartition(id);
+          if (partition != null) {
+            for (final ref in partition.files) {
+              if (!handledFileIds.contains(ref.fileId)) {
+                await deleteRemoteFileMessages(
+                  telegram: _telegram,
+                  fileId: ref.fileId,
+                  metadataMessageId: ref.metadataMessageId,
+                  metadataFileId: ref.metaFileId,
+                  sha256Hash: ref.sha256,
+                );
+                try {
+                  if (ServiceLocator.instance.isInitialized) {
+                    await ServiceLocator.instance.thumbnailRepository
+                        .evict(ref.fileId);
+                  } else {
+                    await ThumbnailHelper.deleteCachedThumbnail(ref.fileId);
+                  }
+                } catch (_) {}
+                meta.totalFiles = (meta.totalFiles - 1).clamp(0, 10000000);
+                meta.storageUsedMb = (meta.storageUsedMb - (ref.sizeMb ?? 0.0))
                     .clamp(0.0, 10000000.0);
+                final category =
+                    metadataCategoryForMimeType(ref.mimeType ?? '');
+                final catStat = meta.categories[category];
+                if (catStat != null) {
+                  catStat.count = (catStat.count - 1).clamp(0, 10000000);
+                  catStat.sizeMb = (catStat.sizeMb - (ref.sizeMb ?? 0.0))
+                      .clamp(0.0, 10000000.0);
+                }
+                handledFileIds.add(ref.fileId);
               }
-              handledFileIds.add(ref.fileId);
             }
           }
+          if (partMsgId > 0) {
+            try {
+              await _telegram.deleteMessage(partMsgId);
+            } catch (_) {}
+          }
+          meta.folderPartitionsMap.remove(id);
         }
-        if (partMsgId > 0) {
-          try {
-            await _telegram.deleteMessage(partMsgId);
-          } catch (_) {}
-        }
-        meta.folderPartitionsMap.remove(id);
+        await _hive.removeFolderPartitionMessageId(id);
       }
-      await _hive.removeFolderPartitionMessageId(id);
-    }
 
-    meta.folders.removeWhere((f) => idsToDelete.contains(f.id));
-    meta.recentFiles.removeWhere(
-        (f) => f.folderId != null && idsToDelete.contains(f.folderId));
-
-    await _meta.update(meta);
+      meta.folders.removeWhere((f) => idsToDelete.contains(f.id));
+      meta.recentFiles.removeWhere(
+          (f) => f.folderId != null && idsToDelete.contains(f.folderId));
+    });
     for (final id in idsToDelete) {
       await _hive.deleteFolder(id);
     }

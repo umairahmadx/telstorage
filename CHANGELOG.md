@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Serialized folder deletion metadata updates under the shared mutation lock so deleting a folder concurrently with creating/renaming another no longer overwrites the newer metadata.
 - Guarded audio/video player initialization cleanup so a stale generation finishing after a track switch only disposes its own player instead of tearing down the newer active player.
 - Serialized folder create/rename/move metadata updates under the shared metadata mutation lock so concurrent folder operations no longer overwrite each other's remote metadata changes.
 - Cleaned up video chunk staging temp files when a chunk write or rename fails, so failed cache commits no longer leave orphaned `.part.tmp` files behind.

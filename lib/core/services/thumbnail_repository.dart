@@ -264,17 +264,19 @@ class ThumbnailRepository {
             final fileObj = File(cachedPath);
             if (await fileObj.exists()) {
               final bytes = await fileObj.readAsBytes();
-              addToMemoryCache(file.fileId, bytes);
-              if (!request.completer.isCompleted) {
-                request.completer.complete(bytes);
+              if (bytes.isNotEmpty) {
+                addToMemoryCache(file.fileId, bytes);
+                if (!request.completer.isCompleted) {
+                  request.completer.complete(bytes);
+                }
+                return;
               }
-              return;
             }
           } catch (_) {}
-          if (!request.completer.isCompleted) {
-            request.completer.complete(cachedPath);
-          }
-          return;
+          // Stale, empty, or unreadable disk cache: remove it and fall
+          // through to a fresh network download instead of returning a
+          // broken local path.
+          await ThumbnailHelper.deleteCachedThumbnail(file.fileId);
         }
       }
 

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Treated stale, empty, or unreadable cached thumbnails as cache misses and re-downloaded them instead of returning a broken local file path.
 - Made image and document viewer cache writes use unique staging files that are always cleaned up on failure or eviction, so blocked/racing promotions no longer leave orphaned `.tmp` files behind.
 - Cleared the transfer task emit throttle and updated the live transfer notification when clearing the transfer queue during logout/reset, so the Android foreground service and wakelock are stopped instead of lingering after tasks are dropped.
 - Limited download-queue pause and cancel delegation to download tasks, so pausing or cancelling a share/upload task with the same id no longer mutates a completed download job or cancels an unrelated download.

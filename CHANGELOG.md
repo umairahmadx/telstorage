@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Consumed the derived completion future in `InFlightChunkRegistry` so a failed chunk download cleans up its registry entry without leaking an unhandled asynchronous error.
 - Set HomeCubit's syncing state before the connectivity check so concurrent sync requests cannot both start duplicate remote synchronizations.
 - Serialized folder deletion metadata updates under the shared mutation lock so deleting a folder concurrently with creating/renaming another no longer overwrites the newer metadata.
 - Guarded audio/video player initialization cleanup so a stale generation finishing after a track switch only disposes its own player instead of tearing down the newer active player.

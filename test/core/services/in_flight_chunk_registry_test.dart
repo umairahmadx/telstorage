@@ -3,6 +3,7 @@
  * Description: Unit tests verifying in-flight download deduplication, broadcast streaming, and task completion lifecycles.
  */
 
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:telstorage/core/services/in_flight_chunk_registry.dart';
@@ -123,6 +124,26 @@ void main() {
       expect(task2.cancelToken.isCancelled, isTrue);
       expect(registry.get('file_1', 0), isNull);
       expect(registry.get('file_2', 0), isNull);
+    });
+
+    test('TC-IFR-07: failed task cleanup does not emit an unhandled error',
+        () async {
+      final zoneErrors = <Object>[];
+      await runZonedGuarded(() async {
+        final task = registry.register('video_fail', 0);
+        task.fail(StateError('chunk failed'));
+        await expectLater(task.completionFuture, throwsStateError);
+        await Future<void>.delayed(Duration.zero);
+        expect(registry.get('video_fail', 0), isNull);
+      }, (error, stackTrace) {
+        zoneErrors.add(error);
+      });
+
+      expect(
+        zoneErrors,
+        isEmpty,
+        reason: 'registry cleanup must consume its derived completion future',
+      );
     });
   });
 }

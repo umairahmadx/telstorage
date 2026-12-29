@@ -345,9 +345,8 @@ class VideoStreamPipeliner {
               );
               VideoChunkCacheManager.instance.chunkChangeNotifier.value++;
               AppCacheManager.instance.notifyCacheChanged();
-              unawaited(VideoChunkCacheManager.instance.evictOldestIfNeeded(
-                activeFileId: record.fileId,
-              ));
+              await AppCacheManager.instance
+                  .enforceCacheLimitForActiveFile(record.fileId);
             }
           }
         } catch (e) {

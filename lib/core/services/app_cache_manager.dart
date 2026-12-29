@@ -381,7 +381,15 @@ class AppCacheManager {
   }
 
   /// Enforces user-configured cache ceiling using LRU eviction on oldest thumbnail and image files.
-  Future<void> enforceCacheLimit([int? overrideLimitMb]) async {
+  Future<void> enforceCacheLimit([int? overrideLimitMb]) =>
+      enforceCacheLimitForActiveFile(null, overrideLimitMb);
+
+  /// Enforces the cache ceiling while preferring to keep [activeFileId]'s
+  /// video chunks when video eviction is required.
+  Future<void> enforceCacheLimitForActiveFile(
+    String? activeFileId, [
+    int? overrideLimitMb,
+  ]) async {
     if (kIsWeb) return;
     try {
       final limitMb = overrideLimitMb ?? await getCacheLimitMb();
@@ -456,8 +464,10 @@ class AppCacheManager {
         final nonVideoBytes =
             (remainingTotal - videoBytesBefore).clamp(0, remainingTotal);
         final videoBudget = (maxBytes - nonVideoBytes).clamp(0, maxBytes);
-        await VideoChunkCacheManager.instance
-            .evictOldestIfNeeded(maxSizeBytes: videoBudget);
+        await VideoChunkCacheManager.instance.evictOldestIfNeeded(
+          maxSizeBytes: videoBudget,
+          activeFileId: activeFileId,
+        );
         final videoBytesAfter =
             await VideoChunkCacheManager.instance.getTotalVideoCacheBytes();
         if (videoBytesAfter < videoBytesBefore) evictedAny = true;

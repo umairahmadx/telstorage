@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier;
 import '../models/chunk_info.dart';
 import '../models/file_record.dart';
 import '../utils/app_logger.dart';
+import 'app_cache_manager.dart';
 import 'in_flight_chunk_registry.dart';
 import 'prefetch_session.dart';
 import 'service_locator.dart';
@@ -270,6 +271,9 @@ class VideoPrefetchCoordinator {
       final bytes = await _downloaderForTesting!(record, chunkIdx, priority);
       final savedFile = await VideoChunkCacheManager.instance
           .saveChunk(record.fileId, chunkIdx, bytes);
+      await AppCacheManager.instance
+          .enforceCacheLimitForActiveFile(record.fileId);
+      AppCacheManager.instance.notifyCacheChanged();
       InFlightChunkRegistry.instance
           .get(record.fileId, chunkIdx)
           ?.complete(savedFile);
@@ -336,6 +340,9 @@ class VideoPrefetchCoordinator {
         );
         final savedFile = await VideoChunkCacheManager.instance
             .saveChunk(record.fileId, chunkIdx, result);
+        await AppCacheManager.instance
+            .enforceCacheLimitForActiveFile(record.fileId);
+        AppCacheManager.instance.notifyCacheChanged();
         task.complete(savedFile);
         return result;
       } catch (e, st) {

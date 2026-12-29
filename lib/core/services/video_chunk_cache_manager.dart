@@ -3,7 +3,6 @@
  * Description: Dedicated LRU disk cache manager for 19 MB video streaming chunks with atomic persistence.
  */
 
-import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb, ValueNotifier;
@@ -106,9 +105,6 @@ class VideoChunkCacheManager {
     } catch (_) {}
 
     chunkChangeNotifier.value++;
-
-    // Trigger priority eviction in background so cache ceiling is always respected.
-    unawaited(evictOldestIfNeeded(activeFileId: fileId));
 
     return renamed;
   }

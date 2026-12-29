@@ -7,8 +7,10 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:telstorage/core/models/chunk_info.dart';
 import 'package:telstorage/core/models/file_record.dart';
+import 'package:telstorage/core/services/app_cache_manager.dart';
 import 'package:telstorage/core/services/telegram_rate_limiter.dart';
 import 'package:telstorage/core/services/video_chunk_cache_manager.dart';
 import 'package:telstorage/core/services/video_prefetch_coordinator.dart';
@@ -52,6 +54,7 @@ void main() {
   }
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
     tempDir = await Directory.systemTemp.createTemp('video_prefetch_test_');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
@@ -224,6 +227,25 @@ void main() {
 
       // Chunk 2 should not be downloaded
       expect(downloadedChunks.contains(2), isFalse);
+    });
+
+    test('TC-VPC-07: prefetch enforces the configured cache limit on write',
+        () async {
+      await AppCacheManager.instance.setCacheLimitMb(1);
+      final record = createTestRecord(chunkCount: 4, sizeMb: 4.0);
+      final chunkMap = createChunkMap(4);
+      final chunkBytes = Uint8List(600 * 1024);
+
+      coordinator.setDownloaderForTesting(
+          (rec, chunkIdx, priority) async => chunkBytes);
+
+      coordinator.onChunkRequested(record, 0, chunkMap: chunkMap);
+      await coordinator
+          .waitForWorkerForTesting(record.fileId)
+          ?.timeout(const Duration(seconds: 5));
+
+      final totalBytes = await cacheManager.getTotalVideoCacheBytes();
+      expect(totalBytes, lessThanOrEqualTo(1024 * 1024));
     });
 
     test(

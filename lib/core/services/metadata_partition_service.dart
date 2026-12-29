@@ -153,10 +153,13 @@ class MetadataPartitionService {
     FolderPartition? existingPartition = _matchingCached(folderId, meta);
     if (existingPartition == null &&
         meta.folderPartitionsMap.containsKey(folderId)) {
-      try {
-        existingPartition =
-            await fetchFolderPartition(folderId, () async => meta);
-      } catch (_) {}
+      existingPartition =
+          await fetchFolderPartition(folderId, () async => meta);
+      if (existingPartition == null) {
+        throw StateError(
+          'Failed to load metadata partition for folder $folderId',
+        );
+      }
     }
 
     final bytes = Uint8List.fromList(utf8.encode(jsonEncode({

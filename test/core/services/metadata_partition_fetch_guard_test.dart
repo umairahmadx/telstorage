@@ -108,4 +108,25 @@ void main() {
     expect(telegram.uploadCalls, equals(0));
     expect(meta.folderPartitionsMap['folder_b'], equals(43));
   });
+
+  test(
+      'updatePartitionFiles fails instead of orphaning an unreadable partition',
+      () async {
+    final telegram = _FailingPartitionTelegram();
+    final service = MetadataPartitionService(telegram);
+    final meta = _metadataWithFolderPartition('folder_c', 44);
+
+    await expectLater(
+      () => service.updatePartitionFiles(
+        meta,
+        'folder_c',
+        [_ref('kept_file', 'folder_c')],
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    expect(telegram.uploadCalls, equals(0));
+    expect(telegram.deletedMessageIds, isEmpty);
+    expect(meta.folderPartitionsMap['folder_c'], equals(44));
+  });
 }

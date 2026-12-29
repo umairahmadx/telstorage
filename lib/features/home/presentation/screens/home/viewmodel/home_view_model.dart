@@ -310,6 +310,8 @@ class HomeCubit extends Cubit<HomeState> {
   /// Triggers cloud metadata synchronization with Telegram backend.
   Future<void> sync({bool userInitiated = false}) async {
     if (state.isSyncing) return;
+    _safeEmit(state.copyWith(
+        isSyncing: true, syncProgress: 0.0, syncStatus: 'Connecting...'));
 
     if (!await Connectivity.hasConnection()) {
       AppLogger.i('HomeCubit: Device is offline, skipping cloud sync',
@@ -323,8 +325,6 @@ class HomeCubit extends Cubit<HomeState> {
     }
 
     if (isClosed) return;
-    _safeEmit(state.copyWith(
-        isSyncing: true, syncProgress: 0.0, syncStatus: 'Connecting...'));
 
     try {
       await ServiceLocator.instance.syncService.syncFromTelegram(

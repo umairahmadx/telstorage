@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cleared the transfer task emit throttle and updated the live transfer notification when clearing the transfer queue during logout/reset, so the Android foreground service and wakelock are stopped instead of lingering after tasks are dropped.
 - Limited download-queue pause and cancel delegation to download tasks, so pausing or cancelling a share/upload task with the same id no longer mutates a completed download job or cancels an unrelated download.
 - Released the backup run lease by clearing only the owner key and wrote the claim timestamp before the owner, so an old release cannot erase a new owner's timestamp and a freshly claimed lease is never paired with an apparently stale timestamp.
 - Registered an in-flight video chunk before opening its Telegram stream, so concurrent range requests for the same chunk wait for the active download instead of starting duplicate network streams and sharing ownership.

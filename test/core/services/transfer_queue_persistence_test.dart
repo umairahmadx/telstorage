@@ -266,6 +266,58 @@ void main() {
       expect(spy.cancelCalls, equals(['download_task']));
     });
 
+    test('clear resets throttle state and stops the active transfer session',
+        () async {
+      NotificationService.setMockInitialized(true);
+      addTearDown(() async {
+        await NotificationService.instance.stopTransferSession();
+        NotificationService.setMockInitialized(false);
+      });
+      const taskId = 'file_clear';
+      transferQueue.addTask(TransferTask(
+        id: taskId,
+        name: 'clear.bin',
+        type: TransferType.download,
+        sizeMb: 5,
+        addedAt: DateTime.now(),
+        status: TransferStatus.downloading,
+      ));
+      expect(
+        NotificationService.instance.isTransferSessionActive,
+        isTrue,
+        reason: 'an active transfer should start the foreground session',
+      );
+      transferQueue.updateTask(taskId, currentStage: 'Downloading…');
+
+      transferQueue.clear();
+
+      expect(
+        NotificationService.instance.isTransferSessionActive,
+        isFalse,
+        reason: 'clear must stop the foreground service and wakelock',
+      );
+
+      transferQueue.addTask(TransferTask(
+        id: taskId,
+        name: 'clear.bin',
+        type: TransferType.download,
+        sizeMb: 5,
+        addedAt: DateTime.now(),
+        status: TransferStatus.waiting,
+      ));
+      var emissions = 0;
+      transferQueue.tasksNotifier.addListener(() {
+        emissions++;
+      });
+      transferQueue.updateTask(taskId, progress: 0.001);
+
+      expect(
+        emissions,
+        equals(1),
+        reason: 'clear must drop emit-throttle timestamps for reused task ids',
+      );
+    });
+
     test('TC-07: Computes continuous progress updates on task', () {
       final task = TransferTask(
         id: 'file_007',

@@ -331,5 +331,7 @@ class TransferQueueService {
     _tasksNotifier.value = [];
     _lastUpdateTimes.clear();
     _lastProgresses.clear();
+    _lastEmitTimes.clear();
+    _updateNotification();
   }
 }

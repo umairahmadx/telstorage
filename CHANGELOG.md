@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Kept native folder ZIP exports cancelled while saving to Downloads in the cancelled state and deleted the saved archive, matching the browser export cancellation behavior instead of overwriting the task as completed.
 - Failed partition overwrites when the existing folder partition cannot be fetched, instead of uploading a replacement and leaving the old partition message orphaned on Telegram with no metadata reference.
 - Quarantined corrupt critical Hive boxes and reopened the clean replacement box in the default Hive directory even when startup did not pass an explicit directory, instead of skipping quarantine and creating a recovered box that was ignored on the next launch.
 - Enforced the user-configured cache limit after writing prefetched and streamed video chunks instead of using a hardcoded 250 MB ceiling, and awaited the eviction before reporting the chunk saved.

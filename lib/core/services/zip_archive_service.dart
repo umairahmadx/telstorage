@@ -20,6 +20,7 @@ import 'notification_service.dart';
 import 'service_locator.dart';
 import 'transfer_concurrency_coordinator.dart';
 import 'transfer_queue_service.dart';
+import 'zip_export_cleanup.dart';
 
 /// Entry representing a physical file and its path in the zip archive.
 class ZipEntry {
@@ -248,22 +249,10 @@ abstract final class ZipArchiveService {
           if (isTaskCancelled(taskId)) {
             AppLogger.i('ZIP export cancelled for "${folder.name}"',
                 tag: 'ZipArchive');
-            // Best-effort Hive write; always surface cancellation state to TQS even if Hive write itself fails
-            try {
-              if (ServiceLocator.instance.isInitialized) {
-                await ServiceLocator.instance.downloadQueue.addOrUpdateZipJob(
-                  fileId: taskId,
-                  name: zipName,
-                  mimeType: 'application/zip',
-                  sizeMb: stats.totalSizeMb,
-                  status: 'cancelled',
-                );
-              }
-            } catch (_) {}
-            TransferQueueService.instance.updateTask(
-              taskId,
-              status: TransferStatus.cancelled,
-              currentStage: 'Cancelled',
+            await cleanupCancelledZipExport(
+              taskId: taskId,
+              zipName: zipName,
+              sizeMb: stats.totalSizeMb,
             );
             return null;
           }
@@ -297,21 +286,10 @@ abstract final class ZipArchiveService {
               .add(ZipEntry(file: targetFile, archivePath: safeArchivePath));
         }
         if (isTaskCancelled(taskId)) {
-          try {
-            if (ServiceLocator.instance.isInitialized) {
-              await ServiceLocator.instance.downloadQueue.addOrUpdateZipJob(
-                fileId: taskId,
-                name: zipName,
-                mimeType: 'application/zip',
-                sizeMb: stats.totalSizeMb,
-                status: 'cancelled',
-              );
-            }
-          } catch (_) {}
-          TransferQueueService.instance.updateTask(
-            taskId,
-            status: TransferStatus.cancelled,
-            currentStage: 'Cancelled',
+          await cleanupCancelledZipExport(
+            taskId: taskId,
+            zipName: zipName,
+            sizeMb: stats.totalSizeMb,
           );
           return null;
         }
@@ -336,21 +314,10 @@ abstract final class ZipArchiveService {
         );
 
         if (isTaskCancelled(taskId)) {
-          try {
-            if (ServiceLocator.instance.isInitialized) {
-              await ServiceLocator.instance.downloadQueue.addOrUpdateZipJob(
-                fileId: taskId,
-                name: zipName,
-                mimeType: 'application/zip',
-                sizeMb: stats.totalSizeMb,
-                status: 'cancelled',
-              );
-            }
-          } catch (_) {}
-          TransferQueueService.instance.updateTask(
-            taskId,
-            status: TransferStatus.cancelled,
-            currentStage: 'Cancelled',
+          await cleanupCancelledZipExport(
+            taskId: taskId,
+            zipName: zipName,
+            sizeMb: stats.totalSizeMb,
           );
           return null;
         }
@@ -367,84 +334,82 @@ abstract final class ZipArchiveService {
           zipName,
           subpath: 'zip',
         );
-
-        if (saveResult.success) {
-          savedZipPath = saveResult.savedPath;
-
-          // Step 1: Await Hive persistence first
-          try {
-            if (ServiceLocator.instance.isInitialized) {
-              await ServiceLocator.instance.downloadQueue.addOrUpdateZipJob(
-                fileId: taskId,
-                name: zipName,
-                mimeType: 'application/zip',
-                sizeMb: stats.totalSizeMb,
-                status: 'completed',
-                localPath: saveResult.savedPath,
-                completedAt: DateTime.now(),
-                progress: 1.0,
-              );
-            }
-          } catch (e, st) {
-            AppLogger.e('Failed to persist completed ZIP job to Hive: $e',
-                error: e, stackTrace: st, tag: 'ZipArchive');
-            TransferQueueService.instance.updateTask(
-              taskId,
-              status: TransferStatus.failed,
-              error: 'Failed to save download record: $e',
-              currentStage: 'Failed to record download',
-            );
-            return null;
-          }
-
-          // Step 2: ONLY executed when Step 1 succeeded
-          TransferQueueService.instance.updateTask(
-            taskId,
-            status: TransferStatus.completed,
-            progress: 1.0,
-            currentStage: 'Export completed',
-          );
-
-          await NotificationService.instance.showCompletionNotification(
-            title: 'Folder ZIP Exported',
-            body: '$zipName has been created and saved to Downloads.',
-            payload: 'transfer_download',
-            actions: [
-              if (saveResult.savedPath != null)
-                AndroidNotificationAction(
-                  'open_path:${saveResult.savedPath}',
-                  'Open ZIP',
-                  showsUserInterface: true,
-                ),
-              const AndroidNotificationAction(
-                'view_downloads',
-                'View Downloads',
-                showsUserInterface: true,
-              ),
-            ],
-          );
-
-          return saveResult.savedPath;
-        } else {
+        if (!saveResult.success) {
           throw Exception(saveResult.message);
         }
-      } catch (e, st) {
+        savedZipPath = saveResult.savedPath;
+
         if (isTaskCancelled(taskId)) {
-          try {
-            if (ServiceLocator.instance.isInitialized) {
-              await ServiceLocator.instance.downloadQueue.addOrUpdateZipJob(
-                fileId: taskId,
-                name: zipName,
-                mimeType: 'application/zip',
-                sizeMb: stats.totalSizeMb,
-                status: 'cancelled',
-              );
-            }
-          } catch (_) {}
+          await cleanupCancelledZipExport(
+            taskId: taskId,
+            zipName: zipName,
+            sizeMb: stats.totalSizeMb,
+            savedPath: savedZipPath,
+          );
+          return null;
+        }
+
+        // Step 1: Await Hive persistence first
+        try {
+          if (ServiceLocator.instance.isInitialized) {
+            await ServiceLocator.instance.downloadQueue.addOrUpdateZipJob(
+              fileId: taskId,
+              name: zipName,
+              mimeType: 'application/zip',
+              sizeMb: stats.totalSizeMb,
+              status: 'completed',
+              localPath: saveResult.savedPath,
+              completedAt: DateTime.now(),
+              progress: 1.0,
+            );
+          }
+        } catch (e, st) {
+          AppLogger.e('Failed to persist completed ZIP job to Hive: $e',
+              error: e, stackTrace: st, tag: 'ZipArchive');
           TransferQueueService.instance.updateTask(
             taskId,
-            status: TransferStatus.cancelled,
-            currentStage: 'Cancelled',
+            status: TransferStatus.failed,
+            error: 'Failed to save download record: $e',
+            currentStage: 'Failed to record download',
+          );
+          return null;
+        }
+
+        // Step 2: ONLY executed when Step 1 succeeded
+        TransferQueueService.instance.updateTask(
+          taskId,
+          status: TransferStatus.completed,
+          progress: 1.0,
+          currentStage: 'Export completed',
+        );
+
+        await NotificationService.instance.showCompletionNotification(
+          title: 'Folder ZIP Exported',
+          body: '$zipName has been created and saved to Downloads.',
+          payload: 'transfer_download',
+          actions: [
+            if (saveResult.savedPath != null)
+              AndroidNotificationAction(
+                'open_path:${saveResult.savedPath}',
+                'Open ZIP',
+                showsUserInterface: true,
+              ),
+            const AndroidNotificationAction(
+              'view_downloads',
+              'View Downloads',
+              showsUserInterface: true,
+            ),
+          ],
+        );
+
+        return saveResult.savedPath;
+      } catch (e, st) {
+        if (isTaskCancelled(taskId)) {
+          await cleanupCancelledZipExport(
+            taskId: taskId,
+            zipName: zipName,
+            sizeMb: stats.totalSizeMb,
+            savedPath: savedZipPath,
           );
           return null;
         }

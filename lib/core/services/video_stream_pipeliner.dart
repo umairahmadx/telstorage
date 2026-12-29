@@ -87,25 +87,13 @@ class VideoStreamPipeliner {
           cachedChunk.deleteSync();
         } catch (_) {}
       } else {
-        final boundedStart = sliceStart.clamp(0, fileSize);
-        final boundedEnd = sliceEnd.clamp(boundedStart, fileSize);
-
-        if (boundedEnd > boundedStart) {
-          AppLogger.i(
-            '[PIPELINE_DISK_HIT] Serving chunk $chunkIndex for ${record.fileId} '
-            'slice=$boundedStart..$boundedEnd (${boundedEnd - boundedStart} bytes) from disk cache',
-            tag: 'VideoStreamPipeliner',
-          );
-          final stream = cachedChunk.openRead(boundedStart, boundedEnd);
-          await for (final chunk in stream) {
-            output.add(chunk);
-            if (output is HttpResponse) {
-              await output.flush();
-            }
-          }
-          return boundedEnd - boundedStart;
-        }
-        return 0;
+        AppLogger.i(
+          '[PIPELINE_DISK_HIT] Serving chunk $chunkIndex for ${record.fileId} '
+          'slice=$sliceStart..$sliceEnd from disk cache',
+          tag: 'VideoStreamPipeliner',
+        );
+        return await _serveCachedSlice(
+            cachedChunk, sliceStart, sliceEnd, output);
       }
     }
 
@@ -143,33 +131,44 @@ class VideoStreamPipeliner {
             await VideoChunkCacheManager.instance
                 .getCachedChunk(record.fileId, chunkIndex);
         if (cached != null && cached.existsSync()) {
-          final fileSize = cached.lengthSync();
-          final boundedStart = sliceStart.clamp(0, fileSize);
-          final boundedEnd = sliceEnd.clamp(boundedStart, fileSize);
-          if (boundedEnd > boundedStart) {
-            final stream = cached.openRead(boundedStart, boundedEnd);
-            await for (final chunk in stream) {
-              output.add(chunk);
-              if (output is HttpResponse) await output.flush();
-            }
-            return boundedEnd - boundedStart;
-          }
-          return 0;
+          return await _serveCachedSlice(cached, sliceStart, sliceEnd, output);
         }
       }
 
       final Stream<List<int>> networkStream;
       if (_streamFetcherForTesting != null) {
-        networkStream = _streamFetcherForTesting!(record.fileId, chunkIndex);
         inFlightTask = InFlightChunkRegistry.instance
             .register(record.fileId, chunkIndex, cancelToken: token);
         isTaskOwner = true;
+        networkStream = _streamFetcherForTesting!(record.fileId, chunkIndex);
       } else {
         final remoteFileId = _resolveChunkFileId(record, chunkIndex, chunkMap);
         if (remoteFileId == null || remoteFileId.isEmpty) {
           throw StateError(
               'Cannot resolve Telegram fileId for ${record.fileId} chunk $chunkIndex');
         }
+        late final InFlightChunkTask ownedTask;
+        while (true) {
+          final candidate = InFlightChunkRegistry.instance
+              .register(record.fileId, chunkIndex, cancelToken: token);
+          if (identical(candidate.cancelToken, token)) {
+            ownedTask = candidate;
+            break;
+          }
+          File? completedFile;
+          try {
+            completedFile = await candidate.completionFuture;
+          } catch (_) {}
+          final cached = completedFile ??
+              await VideoChunkCacheManager.instance
+                  .getCachedChunk(record.fileId, chunkIndex);
+          if (cached != null && cached.existsSync()) {
+            return await _serveCachedSlice(
+                cached, sliceStart, sliceEnd, output);
+          }
+        }
+        inFlightTask = ownedTask;
+        isTaskOwner = true;
         AppLogger.i(
           '[PIPELINE_NET_START] Streaming chunk $chunkIndex for ${record.fileId} '
           'slice=$sliceStart..$sliceEnd from Telegram (priority: $priority)',
@@ -180,9 +179,6 @@ class VideoStreamPipeliner {
           priority: priority,
           cancelToken: token,
         );
-        inFlightTask = InFlightChunkRegistry.instance
-            .register(record.fileId, chunkIndex, cancelToken: token);
-        isTaskOwner = true;
       }
 
       // 3. Setup temporary disk cache sink for concurrent caching
@@ -407,6 +403,25 @@ class VideoStreamPipeliner {
         if (tokens.isEmpty) _activeTokens.remove(record.fileId);
       }
     }
+  }
+
+  /// Streams the cached byte slice from [cached] into [output].
+  Future<int> _serveCachedSlice(
+    File cached,
+    int sliceStart,
+    int sliceEnd,
+    StreamSink<List<int>> output,
+  ) async {
+    final fileSize = cached.lengthSync();
+    final boundedStart = sliceStart.clamp(0, fileSize);
+    final boundedEnd = sliceEnd.clamp(boundedStart, fileSize);
+    if (boundedEnd <= boundedStart) return 0;
+    final stream = cached.openRead(boundedStart, boundedEnd);
+    await for (final chunk in stream) {
+      output.add(chunk);
+      if (output is HttpResponse) await output.flush();
+    }
+    return boundedEnd - boundedStart;
   }
 
   /// Resolves the remote Telegram fileId from record or chunk mapping.

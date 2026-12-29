@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Registered an in-flight video chunk before opening its Telegram stream, so concurrent range requests for the same chunk wait for the active download instead of starting duplicate network streams and sharing ownership.
 - Cleaned up and closed the temporary video chunk cache file when committing a streamed chunk fails, instead of leaving orphaned `.part.tmp` files in the cache directory.
 - Skipped backup rule saves when the source was removed from Hive during an active run, so deleting a backup source no longer lets the run's watermark, backfill, or enable-all updates recreate it.
 - Awaited local thumbnail eviction when deleting files or folders and isolated each cache cleanup step, so deleting a file no longer returns before its thumbnail cache is removed or skips remaining cache and download cleanup when one step fails.

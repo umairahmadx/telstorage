@@ -312,5 +312,39 @@ void main() {
         greaterThan(before),
       );
     });
+
+    test('failed image cache promotion cleans up its staging file', () async {
+      ServiceLocator.instance.setInitializedForTesting(false);
+      ServiceLocator.instance.setDownloadServiceForTesting(
+        _BytesDownloadService(Uint8List.fromList([1, 2, 3])),
+      );
+      final service = ImageViewerCacheService.instance;
+      final file = FileRecord(
+        fileId: 'blocked_image_target',
+        name: 'blocked.jpg',
+        metadataMessageId: 17,
+        sizeMb: 0.5,
+        mimeType: 'image/jpeg',
+        uploadedAt: DateTime(2026, 1, 1),
+        chunkCount: 1,
+        sha256Hash: 'hash_blocked',
+      );
+      final target = await service.getCacheTargetFile(file);
+      await Directory(target.path).create(recursive: true);
+
+      final cached = await service.downloadImageToCache(file);
+
+      expect(cached, isNull);
+      final stagingLeftovers = target.parent
+          .listSync()
+          .whereType<File>()
+          .where((entry) => entry.path.contains('.tmp'))
+          .toList();
+      expect(
+        stagingLeftovers,
+        isEmpty,
+        reason: 'failed cache writes must not leave .tmp staging files',
+      );
+    });
   });
 }

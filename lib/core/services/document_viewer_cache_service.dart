@@ -18,6 +18,7 @@ import 'package:telstorage/core/services/service_locator.dart';
 import 'package:telstorage/core/services/telegram_rate_limiter.dart';
 import 'package:telstorage/core/utils/app_logger.dart';
 import 'package:telstorage/core/utils/file_id_sanitizer.dart';
+import 'viewer_cache_staging.dart';
 
 /// Singleton service responsible for caching and editing documents.
 class DocumentViewerCacheService {
@@ -257,21 +258,12 @@ class DocumentViewerCacheService {
         if ((_evictionVersions[file.fileId] ?? 0) != version) return null;
 
         final targetFile = await getCacheTargetFile(file);
-        final tempStaging = File('${targetFile.path}.tmp');
-        await tempStaging.writeAsBytes(bytes, flush: true);
-
-        if (targetFile.existsSync()) {
-          try {
-            targetFile.deleteSync();
-          } catch (_) {}
-        }
-        await tempStaging.rename(targetFile.path);
-        if ((_evictionVersions[file.fileId] ?? 0) != version) {
-          try {
-            targetFile.deleteSync();
-          } catch (_) {}
-          return null;
-        }
+        final written = await writeViewerCacheTarget(
+          targetFile,
+          bytes,
+          isCurrent: () => (_evictionVersions[file.fileId] ?? 0) == version,
+        );
+        if (!written) return null;
 
         try {
           targetFile.setLastModifiedSync(DateTime.now());

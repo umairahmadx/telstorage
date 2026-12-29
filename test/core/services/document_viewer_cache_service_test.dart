@@ -30,6 +30,22 @@ class _GatedDownloadService extends Fake implements DownloadService {
   }
 }
 
+class _BytesDownloadService extends Fake implements DownloadService {
+  final Uint8List bytes;
+
+  _BytesDownloadService(this.bytes);
+
+  @override
+  Future<Uint8List> downloadFile(
+    FileRecord record,
+    Function(double progress, String status) onProgress, {
+    RequestPriority priority = RequestPriority.normal,
+  }) async {
+    onProgress(1.0, 'Done');
+    return bytes;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory tempDir;
@@ -221,6 +237,41 @@ void main() {
       );
       final reservedTarget = await service.getCacheTargetFile(reserved);
       expect(reservedTarget.uri.pathSegments.last, equals('file_CON.txt'));
+    });
+
+    test('failed document cache promotion cleans up its staging file',
+        () async {
+      ServiceLocator.instance.setInitializedForTesting(false);
+      ServiceLocator.instance.setDownloadServiceForTesting(
+        _BytesDownloadService(Uint8List.fromList([7, 8, 9])),
+      );
+      final service = DocumentViewerCacheService.instance;
+      final file = FileRecord(
+        fileId: 'blocked_document_target',
+        name: 'blocked.pdf',
+        metadataMessageId: 4,
+        sizeMb: 0.1,
+        mimeType: 'application/pdf',
+        uploadedAt: DateTime.now(),
+        chunkCount: 1,
+        sha256Hash: 'hash_blocked',
+      );
+      final target = await service.getCacheTargetFile(file);
+      await Directory(target.path).create(recursive: true);
+
+      final cached = await service.getOrDownloadFile(file);
+
+      expect(cached, isNull);
+      final stagingLeftovers = target.parent
+          .listSync()
+          .whereType<File>()
+          .where((entry) => entry.path.contains('.tmp'))
+          .toList();
+      expect(
+        stagingLeftovers,
+        isEmpty,
+        reason: 'failed cache writes must not leave .tmp staging files',
+      );
     });
   });
 }

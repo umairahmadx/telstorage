@@ -21,6 +21,7 @@ import '../utils/media_preview_helper.dart';
 import 'app_cache_manager.dart';
 import 'service_locator.dart';
 import 'telegram_rate_limiter.dart';
+import 'viewer_cache_staging.dart';
 
 /// Singleton service responsible for caching full-resolution images for the in-app viewer.
 class ImageViewerCacheService {
@@ -292,26 +293,17 @@ class ImageViewerCacheService {
         );
         if ((_evictionVersions[file.fileId] ?? 0) != version) return null;
 
-        final targetFile = await getCacheTargetFile(file);
-        final tempStaging = File('${targetFile.path}.tmp');
         final viewableBytes = await MediaPreviewHelper.prepareViewableBytes(
           rawBytes: bytes,
           filename: file.name,
         );
-        await tempStaging.writeAsBytes(viewableBytes, flush: true);
-
-        if (targetFile.existsSync()) {
-          try {
-            targetFile.deleteSync();
-          } catch (_) {}
-        }
-        await tempStaging.rename(targetFile.path);
-        if ((_evictionVersions[file.fileId] ?? 0) != version) {
-          try {
-            targetFile.deleteSync();
-          } catch (_) {}
-          return null;
-        }
+        final targetFile = await getCacheTargetFile(file);
+        final written = await writeViewerCacheTarget(
+          targetFile,
+          viewableBytes,
+          isCurrent: () => (_evictionVersions[file.fileId] ?? 0) == version,
+        );
+        if (!written) return null;
 
         try {
           targetFile.setLastModifiedSync(DateTime.now());

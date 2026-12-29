@@ -10,6 +10,8 @@ import 'package:path_provider/path_provider.dart';
 import '../utils/app_logger.dart';
 import '../utils/file_id_sanitizer.dart';
 
+int _tmpCounter = 0;
+
 /// Singleton manager responsible for caching, atomic writing, and LRU pruning
 /// of partitioned video chunks on local disk.
 class VideoChunkCacheManager {
@@ -88,25 +90,29 @@ class VideoChunkCacheManager {
       return targetFile;
     }
 
-    final uniqueSuffix = '${DateTime.now().microsecondsSinceEpoch}_$chunkIndex';
+    final uniqueSuffix =
+        '${DateTime.now().microsecondsSinceEpoch}_${chunkIndex}_${_tmpCounter++}';
     final tmpFile =
         File('${dir.path}/chunk_${chunkIndex}_$uniqueSuffix.part.tmp');
 
-    await tmpFile.writeAsBytes(bytes, flush: true);
-    if (targetFile.existsSync() && targetFile.lengthSync() > 0) {
-      try {
-        tmpFile.deleteSync();
-      } catch (_) {}
-      return targetFile;
-    }
-    final renamed = await tmpFile.rename(targetFile.path);
     try {
-      renamed.setLastModifiedSync(DateTime.now());
-    } catch (_) {}
+      await tmpFile.writeAsBytes(bytes, flush: true);
+      if (targetFile.existsSync() && targetFile.lengthSync() > 0) {
+        return targetFile;
+      }
+      final renamed = await tmpFile.rename(targetFile.path);
+      try {
+        renamed.setLastModifiedSync(DateTime.now());
+      } catch (_) {}
 
-    chunkChangeNotifier.value++;
+      chunkChangeNotifier.value++;
 
-    return renamed;
+      return renamed;
+    } finally {
+      try {
+        if (tmpFile.existsSync()) tmpFile.deleteSync();
+      } catch (_) {}
+    }
   }
 
   /// Returns the set of chunk indices (0-based) currently persisted in the cache directory for [fileId].

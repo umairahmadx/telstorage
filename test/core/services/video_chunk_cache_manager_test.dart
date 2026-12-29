@@ -70,6 +70,29 @@ void main() {
       expect(totalBytes, equals(100 + 250 + 100));
     });
 
+    test('TC-VCM-06: failed chunk promotion removes staging temp file',
+        () async {
+      const fileId = 'vid_blocked';
+      final dir = await manager.getChunkDir(fileId);
+      await Directory(p.join(dir.path, 'chunk_0.part')).create();
+
+      await expectLater(
+        manager.saveChunk(fileId, 0, Uint8List.fromList([1, 2, 3])),
+        throwsA(isA<FileSystemException>()),
+      );
+
+      final tempLeftovers = dir
+          .listSync()
+          .whereType<File>()
+          .where((entry) => entry.path.endsWith('.tmp'))
+          .toList();
+      expect(
+        tempLeftovers,
+        isEmpty,
+        reason: 'failed chunk writes must not leave .tmp staging files',
+      );
+    });
+
     test('TC-VCM-03: clears specific file chunks or all video cache', () async {
       await manager.saveChunk('vid_1', 0, Uint8List(50));
       await manager.saveChunk('vid_2', 0, Uint8List(50));

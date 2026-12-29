@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Spaced message-creating Telegram calls by the full send interval even when the rate-limiter queue is backlogged, instead of compressing sends after queued waiters and risking HTTP 429 floods.
 - Enforced the configured cache limit against video chunks and other cache partitions together, and notified listeners after evicting video chunks, instead of leaving the total cache over budget.
 - Deleted previously uploaded chunk and thumbnail messages from Telegram when cancelling a resumed upload, instead of only deleting the current attempt's messages and orphaning cached messages.
 - Waited for cache-limit enforcement to finish after caching a full-resolution image, so eviction completes before the download reports ready and tests do not race temporary-directory cleanup.

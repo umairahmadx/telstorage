@@ -112,10 +112,13 @@ class TelegramRateLimiter {
         if (wait <= Duration.zero) break;
         await Future.delayed(wait);
       }
+      // Hold the send gate until the slot is actually acquired so a busy
+      // rate-limiter queue cannot compress the spacing between real sends.
+      await acquire(priority);
       _lastSendTime = DateTime.now();
     });
     _sendGate = slot;
-    return slot.then((_) => acquire(priority));
+    return slot;
   }
 
   Future<void> _processQueue() async {

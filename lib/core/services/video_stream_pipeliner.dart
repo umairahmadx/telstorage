@@ -350,6 +350,17 @@ class VideoStreamPipeliner {
             }
           }
         } catch (e) {
+          if (fileSink != null) {
+            try {
+              await fileSink.close();
+            } catch (_) {}
+            fileSink = null;
+          }
+          if (tmpFile.existsSync()) {
+            try {
+              tmpFile.deleteSync();
+            } catch (_) {}
+          }
           AppLogger.w('Failed to commit cached chunk to disk: $e',
               tag: 'VideoStreamPipeliner');
         }

@@ -112,6 +112,53 @@ void main() {
     await outputSink.close();
   });
 
+  test('failed chunk cache commit removes the temporary cache file', () async {
+    final pipeliner = VideoStreamPipeliner();
+    final record = FileRecord(
+      fileId: 'stale_tmp_file',
+      name: 'video.mp4',
+      metadataMessageId: 0,
+      sizeMb: 0.001,
+      mimeType: 'video/mp4',
+      uploadedAt: DateTime.now(),
+      chunkCount: 1,
+      sha256Hash: 'dummy',
+    );
+    pipeliner.setStreamFetcherForTesting((fileId, chunkIndex) {
+      final safeId = VideoChunkCacheManager.sanitizeFileId(fileId);
+      Directory('${tempDir.path}/video_chunks/$safeId/chunk_$chunkIndex.part')
+          .createSync(recursive: true);
+      return Stream.value(Uint8List(2048));
+    });
+    final outputSink = StreamController<List<int>>();
+    outputSink.stream.listen((_) {});
+
+    final written = await pipeliner
+        .pipeChunkRange(
+          record: record,
+          chunkIndex: 0,
+          sliceStart: 0,
+          sliceEnd: 2048,
+          output: outputSink,
+        )
+        .timeout(const Duration(seconds: 2));
+
+    expect(written, equals(2048));
+    final chunkDir =
+        await VideoChunkCacheManager.instance.getChunkDir(record.fileId);
+    final leftoverTemps = chunkDir
+        .listSync()
+        .whereType<File>()
+        .where((entity) => entity.path.endsWith('.tmp'))
+        .toList();
+    expect(
+      leftoverTemps,
+      isEmpty,
+      reason: 'Failed cache commit must delete its temporary chunk file',
+    );
+    await outputSink.close();
+  });
+
   test('resolveChunkFileId correctly handles 0-based and 1-based chunk maps',
       () {
     final pipeliner = VideoStreamPipeliner();

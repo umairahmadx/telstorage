@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cleaned up and closed the temporary video chunk cache file when committing a streamed chunk fails, instead of leaving orphaned `.part.tmp` files in the cache directory.
 - Skipped backup rule saves when the source was removed from Hive during an active run, so deleting a backup source no longer lets the run's watermark, backfill, or enable-all updates recreate it.
 - Awaited local thumbnail eviction when deleting files or folders and isolated each cache cleanup step, so deleting a file no longer returns before its thumbnail cache is removed or skips remaining cache and download cleanup when one step fails.
 - Prevented cancelled or deleted web share jobs from being recreated in Hive by late progress, failure, or settings writes, so a share cancelled from the progress sheet no longer reappears as an active job and restarts on the next launch.

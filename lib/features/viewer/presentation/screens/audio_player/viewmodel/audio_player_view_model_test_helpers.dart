@@ -32,5 +32,28 @@ extension AudioPlayerViewModelTestHelpers on AudioPlayerViewModel {
   }
 
   @visibleForTesting
+  void setMockPlayerForTesting(Player player) {
+    _player = player;
+  }
+
+  @visibleForTesting
+  void setMockPlaybackActiveForTesting() {
+    _isInitialized = true;
+    _isPlaying = true;
+    _isBuffering = true;
+    _isLoadingLyrics = true;
+    _position = const Duration(seconds: 30);
+    _duration = const Duration(minutes: 3);
+    _buffered = const [
+      DurationRange(Duration.zero, Duration(seconds: 30)),
+    ];
+    _mergedBuffered = _buffered;
+    _cachedChunks = const {0};
+    _currentLyricIndex = 0;
+    _errorMessage = 'stale';
+    notifyTestListeners();
+  }
+
+  @visibleForTesting
   void handleTrackEndedForTesting() => _handleTrackEnded();
 }

@@ -4,9 +4,19 @@
  */
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:media_kit/media_kit.dart';
 import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/services/video_stream_server.dart';
 import 'package:telstorage/features/viewer/presentation/screens/audio_player/viewmodel/audio_player_view_model.dart';
+
+class _DisposablePlayer extends Fake implements Player {
+  bool disposed = false;
+
+  @override
+  Future<void> dispose() async {
+    disposed = true;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -170,6 +180,32 @@ void main() {
         vm.dispose();
         await VideoStreamServer.instance.stop();
       }
+    });
+
+    test('initialize with an empty playlist stops active playback', () async {
+      final player = _DisposablePlayer();
+      viewModel.setMockPlaylistForTesting([track1], 0);
+      viewModel.setMockPlayerForTesting(player);
+      viewModel.setMockPlaybackActiveForTesting();
+      var notified = false;
+      viewModel.addListener(() => notified = true);
+
+      await viewModel.initialize(const [], 0);
+
+      expect(player.disposed, isTrue);
+      expect(viewModel.player, isNull);
+      expect(viewModel.playlist, isEmpty);
+      expect(viewModel.isInitialized, isFalse);
+      expect(viewModel.isPlaying, isFalse);
+      expect(viewModel.isBuffering, isFalse);
+      expect(viewModel.position, equals(Duration.zero));
+      expect(viewModel.duration, equals(Duration.zero));
+      expect(viewModel.buffered, isEmpty);
+      expect(viewModel.mergedBuffered, isEmpty);
+      expect(viewModel.cachedChunks, isEmpty);
+      expect(viewModel.currentLyricIndex, equals(-1));
+      expect(viewModel.errorMessage, isNull);
+      expect(notified, isTrue);
     });
   });
 }

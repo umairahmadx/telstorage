@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Stopped and disposed active audio playback, cleared stale playback state, and released the wakelock when the audio player is initialized with an empty playlist.
 - Treated stale, empty, or unreadable cached thumbnails as cache misses and re-downloaded them instead of returning a broken local file path.
 - Made image and document viewer cache writes use unique staging files that are always cleaned up on failure or eviction, so blocked/racing promotions no longer leave orphaned `.tmp` files behind.
 - Cleared the transfer task emit throttle and updated the live transfer notification when clearing the transfer queue during logout/reset, so the Android foreground service and wakelock are stopped instead of lingering after tasks are dropped.

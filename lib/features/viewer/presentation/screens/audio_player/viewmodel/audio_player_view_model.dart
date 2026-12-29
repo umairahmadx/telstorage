@@ -15,6 +15,7 @@ import '../../../../../../core/services/media_source_helper.dart';
 import '../../../../../../core/services/video_stream_server.dart';
 import '../../../../../../core/utils/app_logger.dart';
 
+part 'audio_player_view_model_lifecycle.dart';
 part 'audio_player_view_model_test_helpers.dart';
 
 /// Repeat modes for audio playlist playback.
@@ -82,7 +83,7 @@ class AudioPlayerViewModel extends ChangeNotifier {
     _currentIndex =
         initialIndex.clamp(0, playlist.isEmpty ? 0 : playlist.length - 1);
     if (_playlist.isEmpty) {
-      _isInitialized = false;
+      _stopPlayback();
       notifyListeners();
       return;
     }
@@ -99,18 +100,7 @@ class AudioPlayerViewModel extends ChangeNotifier {
     _currentIndex = index;
     final track = _playlist[index];
 
-    _errorMessage = null;
-    _isInitialized = false;
-    _isPlaying = false;
-    _position = Duration.zero;
-    _duration = Duration.zero;
-    _buffered = const [];
-    _cachedChunks = const {};
-    _mergedBuffered = const [];
-    _lyrics = const [];
-    _currentLyricIndex = -1;
-    _lyricsOffset = Duration.zero;
-    _isLoadingLyrics = true;
+    _resetTrackState();
     unawaited(_refreshCachedChunks(track.fileId));
     unawaited(loadLyricsForCurrentTrack());
     notifyListeners();

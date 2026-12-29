@@ -7,8 +7,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:telstorage/core/models/download_job.dart';
 import 'package:telstorage/core/models/transfer_task.dart';
 import 'package:telstorage/core/models/web_share_job.dart';
+import 'package:telstorage/core/services/download_queue_service.dart';
 import 'package:telstorage/core/services/notification_service.dart';
+import 'package:telstorage/core/services/service_locator.dart';
 import 'package:telstorage/core/services/transfer_queue_service.dart';
+
+class _SpyDownloadQueue extends Fake implements DownloadQueueService {
+  final pauseCalls = <String>[];
+  final cancelCalls = <String>[];
+
+  @override
+  Future<void> pauseDownload(String fileId) async {
+    pauseCalls.add(fileId);
+  }
+
+  @override
+  Future<void> cancelDownload(String fileId) async {
+    cancelCalls.add(fileId);
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -202,6 +219,51 @@ void main() {
       // Stage change must notify immediately
       transferQueue.updateTask('file_006', currentStage: 'Uploading Part 1…');
       expect(notificationCount, equals(2));
+    });
+
+    test(
+        'pausing or cancelling a share/upload task does not touch the download queue',
+        () async {
+      final spy = _SpyDownloadQueue();
+      ServiceLocator.instance.setDownloadQueueForTesting(spy);
+      ServiceLocator.instance.setInitializedForTesting(true);
+      addTearDown(() {
+        ServiceLocator.instance.setInitializedForTesting(false);
+        transferQueue.clearAll();
+      });
+      transferQueue.addTask(TransferTask(
+        id: 'shared_file',
+        name: 'shared.bin',
+        type: TransferType.share,
+        sizeMb: 5,
+        addedAt: DateTime.now(),
+        status: TransferStatus.downloading,
+      ));
+      transferQueue.addTask(TransferTask(
+        id: 'upload_task',
+        name: 'upload.bin',
+        type: TransferType.upload,
+        sizeMb: 5,
+        addedAt: DateTime.now(),
+        status: TransferStatus.uploading,
+      ));
+      transferQueue.addTask(TransferTask(
+        id: 'download_task',
+        name: 'download.bin',
+        type: TransferType.download,
+        sizeMb: 5,
+        addedAt: DateTime.now(),
+        status: TransferStatus.downloading,
+      ));
+
+      transferQueue.pauseTask('shared_file');
+      transferQueue.cancelTask('shared_file');
+      transferQueue.pauseTask('upload_task');
+      transferQueue.pauseTask('download_task');
+      transferQueue.cancelTask('download_task');
+
+      expect(spy.pauseCalls, equals(['download_task']));
+      expect(spy.cancelCalls, equals(['download_task']));
     });
 
     test('TC-07: Computes continuous progress updates on task', () {

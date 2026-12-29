@@ -178,9 +178,12 @@ class TransferQueueService {
   /// Requests cancellation while retaining the task long enough for its
   /// underlying service to observe the state and clean up correctly.
   void cancelTask(String id) {
+    final index = tasks.indexWhere((t) => t.id == id);
+    final delegatesToDownloadQueue =
+        index == -1 || tasks[index].type == TransferType.download;
     updateTask(id, status: TransferStatus.cancelled, currentStage: 'Cancelled');
     try {
-      if (ServiceLocator.instance.isInitialized) {
+      if (delegatesToDownloadQueue && ServiceLocator.instance.isInitialized) {
         ServiceLocator.instance.downloadQueue.cancelDownload(id);
       }
     } catch (_) {}
@@ -188,9 +191,12 @@ class TransferQueueService {
 
   /// Pauses an active transfer and delegates to underlying queue service.
   void pauseTask(String id) {
+    final index = tasks.indexWhere((t) => t.id == id);
+    final delegatesToDownloadQueue =
+        index == -1 || tasks[index].type == TransferType.download;
     updateTask(id, status: TransferStatus.paused, currentStage: 'Paused');
     try {
-      if (ServiceLocator.instance.isInitialized) {
+      if (delegatesToDownloadQueue && ServiceLocator.instance.isInitialized) {
         ServiceLocator.instance.downloadQueue.pauseDownload(id);
       }
     } catch (_) {}

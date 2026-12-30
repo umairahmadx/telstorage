@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Routed debounced metadata coordinator flushes through the shared metadata mutation lock so background flush batches cannot overwrite concurrent folder or reconciliation updates.
 - Serialized the full storage reconciliation metadata update under the shared metadata mutation lock so an ongoing audit cannot overwrite folders or files changed concurrently.
 - Consumed the derived completion future in `InFlightChunkRegistry` so a failed chunk download cleans up its registry entry without leaking an unhandled asynchronous error.
 - Set HomeCubit's syncing state before the connectivity check so concurrent sync requests cannot both start duplicate remote synchronizations.

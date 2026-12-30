@@ -233,138 +233,136 @@ class MetadataSyncCoordinator {
         tag: 'MetadataSyncCoordinator',
       );
 
-      final latestMeta = await _metadataService.fetch();
       final affectedFolders = <String>{};
+      await _metadataService.updateMetadataAtomically((latestMeta) async {
+        // 1. Process Removals
+        for (final rem in removals) {
+          latestMeta.totalFiles = (latestMeta.totalFiles - 1).clamp(0, 999999);
+          latestMeta.storageUsedMb = (latestMeta.storageUsedMb - rem.sizeMb)
+              .clamp(0.0, double.infinity);
+          latestMeta.recentFiles.removeWhere((f) => f.fileId == rem.fileId);
 
-      // 1. Process Removals
-      for (final rem in removals) {
-        latestMeta.totalFiles = (latestMeta.totalFiles - 1).clamp(0, 999999);
-        latestMeta.storageUsedMb =
-            (latestMeta.storageUsedMb - rem.sizeMb).clamp(0.0, double.infinity);
-        latestMeta.recentFiles.removeWhere((f) => f.fileId == rem.fileId);
-
-        final cat = _category(rem.mimeType);
-        final catStat = latestMeta.categories[cat];
-        if (catStat != null) {
-          catStat.count = (catStat.count - 1).clamp(0, 999999);
-          catStat.sizeMb =
-              (catStat.sizeMb - rem.sizeMb).clamp(0.0, double.infinity);
-        }
-
-        final folderKey = rem.folderId ?? AppConstants.rootFolderPartitionId;
-        affectedFolders.add(folderKey);
-        await _partitionService.removeFileRefFromPartition(
-          latestMeta,
-          folderKey,
-          rem.fileId,
-        );
-
-        if (rem.folderId != null) {
-          for (final f in latestMeta.folders) {
-            if (f.id == rem.folderId && f.itemCount > 0) f.itemCount--;
+          final cat = _category(rem.mimeType);
+          final catStat = latestMeta.categories[cat];
+          if (catStat != null) {
+            catStat.count = (catStat.count - 1).clamp(0, 999999);
+            catStat.sizeMb =
+                (catStat.sizeMb - rem.sizeMb).clamp(0.0, double.infinity);
           }
-        }
-      }
 
-      // 2. Process Updates (Moves / Renames)
-      for (final upd in updates) {
-        final newFolderId =
-            upd.ref.folderId ?? AppConstants.rootFolderPartitionId;
-        final prevFolderId = upd.folderChanged
-            ? (upd.oldFolderId ?? AppConstants.rootFolderPartitionId)
-            : (upd.oldFolderId ??
-                upd.ref.folderId ??
-                AppConstants.rootFolderPartitionId);
-
-        if (prevFolderId != newFolderId) {
-          affectedFolders.add(prevFolderId);
+          final folderKey = rem.folderId ?? AppConstants.rootFolderPartitionId;
+          affectedFolders.add(folderKey);
           await _partitionService.removeFileRefFromPartition(
             latestMeta,
-            prevFolderId,
-            upd.ref.fileId,
+            folderKey,
+            rem.fileId,
           );
-          for (final f in latestMeta.folders) {
-            if (f.id == prevFolderId && f.itemCount > 0) f.itemCount--;
-            if (f.id == newFolderId) f.itemCount++;
+
+          if (rem.folderId != null) {
+            for (final f in latestMeta.folders) {
+              if (f.id == rem.folderId && f.itemCount > 0) f.itemCount--;
+            }
           }
         }
 
-        affectedFolders.add(newFolderId);
-        await _partitionService.saveFileRefsToPartition(
-          latestMeta,
-          newFolderId,
-          [upd.ref],
-        );
+        // 2. Process Updates (Moves / Renames)
+        for (final upd in updates) {
+          final newFolderId =
+              upd.ref.folderId ?? AppConstants.rootFolderPartitionId;
+          final prevFolderId = upd.folderChanged
+              ? (upd.oldFolderId ?? AppConstants.rootFolderPartitionId)
+              : (upd.oldFolderId ??
+                  upd.ref.folderId ??
+                  AppConstants.rootFolderPartitionId);
 
-        final idx = latestMeta.recentFiles
-            .indexWhere((f) => f.fileId == upd.ref.fileId);
-        if (idx != -1) {
-          latestMeta.recentFiles[idx] = upd.ref;
-        }
-      }
-
-      // 3. Process Additions
-      final Map<String, List<FileRef>> partitionBatch = {};
-      for (final fileData in additions) {
-        latestMeta.totalFiles++;
-        latestMeta.storageUsedMb += (fileData['size_mb'] as num).toDouble();
-
-        final mimeType = fileData['mime_type'] as String? ?? '';
-        final cat = _category(mimeType);
-        final catStat = latestMeta.categories.putIfAbsent(
-          cat,
-          () => CategoryStat(count: 0, sizeMb: 0.0),
-        );
-        catStat.count++;
-        catStat.sizeMb += (fileData['size_mb'] as num).toDouble();
-
-        final metaFileId = fileData['metadata_file_id'] as String?;
-        if (metaFileId != null && metaFileId.isNotEmpty) {
-          final ref = FileRef(
-            fileId: fileData['file_id'] as String,
-            metaFileId: metaFileId,
-            name: fileData['name'] as String,
-            folderId: fileData['folder_id'] as String?,
-            sizeMb: (fileData['size_mb'] as num?)?.toDouble(),
-            mimeType: fileData['mime_type'] as String?,
-            uploadedAt: fileData['uploaded_at'] as String?,
-            chunkCount: fileData['chunk_count'] as int?,
-            sha256: fileData['sha256'] as String?,
-            metadataMessageId: fileData['metadata_message_id'] as int?,
-            thumbnailFileId: fileData['thumbnail_file_id'] as String?,
-          );
-
-          final fId = ref.folderId ?? AppConstants.rootFolderPartitionId;
-          partitionBatch.putIfAbsent(fId, () => []).add(ref);
-          if (ref.folderId != null) {
+          if (prevFolderId != newFolderId) {
+            affectedFolders.add(prevFolderId);
+            await _partitionService.removeFileRefFromPartition(
+              latestMeta,
+              prevFolderId,
+              upd.ref.fileId,
+            );
             for (final f in latestMeta.folders) {
-              if (f.id == ref.folderId) f.itemCount++;
+              if (f.id == prevFolderId && f.itemCount > 0) f.itemCount--;
+              if (f.id == newFolderId) f.itemCount++;
             }
           }
 
-          latestMeta.recentFiles
-              .removeWhere((f) => f.fileId == fileData['file_id']);
-          latestMeta.recentFiles.insert(0, ref);
-        }
-      }
-
-      if (partitionBatch.isNotEmpty) {
-        for (final entry in partitionBatch.entries) {
-          affectedFolders.add(entry.key);
+          affectedFolders.add(newFolderId);
           await _partitionService.saveFileRefsToPartition(
             latestMeta,
-            entry.key,
-            entry.value,
+            newFolderId,
+            [upd.ref],
           );
+
+          final idx = latestMeta.recentFiles
+              .indexWhere((f) => f.fileId == upd.ref.fileId);
+          if (idx != -1) {
+            latestMeta.recentFiles[idx] = upd.ref;
+          }
         }
-      }
 
-      if (latestMeta.recentFiles.length > 20) {
-        latestMeta.recentFiles = latestMeta.recentFiles.take(20).toList();
-      }
+        // 3. Process Additions
+        final Map<String, List<FileRef>> partitionBatch = {};
+        for (final fileData in additions) {
+          latestMeta.totalFiles++;
+          latestMeta.storageUsedMb += (fileData['size_mb'] as num).toDouble();
 
-      // 4. Update Global Metadata pinned index on Telegram (Single update!)
-      await _metadataService.update(latestMeta);
+          final mimeType = fileData['mime_type'] as String? ?? '';
+          final cat = _category(mimeType);
+          final catStat = latestMeta.categories.putIfAbsent(
+            cat,
+            () => CategoryStat(count: 0, sizeMb: 0.0),
+          );
+          catStat.count++;
+          catStat.sizeMb += (fileData['size_mb'] as num).toDouble();
+
+          final metaFileId = fileData['metadata_file_id'] as String?;
+          if (metaFileId != null && metaFileId.isNotEmpty) {
+            final ref = FileRef(
+              fileId: fileData['file_id'] as String,
+              metaFileId: metaFileId,
+              name: fileData['name'] as String,
+              folderId: fileData['folder_id'] as String?,
+              sizeMb: (fileData['size_mb'] as num?)?.toDouble(),
+              mimeType: fileData['mime_type'] as String?,
+              uploadedAt: fileData['uploaded_at'] as String?,
+              chunkCount: fileData['chunk_count'] as int?,
+              sha256: fileData['sha256'] as String?,
+              metadataMessageId: fileData['metadata_message_id'] as int?,
+              thumbnailFileId: fileData['thumbnail_file_id'] as String?,
+            );
+
+            final fId = ref.folderId ?? AppConstants.rootFolderPartitionId;
+            partitionBatch.putIfAbsent(fId, () => []).add(ref);
+            if (ref.folderId != null) {
+              for (final f in latestMeta.folders) {
+                if (f.id == ref.folderId) f.itemCount++;
+              }
+            }
+
+            latestMeta.recentFiles
+                .removeWhere((f) => f.fileId == fileData['file_id']);
+            latestMeta.recentFiles.insert(0, ref);
+          }
+        }
+
+        if (partitionBatch.isNotEmpty) {
+          for (final entry in partitionBatch.entries) {
+            affectedFolders.add(entry.key);
+            await _partitionService.saveFileRefsToPartition(
+              latestMeta,
+              entry.key,
+              entry.value,
+            );
+          }
+        }
+
+        if (latestMeta.recentFiles.length > 20) {
+          latestMeta.recentFiles = latestMeta.recentFiles.take(20).toList();
+        }
+      });
+
       _retryDelay = null;
       AppLogger.i(
         'Coalesced metadata committed successfully (${affectedFolders.length} partitions updated)',

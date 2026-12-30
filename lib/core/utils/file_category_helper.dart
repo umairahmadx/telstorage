@@ -5,21 +5,13 @@
 
 import 'package:path/path.dart' as p;
 
+import 'app_mime_helper.dart';
+
 /// Determines the TelStorage subfolder category name based on file extension.
 String getSubfolderForExtension(String filename) {
+  if (AppMimeHelper.isImageExtension(filename)) return 'photo';
   final ext = p.extension(filename).toLowerCase().replaceFirst('.', '');
   switch (ext) {
-    // Photos / Images
-    case 'jpg':
-    case 'jpeg':
-    case 'png':
-    case 'gif':
-    case 'bmp':
-    case 'webp':
-    case 'heic':
-    case 'heif':
-      return 'photo';
-
     // Videos
     case 'mp4':
     case 'mkv':
@@ -47,6 +39,8 @@ String getSubfolderForExtension(String filename) {
     case 'flac':
     case 'm4a':
     case 'ogg':
+    case 'oga':
+    case 'opus':
     case 'aac':
       return 'audio';
 

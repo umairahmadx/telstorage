@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Kept an edited document's newly written cache file during cache-limit eviction and promoted it atomically, so saving a large edit leaves the active viewer with a readable file.
 - Kept the freshly downloaded image or document cache file during budget eviction so files larger than the cache limit are not deleted before the viewer can display them.
 - Cleared an incoming share's dedupe-window entry when the share flow completes, so sharing the same file again within 10 seconds is accepted instead of being silently ignored.
 - Routed debounced metadata coordinator flushes through the shared metadata mutation lock so background flush batches cannot overwrite concurrent folder or reconciliation updates.

@@ -419,12 +419,18 @@ class DocumentViewerCacheService {
       }
 
       // 1. Write the edited bytes under the new file id.
+      String? savedCachePath;
       if (kIsWeb) {
         _writeWebMemory(newFileId, encodedBytes);
         _webMemoryCache.remove(oldRecord.fileId);
       } else {
         final newCacheFile = await getCacheTargetFile(newRecord);
-        await newCacheFile.writeAsBytes(encodedBytes, flush: true);
+        await writeViewerCacheTarget(
+          newCacheFile,
+          encodedBytes,
+          isCurrent: () => true,
+        );
+        savedCachePath = newCacheFile.path;
 
         // 2. Drop the stale cache entry belonging to the superseded record.
         await _deleteStaleCacheFile(oldRecord, newFileId);
@@ -440,7 +446,11 @@ class DocumentViewerCacheService {
         );
       }
 
-      await AppCacheManager.instance.enforceCacheLimit();
+      if (savedCachePath != null) {
+        await AppCacheManager.instance.enforceCacheLimitKeeping(savedCachePath);
+      } else {
+        await AppCacheManager.instance.enforceCacheLimit();
+      }
       AppCacheManager.instance.notifyCacheChanged();
       return Success(newRecord);
     } catch (e) {

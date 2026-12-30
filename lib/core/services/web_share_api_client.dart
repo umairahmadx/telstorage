@@ -159,6 +159,16 @@ class WebShareApiClient {
     );
   }
 
+  Future<void> _waitForShareResume(String transferId) async {
+    while (TransferQueueService.instance.isPaused(transferId) &&
+        !TransferQueueService.instance.isCancelled(transferId)) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    if (TransferQueueService.instance.isCancelled(transferId)) {
+      throw Exception('Share cancelled by user');
+    }
+  }
+
   /// Shared single/multipart upload pipeline for any [WebShareUploadSource].
   Future<Map<String, dynamic>> _uploadSourceToStorageTo({
     required WebShareUploadSource source,
@@ -168,9 +178,7 @@ class WebShareApiClient {
     required String visitorToken,
     required void Function(double pct) onProgress,
   }) async {
-    if (TransferQueueService.instance.isCancelled(transferId)) {
-      throw Exception('Share cancelled by user');
-    }
+    await _waitForShareResume(transferId);
 
     final fileSize = await source.length();
 
@@ -194,6 +202,7 @@ class WebShareApiClient {
     final finalOwnerToken = initRes.data['owner_token'] as String? ?? '';
 
     if (type == 'single') {
+      await _waitForShareResume(transferId);
       await source.uploadSingle(
         _dio,
         uploadUrl: initRes.data['upload_url'] as String,
@@ -210,13 +219,7 @@ class WebShareApiClient {
       final completedParts = <Map<String, dynamic>>[];
 
       for (var i = 0; i < totalParts; i++) {
-        while (TransferQueueService.instance.isPaused(transferId) &&
-            !TransferQueueService.instance.isCancelled(transferId)) {
-          await Future<void>.delayed(const Duration(seconds: 1));
-        }
-        if (TransferQueueService.instance.isCancelled(transferId)) {
-          throw Exception('Share cancelled by user');
-        }
+        await _waitForShareResume(transferId);
 
         final partNumber = i + 1;
         final start = i * partSize;
@@ -268,9 +271,7 @@ class WebShareApiClient {
         completedParts.add({'partNumber': partNumber, 'etag': etag});
       }
 
-      if (TransferQueueService.instance.isCancelled(transferId)) {
-        throw Exception('Share cancelled by user');
-      }
+      await _waitForShareResume(transferId);
 
       await _dio.post(
         '/upload/complete-multipart',
@@ -284,9 +285,7 @@ class WebShareApiClient {
       );
     }
 
-    if (TransferQueueService.instance.isCancelled(transferId)) {
-      throw Exception('Share cancelled by user');
-    }
+    await _waitForShareResume(transferId);
 
     final confirmRes = await _dio.post(
       '/upload/confirm',

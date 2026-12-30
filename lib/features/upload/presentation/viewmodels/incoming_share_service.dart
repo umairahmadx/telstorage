@@ -60,6 +60,7 @@ class IncomingShareService extends ChangeNotifier {
   Future<void> complete(List<SharedMediaFile> files) async {
     for (final file in files) {
       _pending.remove(file.path);
+      _recentPaths.remove(file.path);
     }
     try {
       await FileShareIntent.instance.reset();

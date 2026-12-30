@@ -713,6 +713,56 @@ void main() {
       expect(partialRule.lastFailedUploads, 1);
     });
 
+    test('watermark prunes replaced cloud copy ledger row', () async {
+      await ledgerBox.put(
+        'old-id',
+        BackupLedgerEntry(
+          assetId: 'old-id',
+          fingerprint: 'old-fingerprint',
+          lastKnownPath: '/Camera/IMG_A.jpg',
+          destFileId: 'old-cloud',
+          destFolderId: 'album-folder',
+          uploadedAt: DateTime(2025, 6, 1),
+        ),
+      );
+      final telegram = TelegramService();
+      final files = _RecordingFileManager(
+        MetadataService(telegram),
+        telegram,
+        HiveService.instance,
+      );
+      final service = AutoBackupService(
+        ledgerBox: ledgerBox,
+        fileManager: files,
+      );
+      final rule = cameraRule();
+      const asset = BackupAsset(
+        assetId: 'new-id',
+        title: 'IMG_A.jpg',
+        modifiedMs: 1749000000000,
+        sizeBytes: 1024,
+        isVideo: false,
+      );
+
+      final result = await service.advanceWatermark(
+        rule: rule,
+        uploads: [
+          const BackupUploadItem(
+            asset: asset,
+            destinationName: 'IMG_A.jpg',
+            replacesFileId: 'old-cloud',
+          ),
+        ],
+        destFileIdsByAssetId: const {'new-id': 'new-cloud'},
+        destFolderId: 'album-folder',
+      );
+
+      expect(result.isSuccess, isTrue);
+      expect(files.deletedFiles, equals(['old-cloud']));
+      expect(ledgerBox.get('new-id')!.destFileId, 'new-cloud');
+      expect(ledgerBox.get('old-id'), isNull);
+    });
+
     test('watermark stores per-asset destination folders for trees', () async {
       final service = AutoBackupService(ledgerBox: ledgerBox);
       final rule = cameraRule();

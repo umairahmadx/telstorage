@@ -359,26 +359,25 @@ class AutoBackupService {
         final destFileId = destFileIdsByAssetId[upload.asset.assetId];
         if (destFileId == null) continue;
         final replaced = upload.replacesFileId;
+        var replacedDeleted = false;
         if (deleteReplaced && replaced != null && _files != null) {
           try {
             await _files.deleteFile(replaced);
+            replacedDeleted = true;
           } catch (e) {
             AppLogger.w('Backup: replaced delete failed $replaced: $e',
                 tag: 'AutoBackup');
           }
         }
-        await _ledger.put(
-          upload.asset.assetId,
-          BackupLedgerEntry(
-            assetId: upload.asset.assetId,
-            fingerprint: upload.asset.fingerprint,
-            lastKnownPath: upload.asset.containerPath,
-            destFileId: destFileId,
-            destFolderId: destFolderIdsByAssetId?[upload.asset.assetId] ??
-                destFolderId ??
-                rule.albumFolderId,
-            uploadedAt: now,
-          ),
+        await recordUploadedAsset(
+          _ledger,
+          upload: upload,
+          destFileId: destFileId,
+          destFolderId: destFolderIdsByAssetId?[upload.asset.assetId] ??
+              destFolderId ??
+              rule.albumFolderId,
+          replacedDestFileId: replacedDeleted ? replaced : null,
+          now: now,
         );
         completed++;
       }

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Pruned the stale backup ledger row for a replaced cloud copy when a renamed asset is backed up, preventing duplicate ledger entries and retained-count drift.
 - Detached the exact download, share, and file Hive listenables when closing `TransferCubit`, preventing closed screens and sessions from leaving live box-watch listeners behind.
 - Preserved the paused state when a web share transitions from downloading to uploading, so a share paused during download no longer resumes itself and starts uploading before the user resumes it.
 - Made web share uploads respect pause before upload initialization, single-part upload, multipart completion, and final confirmation instead of ignoring pause for single-part shares or finalizing while paused.

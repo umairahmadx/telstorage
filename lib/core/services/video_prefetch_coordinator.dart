@@ -269,6 +269,7 @@ class VideoPrefetchCoordinator {
 
     if (_downloaderForTesting != null) {
       final bytes = await _downloaderForTesting!(record, chunkIdx, priority);
+      if (session.isCancelled) return bytes;
       final savedFile = await VideoChunkCacheManager.instance
           .saveChunk(record.fileId, chunkIdx, bytes);
       await AppCacheManager.instance
@@ -334,6 +335,10 @@ class VideoPrefetchCoordinator {
           onReceiveProgress: onProgress,
           cancelToken: cancelToken,
         );
+        if (session.isCancelled) {
+          task.complete(null);
+          return result;
+        }
         AppLogger.i(
           '[DOWNLOAD_CHUNK_OK] Chunk $chunkIdx for ${record.fileId} finished in ${sw.elapsedMilliseconds}ms (${result.length} bytes)',
           tag: 'VideoPrefetchCoordinator',

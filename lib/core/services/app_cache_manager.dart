@@ -14,6 +14,7 @@ import 'image_viewer_cache_service.dart';
 import 'lru_folder_cache_service.dart';
 import 'service_locator.dart';
 import 'video_chunk_cache_manager.dart';
+import 'video_stream_server.dart';
 
 /// Data model representing storage utilization across segregated cache partitions.
 class CachePartitionStats {
@@ -335,6 +336,8 @@ class AppCacheManager {
           } catch (_) {}
         }
       }
+      VideoStreamServer.instance.pipeliner.cancelAll();
+      await VideoStreamServer.instance.prefetchCoordinator.cancelAll();
       await VideoChunkCacheManager.instance.clearVideoCache();
       notifyCacheChanged();
       AppLogger.i('Temporary chunk cache cleared', tag: 'AppCacheManager');

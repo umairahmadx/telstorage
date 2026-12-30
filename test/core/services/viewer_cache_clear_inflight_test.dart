@@ -8,6 +8,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:telstorage/core/models/chunk_info.dart';
 import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/services/app_cache_manager.dart';
 import 'package:telstorage/core/services/document_viewer_cache_service.dart';
@@ -15,6 +16,8 @@ import 'package:telstorage/core/services/download_service.dart';
 import 'package:telstorage/core/services/image_viewer_cache_service.dart';
 import 'package:telstorage/core/services/service_locator.dart';
 import 'package:telstorage/core/services/telegram_rate_limiter.dart';
+import 'package:telstorage/core/services/video_chunk_cache_manager.dart';
+import 'package:telstorage/core/services/video_stream_server.dart';
 
 class _QueuedGatedDownloadService extends Fake implements DownloadService {
   final Map<String, Completer<Uint8List>> gates = {};
@@ -96,6 +99,53 @@ void main() {
 
     final target = await service.getCacheTargetFile(file);
     expect(target.existsSync(), isFalse);
+  });
+
+  test('clearTempCache cancels in-flight video prefetch without repopulating',
+      () async {
+    final coordinator = VideoStreamServer.instance.prefetchCoordinator;
+    addTearDown(() async {
+      coordinator.setDownloaderForTesting(null);
+      await coordinator.cancelAll();
+    });
+    final record = FileRecord(
+      fileId: 'inflight_video_prefetch',
+      name: 'video.mp4',
+      metadataMessageId: 1,
+      sizeMb: 1.0,
+      mimeType: 'video/mp4',
+      uploadedAt: DateTime(2026, 1, 1),
+      chunkCount: 2,
+      sha256Hash: 'hash_video',
+    );
+    final chunkMap = {
+      1: ChunkInfo(index: 1, messageId: 1, fileId: 'tg_0', sizeMb: 1.0),
+      2: ChunkInfo(index: 2, messageId: 2, fileId: 'tg_1', sizeMb: 1.0),
+    };
+    final started = Completer<void>();
+    final gate = Completer<Uint8List>();
+    coordinator.setDownloaderForTesting((_, __, ___) async {
+      if (!started.isCompleted) started.complete();
+      return gate.future;
+    });
+
+    coordinator.onChunkRequested(record, 0, chunkMap: chunkMap);
+    await started.future.timeout(const Duration(seconds: 2));
+
+    final clearFuture = AppCacheManager.instance.clearTempCache();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    gate.complete(Uint8List.fromList([1, 2, 3]));
+    await clearFuture.timeout(const Duration(seconds: 2));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    final cached =
+        await VideoChunkCacheManager.instance.getCachedChunk(record.fileId, 1);
+    expect(
+      cached,
+      isNull,
+      reason:
+          'cleared temp cache must not be repopulated by a cancelled prefetch',
+    );
   });
 
   test('clearDocumentCache blocks in-flight document repopulating disk',

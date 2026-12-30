@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cancelled active video streams and prefetch downloads when clearing temporary cache, and prevented a cancelled prefetch from writing a stale chunk after the clear.
 - Avoided deleting remote uploaded chunks after local commit has started, so a very late upload cancellation no longer leaves an orphaned Hive file record pointing at deleted Telegram messages.
 - Kept an edited document's newly written cache file during cache-limit eviction and promoted it atomically, so saving a large edit leaves the active viewer with a readable file.
 - Kept the freshly downloaded image or document cache file during budget eviction so files larger than the cache limit are not deleted before the viewer can display them.

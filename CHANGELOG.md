@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Marked downloads failed instead of leaving them stuck as downloading when the transfer coordinator resets while they wait for a permit, and preserved cancellation status.
 - Bounded PDF and helper-compressed thumbnails to the 400px maximum dimension even when their JPEG output was already under 50KB, preserving aspect ratio.
 - Bounded portrait image thumbnail decoding to the 400px maximum dimension without upscaling, preventing oversized thumbnails and unbounded decode sizes.
 - Discarded zero-byte cached video chunks instead of returning them as valid cache hits or blocking replacement, and excluded them from cached-chunk indices.

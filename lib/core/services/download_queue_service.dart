@@ -36,7 +36,6 @@ class DownloadQueueService {
   final Map<String, bool> _activeCancellationTokens = {};
   final Map<String, bool> _activePauseTokens = {};
   final Map<String, DownloadConflictPolicy> _inFlightPolicies = {};
-  // Track currently downloading futures to manage concurrency limit (max 3)
   final Set<String> _runningFileIds = {};
   static const _activeStatuses = {'queued', 'downloading', 'paused'};
 
@@ -52,13 +51,8 @@ class DownloadQueueService {
   /// Returns the local path if file has been completed and exists on disk, otherwise null.
   String? getCompletedPath(String fileId) {
     final job = _box.get(fileId);
-    if (job != null &&
-        job.isComplete &&
-        job.localPath != null &&
-        checkLocalFileExists(job.localPath!)) {
-      return job.localPath;
-    }
-    return null;
+    if (job == null || !job.isComplete || job.localPath == null) return null;
+    return checkLocalFileExists(job.localPath!) ? job.localPath : null;
   }
 
   /// Check if a file is already downloaded and exists locally.
@@ -146,7 +140,6 @@ class DownloadQueueService {
       status: TransferStatus.pending,
       currentStage: 'Waiting in queue…',
     ));
-
     if (!_runningFileIds.contains(file.fileId)) {
       _activeCancellationTokens[file.fileId] = false;
     }
@@ -191,7 +184,6 @@ class DownloadQueueService {
   Future<void> cancelDownload(String fileId) async {
     final job = _box.get(fileId);
     if (job == null) return;
-
     final hasActiveRun = _runningFileIds.contains(fileId);
     if (_activeStatuses.contains(job.status)) {
       job.status = 'cancelled';
@@ -317,9 +309,7 @@ class DownloadQueueService {
   }
 
   /// Hands queued jobs to the global coordinator up to the queue slot ceiling.
-  ///
-  /// Pending jobs wait FIFO in the coordinator instead of stalling when other
-  /// transfer types temporarily hold all global permits.
+  /// Pending jobs wait FIFO in the coordinator instead of stalling.
   void _processQueue() {
     final maxSlots = TransferConcurrencyCoordinator.instance.maxConcurrent;
     if (maxSlots <= 0) return;
@@ -330,8 +320,18 @@ class DownloadQueueService {
       if (_runningFileIds.contains(fileId)) continue;
       if (_runningFileIds.length >= maxSlots) break;
       _runningFileIds.add(fileId);
-      _startDownload(job).catchError((Object e) {
+      _startDownload(job).catchError((Object e) async {
         AppLogger.w('Download aborted before start: $e', tag: 'DownloadQueue');
+        if (job.status == 'downloading') {
+          final cancelled = _isCancelled(fileId);
+          job.status = cancelled ? 'cancelled' : 'failed';
+          job.error = cancelled ? null : 'Download failed: $e';
+          await saveDownloadJobIfPresent(_box, job).catchError((_) {});
+          TransferQueueService.instance.updateTask(fileId,
+              status:
+                  cancelled ? TransferStatus.cancelled : TransferStatus.failed,
+              error: job.error);
+        }
         _finishRun(fileId, job);
       });
     }
@@ -339,7 +339,6 @@ class DownloadQueueService {
 
   Future<void> _startDownload(DownloadJob job) async {
     final fileId = job.fileId;
-    // Retrieve FileRecord from Hive
     final fileRecord = ServiceLocator.instance.hive.getFile(fileId);
     if (fileRecord == null) {
       job.status = 'failed';
@@ -465,9 +464,7 @@ class DownloadQueueService {
   }
 
   void _finishRun(String fileId, DownloadJob job) {
-    if (job.status != 'queued') {
-      _inFlightPolicies.remove(fileId);
-    }
+    if (job.status != 'queued') _inFlightPolicies.remove(fileId);
     _runningFileIds.remove(fileId);
     _activeCancellationTokens.remove(fileId);
     _activePauseTokens.remove(fileId);

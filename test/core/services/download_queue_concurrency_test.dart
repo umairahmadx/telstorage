@@ -13,6 +13,7 @@ import 'package:telstorage/core/models/download_conflict_policy.dart';
 import 'package:telstorage/core/models/download_job.dart';
 import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/models/folder_record.dart';
+import 'package:telstorage/core/models/transfer_task.dart';
 import 'package:telstorage/core/services/download_queue_service.dart';
 import 'package:telstorage/core/services/download_service.dart';
 import 'package:telstorage/core/services/hive_service.dart';
@@ -165,6 +166,13 @@ void main() {
     }
 
     expect(downloadService.started, contains(second.fileId));
+    final firstJob = downloadsBox.get(first.fileId)!;
+    expect(firstJob.status, 'failed');
+    expect(
+        firstJob.error, contains('TransferConcurrencyCoordinator was reset'));
+    final firstTask = TransferQueueService.instance.tasks
+        .firstWhere((task) => task.id == first.fileId);
+    expect(firstTask.status, TransferStatus.failed);
   });
 
   test('cancelling during connection check keeps job cancelled', () async {

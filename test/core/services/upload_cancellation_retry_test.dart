@@ -95,6 +95,7 @@ class _GatedSaveHiveService extends _FakeHiveService {
 
 class _RecordingTelegram extends Fake implements TelegramService {
   int uploadCalls = 0;
+  final List<String> uploadedNames = [];
   final List<int> deletedMessageIds = [];
 
   @override
@@ -104,12 +105,45 @@ class _RecordingTelegram extends Fake implements TelegramService {
     void Function(int sent, int total)? onSendProgress,
   }) async {
     uploadCalls++;
+    uploadedNames.add(filename);
     return {'message_id': uploadCalls, 'file_id': 'file_$uploadCalls'};
   }
 
   @override
   Future<void> deleteMessages(List<int> messageIds) async {
     deletedMessageIds.addAll(messageIds);
+  }
+}
+
+class _PauseDuringPayloadTelegram extends Fake implements TelegramService {
+  _PauseDuringPayloadTelegram(this.taskId);
+
+  final String taskId;
+  int uploadCalls = 0;
+  TransferStatus? statusAfterPausedProgress;
+
+  @override
+  Future<Map<String, dynamic>> uploadBytesWithFileId(
+    Uint8List bytes,
+    String filename, {
+    void Function(int sent, int total)? onSendProgress,
+  }) async {
+    uploadCalls++;
+    if (filename == 'blob.bin') {
+      TransferQueueService.instance.updateTask(
+        taskId,
+        status: TransferStatus.paused,
+      );
+      onSendProgress?.call(50, 100);
+      statusAfterPausedProgress = TransferQueueService.instance.tasks
+          .firstWhere((task) => task.id == taskId)
+          .status;
+      TransferQueueService.instance.updateTask(
+        taskId,
+        status: TransferStatus.uploading,
+      );
+    }
+    return {'message_id': uploadCalls, 'file_id': 'file_$uploadCalls'};
   }
 }
 
@@ -249,6 +283,87 @@ void main() {
       isEmpty,
       reason: 'remote chunks must not be deleted after local commit starts',
     );
+    final task = TransferQueueService.instance.tasks
+        .firstWhere((task) => task.id == taskId);
+    expect(task.status, equals(TransferStatus.completed));
+  });
+
+  test('upload progress does not overwrite paused status', () async {
+    Connectivity.mockConnectionStatus = true;
+    const taskId = 'pause_progress_task';
+    TransferQueueService.instance.addTask(
+      TransferTask(
+        id: taskId,
+        name: 'blob.bin',
+        type: TransferType.upload,
+        sizeMb: 0.001,
+        addedAt: DateTime.now(),
+        status: TransferStatus.uploading,
+      ),
+    );
+    final telegram = _PauseDuringPayloadTelegram(taskId);
+    final service = UploadService(
+      telegram,
+      _FakeMetadataService(),
+      _FakeHiveService(),
+    );
+
+    final result = await service.uploadFile(
+      Uint8List.fromList([1, 2, 3, 4]),
+      'blob.bin',
+      null,
+      (_, __) {},
+      taskId: taskId,
+      precomputedThumbnailBytes: Uint8List.fromList([5, 6, 7]),
+      thumbnailExtension: 'jpg',
+      skipGlobalMetadataUpdate: true,
+      suppressCompletionNotification: true,
+    );
+
+    expect(result, isA<Success<Map<String, dynamic>>>());
+    expect(telegram.statusAfterPausedProgress, equals(TransferStatus.paused));
+    expect(telegram.uploadCalls, equals(3));
+  });
+
+  test('paused upload waits before starting network uploads', () async {
+    Connectivity.mockConnectionStatus = true;
+    const taskId = 'paused_start_task';
+    TransferQueueService.instance.addTask(
+      TransferTask(
+        id: taskId,
+        name: 'blob.bin',
+        type: TransferType.upload,
+        sizeMb: 0.001,
+        addedAt: DateTime.now(),
+        status: TransferStatus.paused,
+      ),
+    );
+    final telegram = _RecordingTelegram();
+    final service = UploadService(
+      telegram,
+      _FakeMetadataService(),
+      _FakeHiveService(),
+    );
+
+    final uploadFuture = service.uploadFile(
+      Uint8List.fromList([1, 2, 3, 4]),
+      'blob.bin',
+      null,
+      (_, __) {},
+      taskId: taskId,
+      precomputedThumbnailBytes: Uint8List.fromList([5, 6, 7]),
+      thumbnailExtension: 'jpg',
+      skipGlobalMetadataUpdate: true,
+      suppressCompletionNotification: true,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(telegram.uploadCalls, equals(0));
+
+    TransferQueueService.instance.resumeTask(taskId);
+    final result = await uploadFuture.timeout(const Duration(seconds: 4));
+
+    expect(result, isA<Success<Map<String, dynamic>>>());
+    expect(telegram.uploadedNames, contains('blob.bin'));
     final task = TransferQueueService.instance.tasks
         .firstWhere((task) => task.id == taskId);
     expect(task.status, equals(TransferStatus.completed));

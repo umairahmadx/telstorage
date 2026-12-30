@@ -123,17 +123,21 @@ class UploadService implements UploadServiceContract {
             status: TransferStatus.preparing,
             currentStage: 'Preparing…',
           ));
+        } else if (existingTask.status == TransferStatus.paused) {
+          await waitForUploadResume(fileId);
         } else {
           queue.updateTask(fileId,
               status: TransferStatus.preparing, currentStage: 'Preparing…');
         }
 
         void internalOnProgress(double progress, String status) {
-          if (TransferQueueService.instance.isCancelled(fileId)) {
+          final queue = TransferQueueService.instance;
+          if (queue.isCancelled(fileId)) {
             throw Exception('Upload cancelled by user');
           }
           onProgress(progress, status);
-          TransferQueueService.instance.updateTask(
+          if (queue.isPaused(fileId)) return;
+          queue.updateTask(
             fileId,
             progress: progress,
             currentStage: status,
@@ -180,6 +184,7 @@ class UploadService implements UploadServiceContract {
         // ── Step 1.5: Generate and Upload Thumbnail ────────────────────────────
         final resumeKey = hash.isNotEmpty ? hash : 'up_${fileId}_$totalBytes';
         activeResumeKey = resumeKey;
+        await waitForUploadResume(fileId);
         final resume = ChunkResumeService.instance;
         String? thumbnailFileId = resume.getCachedThumbnailFileId(resumeKey);
         int? thumbnailMessageId = resume.getCachedThumbnailMessageId(resumeKey);
@@ -239,6 +244,7 @@ class UploadService implements UploadServiceContract {
 
         if (totalBytes <= _partSize) {
           // ── Small file: upload directly ───────────────────────────────────────
+          await waitForUploadResume(fileId);
           internalOnProgress(0.0, 'Uploading "$name"…');
           AppLogger.d('Small file — uploading directly', tag: 'UploadService');
 
@@ -294,15 +300,7 @@ class UploadService implements UploadServiceContract {
               : null;
           for (var i = 0; i < totalParts; i++) {
             final chunkIndex = i + 1;
-            // Check for pause/cancel
-            while (TransferQueueService.instance.isPaused(fileId) &&
-                !TransferQueueService.instance.isCancelled(fileId)) {
-              await Future.delayed(const Duration(seconds: 1));
-            }
-            if (TransferQueueService.instance.isCancelled(fileId)) {
-              throw Exception('Upload cancelled by user');
-            }
-
+            await waitForUploadResume(fileId);
             final partName = chunker.getPartName(chunkIndex);
 
             final cachedChunk = existingChunks[chunkIndex];
@@ -367,7 +365,7 @@ class UploadService implements UploadServiceContract {
           }
         }
 
-        TransferQueueService.instance.throwIfCancelled(fileId);
+        await waitForUploadResume(fileId);
         // ── Step 3: Upload per-file metadata JSON ─────────────────────────────
         internalOnProgress(0.92, 'Saving file index…');
         final fileMeta = <String, dynamic>{
@@ -393,7 +391,7 @@ class UploadService implements UploadServiceContract {
         uploadedMetadataMessageId = metaMessageId;
         fileMeta['metadata_message_id'] = metaMessageId;
         fileMeta['metadata_file_id'] = metaResult['file_id'] as String;
-        TransferQueueService.instance.throwIfCancelled(fileId);
+        await waitForUploadResume(fileId);
 
         // ── Step 4: Save to local Hive + batch or single metadata update ──────
         internalOnProgress(0.96, 'Updating storage index…');

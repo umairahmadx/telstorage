@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Preserved paused upload status during progress updates and waited at upload stage boundaries, so pausing an upload no longer resumes immediately or lets the next chunk or metadata commit proceed.
 - Kept a download cancelled while the connectivity check was still pending cancelled instead of overwriting it with a failed "No internet connection" job and failure notification.
 - Recognized Windows Wi-Fi interface names such as `Wi-Fi` and `Wireless Network Connection` when classifying unmetered networks, so Wi-Fi-only backup status and eligibility no longer treat Windows wireless connections as metered.
 - Skipped backup retention pruning when an auto-backup run uploads no completed files or is cancelled, preventing failed backups from deleting existing backup copies.

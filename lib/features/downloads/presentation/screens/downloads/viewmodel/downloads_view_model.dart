@@ -4,7 +4,9 @@
  */
 
 import 'dart:async';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hive/hive.dart';
 import '../../../../../../core/models/download_job.dart';
 import '../../../../../../core/models/file_record.dart';
 import '../../../../../../core/models/download_conflict_policy.dart';
@@ -80,6 +82,11 @@ class TransferCubit extends Cubit<TransferState> {
   /// Flag preventing duplicate listener subscriptions.
   bool _isSubscribed = false;
 
+  /// Retained listenables so close() detaches the exact instances subscribed to.
+  ValueListenable<Box<DownloadJob>>? _downloadsListenable;
+  ValueListenable<Box>? _sharesListenable;
+  ValueListenable<Box<FileRecord>>? _filesListenable;
+
   /// Emits state only while this cubit has not been closed.
   void _safeEmit(TransferState next) {
     if (!isClosed) emit(next);
@@ -111,11 +118,12 @@ class TransferCubit extends Cubit<TransferState> {
     _isSubscribed = true;
     ServiceLocator.instance.transferQueue.tasksNotifier
         .addListener(_onTasksChanged);
-    ServiceLocator.instance.downloadQueue.listenable
-        .addListener(_onDownloadsChanged);
-    ServiceLocator.instance.webShareQueue.listenable
-        .addListener(_onSharesChanged);
-    ServiceLocator.instance.hive.filesListenable.addListener(_onFilesChanged);
+    _downloadsListenable = ServiceLocator.instance.downloadQueue.listenable;
+    _sharesListenable = ServiceLocator.instance.webShareQueue.listenable;
+    _filesListenable = ServiceLocator.instance.hive.filesListenable;
+    _downloadsListenable!.addListener(_onDownloadsChanged);
+    _sharesListenable!.addListener(_onSharesChanged);
+    _filesListenable!.addListener(_onFilesChanged);
   }
 
   /// Listener for active transfer progress updates.
@@ -238,12 +246,13 @@ class TransferCubit extends Cubit<TransferState> {
     if (_isSubscribed) {
       ServiceLocator.instance.transferQueue.tasksNotifier
           .removeListener(_onTasksChanged);
-      ServiceLocator.instance.downloadQueue.listenable
-          .removeListener(_onDownloadsChanged);
-      ServiceLocator.instance.webShareQueue.listenable
-          .removeListener(_onSharesChanged);
-      ServiceLocator.instance.hive.filesListenable
-          .removeListener(_onFilesChanged);
+      _downloadsListenable?.removeListener(_onDownloadsChanged);
+      _sharesListenable?.removeListener(_onSharesChanged);
+      _filesListenable?.removeListener(_onFilesChanged);
+      _downloadsListenable = null;
+      _sharesListenable = null;
+      _filesListenable = null;
+      _isSubscribed = false;
     }
     return super.close();
   }

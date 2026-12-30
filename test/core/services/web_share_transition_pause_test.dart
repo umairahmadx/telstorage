@@ -146,5 +146,12 @@ void main() {
 
     expect(api.statusAtUploadStart, equals(TransferStatus.paused));
     await _waitUntil(() => box.get(file.fileId)?['status'] == 'completed');
+    await _waitUntil(
+      () => TransferQueueService.instance.tasks.any(
+        (task) =>
+            task.id == file.fileId && task.status == TransferStatus.completed,
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 200));
   });
 }

@@ -170,6 +170,25 @@ class MyApp extends StatelessWidget {
       expect(decoded.height, 100);
     });
 
+    test('TC-15: Portrait image stays within the 400px maximum dimension',
+        () async {
+      final portraitImage = img.Image(width: 200, height: 800);
+      final portraitBytes = Uint8List.fromList(img.encodeJpg(portraitImage));
+      final result = await ThumbnailGenerator.generate(
+        bytes: portraitBytes,
+        filename: 'portrait.jpg',
+        mimeType: 'image/jpeg',
+      );
+      expect(result, isNotNull);
+
+      final decoded = img.decodeImage(result!.bytes);
+      expect(decoded, isNotNull);
+      expect(decoded!.width, 100);
+      expect(decoded.height, 400);
+      expect(decoded.width, lessThanOrEqualTo(400));
+      expect(decoded.height, lessThanOrEqualTo(400));
+    });
+
     test(
         'TC-13: ThumbnailGenerator.generate returns extension jpg for all supported types',
         () async {

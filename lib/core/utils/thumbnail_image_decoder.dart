@@ -88,21 +88,9 @@ class ThumbnailImageDecoder {
 
     // 6. Hardware-accelerated Skia downsampling (JPG, PNG, WebP, GIF, BMP, ICO, AVIF)
     try {
-      final ui.Codec codec = await ui.instantiateImageCodec(
-        bytes,
-        targetWidth: maxDimension,
-      );
-      final ui.FrameInfo fi = await codec.getNextFrame();
-      final ByteData? byteData = await fi.image.toByteData(
-        format: ui.ImageByteFormat.png,
-      );
-      if (byteData != null) {
-        final decoded = img.decodeImage(byteData.buffer.asUint8List());
-        if (decoded != null) {
-          final encoded =
-              Uint8List.fromList(img.encodeJpg(decoded, quality: quality));
-          return ThumbnailGenerator.compressUnder50KB(encoded);
-        }
+      final decoded = await _decodeWithSkia(bytes);
+      if (decoded != null) {
+        return _resizeAndEncode(decoded);
       }
     } catch (e) {
       AppLogger.d('Native image codec decode failed/skipped: $e',
@@ -183,27 +171,38 @@ class ThumbnailImageDecoder {
   /// Downsamples an image buffer to 400px and compresses to <= 50KB.
   static Future<Uint8List?> _downsampleAndCompress(Uint8List candidate) async {
     try {
-      final ui.Codec codec = await ui.instantiateImageCodec(
-        candidate,
-        targetWidth: maxDimension,
-      );
-      final ui.FrameInfo fi = await codec.getNextFrame();
-      final ByteData? byteData = await fi.image.toByteData(
-        format: ui.ImageByteFormat.png,
-      );
-      if (byteData != null) {
-        final decoded = img.decodeImage(byteData.buffer.asUint8List());
-        if (decoded != null) {
-          final encoded =
-              Uint8List.fromList(img.encodeJpg(decoded, quality: quality));
-          return ThumbnailGenerator.compressUnder50KB(encoded);
-        }
-      }
-    } catch (_) {
+      final decoded = await _decodeWithSkia(candidate);
+      if (decoded != null) return _resizeAndEncode(decoded);
+    } catch (_) {}
+    try {
       final isolateResult = await compute(_isolateProcessImage, candidate);
       if (isolateResult != null) return isolateResult;
-    }
+    } catch (_) {}
     return null;
+  }
+
+  /// Decodes using the platform codec without upscaling or an unbounded
+  /// portrait height, then resizes to the bounded thumbnail box.
+  static Future<img.Image?> _decodeWithSkia(Uint8List bytes) async {
+    final ui.Codec codec = await ui.instantiateImageCodec(
+      bytes,
+      targetWidth: maxDimension,
+      allowUpscaling: false,
+    );
+    try {
+      final ui.FrameInfo fi = await codec.getNextFrame();
+      try {
+        final ByteData? byteData = await fi.image.toByteData(
+          format: ui.ImageByteFormat.png,
+        );
+        if (byteData == null) return null;
+        return img.decodeImage(byteData.buffer.asUint8List());
+      } finally {
+        fi.image.dispose();
+      }
+    } finally {
+      codec.dispose();
+    }
   }
 
   /// Resizes [img.Image] and encodes to compressed JPEG.
@@ -219,6 +218,8 @@ class ThumbnailImageDecoder {
         targetH = maxDimension;
       }
     }
+    targetW = targetW.clamp(1, maxDimension);
+    targetH = targetH.clamp(1, maxDimension);
     final resized = img.copyResize(decoded, width: targetW, height: targetH);
     final encoded =
         Uint8List.fromList(img.encodeJpg(resized, quality: quality));

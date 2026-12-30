@@ -88,8 +88,8 @@ class ThumbnailGenerator {
           }
           final resized = img.copyResize(
             decoded,
-            width: targetW,
-            height: targetH,
+            width: targetW.clamp(1, maxDim),
+            height: targetH.clamp(1, maxDim),
           );
           final encoded =
               Uint8List.fromList(img.encodeJpg(resized, quality: q));

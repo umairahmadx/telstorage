@@ -310,7 +310,8 @@ class ImageViewerCacheService {
         } catch (_) {}
 
         // Enforce user-defined cache budget before reporting completion
-        await AppCacheManager.instance.enforceCacheLimit();
+        await AppCacheManager.instance
+            .enforceCacheLimitKeeping(targetFile.path);
         AppCacheManager.instance.notifyCacheChanged();
 
         AppLogger.i(

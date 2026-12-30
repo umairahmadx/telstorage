@@ -384,12 +384,24 @@ class AppCacheManager {
   Future<void> enforceCacheLimit([int? overrideLimitMb]) =>
       enforceCacheLimitForActiveFile(null, overrideLimitMb);
 
+  /// Enforces the cache ceiling while preserving [cachePath] for the active viewer.
+  Future<void> enforceCacheLimitKeeping(String cachePath,
+          [int? overrideLimitMb]) =>
+      _enforceCacheLimit(null, overrideLimitMb, cachePath);
+
   /// Enforces the cache ceiling while preferring to keep [activeFileId]'s
   /// video chunks when video eviction is required.
   Future<void> enforceCacheLimitForActiveFile(
     String? activeFileId, [
     int? overrideLimitMb,
-  ]) async {
+  ]) =>
+      _enforceCacheLimit(activeFileId, overrideLimitMb, null);
+
+  Future<void> _enforceCacheLimit(
+    String? activeFileId,
+    int? overrideLimitMb,
+    String? preserveCachePath,
+  ) async {
     if (kIsWeb) return;
     try {
       final limitMb = overrideLimitMb ?? await getCacheLimitMb();
@@ -445,6 +457,9 @@ class AppCacheManager {
 
         for (final file in files) {
           if (freedBytes >= targetBytesToFree) break;
+          if (preserveCachePath != null && file.path == preserveCachePath) {
+            continue;
+          }
           try {
             final len = file.lengthSync();
             file.deleteSync();

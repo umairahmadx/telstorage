@@ -8,6 +8,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/services/document_viewer_cache_service.dart';
 import 'package:telstorage/core/services/download_service.dart';
@@ -237,6 +238,38 @@ void main() {
       );
       final reservedTarget = await service.getCacheTargetFile(reserved);
       expect(reservedTarget.uri.pathSegments.last, equals('file_CON.txt'));
+    });
+
+    test('downloading a document larger than cache limit keeps it for viewing',
+        () async {
+      SharedPreferences.setMockInitialValues({'app_cache_limit_mb': 1});
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
+      final largeBytes = Uint8List(1536 * 1024);
+      ServiceLocator.instance.setInitializedForTesting(false);
+      ServiceLocator.instance.setDownloadServiceForTesting(
+        _BytesDownloadService(largeBytes),
+      );
+      final service = DocumentViewerCacheService.instance;
+      final file = FileRecord(
+        fileId: 'over_limit_document',
+        name: 'large.pdf',
+        metadataMessageId: 5,
+        sizeMb: 1.5,
+        mimeType: 'application/pdf',
+        uploadedAt: DateTime.now(),
+        chunkCount: 1,
+        sha256Hash: 'hash_large_doc',
+      );
+
+      final cached = await service.getOrDownloadFile(file);
+
+      expect(cached, isNotNull);
+      expect(
+        cached!.existsSync(),
+        isTrue,
+        reason: 'the active document must not be evicted before display',
+      );
+      expect(cached.lengthSync(), equals(largeBytes.length));
     });
 
     test('failed document cache promotion cleans up its staging file',

@@ -269,7 +269,8 @@ class DocumentViewerCacheService {
           targetFile.setLastModifiedSync(DateTime.now());
         } catch (_) {}
 
-        await AppCacheManager.instance.enforceCacheLimit();
+        await AppCacheManager.instance
+            .enforceCacheLimitKeeping(targetFile.path);
         AppCacheManager.instance.notifyCacheChanged();
         AppLogger.i(
           'Cached document ${file.name} (${targetFile.lengthSync()} bytes)',

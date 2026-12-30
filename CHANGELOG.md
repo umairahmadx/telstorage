@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Kept the freshly downloaded image or document cache file during budget eviction so files larger than the cache limit are not deleted before the viewer can display them.
 - Cleared an incoming share's dedupe-window entry when the share flow completes, so sharing the same file again within 10 seconds is accepted instead of being silently ignored.
 - Routed debounced metadata coordinator flushes through the shared metadata mutation lock so background flush batches cannot overwrite concurrent folder or reconciliation updates.
 - Serialized the full storage reconciliation metadata update under the shared metadata mutation lock so an ongoing audit cannot overwrite folders or files changed concurrently.

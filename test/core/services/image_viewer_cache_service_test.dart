@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/services/app_cache_manager.dart';
 import 'package:telstorage/core/services/download_service.dart';
@@ -311,6 +312,41 @@ void main() {
         AppCacheManager.instance.cacheChangeNotifier.value,
         greaterThan(before),
       );
+    });
+
+    test('downloading an image larger than cache limit keeps it for viewing',
+        () async {
+      SharedPreferences.setMockInitialValues({'app_cache_limit_mb': 1});
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
+      final largeBytes = Uint8List(1536 * 1024);
+      largeBytes[0] = 0xFF;
+      largeBytes[1] = 0xD8;
+      largeBytes[2] = 0xFF;
+      ServiceLocator.instance.setInitializedForTesting(false);
+      ServiceLocator.instance.setDownloadServiceForTesting(
+        _BytesDownloadService(largeBytes),
+      );
+      final service = ImageViewerCacheService.instance;
+      final file = FileRecord(
+        fileId: 'over_limit_image',
+        name: 'large.jpg',
+        metadataMessageId: 18,
+        sizeMb: 1.5,
+        mimeType: 'image/jpeg',
+        uploadedAt: DateTime(2026, 1, 1),
+        chunkCount: 1,
+        sha256Hash: 'hash_large',
+      );
+
+      final cached = await service.downloadImageToCache(file);
+
+      expect(cached, isNotNull);
+      expect(
+        cached!.existsSync(),
+        isTrue,
+        reason: 'the active image must not be evicted before display',
+      );
+      expect(cached.lengthSync(), equals(largeBytes.length));
     });
 
     test('failed image cache promotion cleans up its staging file', () async {

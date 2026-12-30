@@ -26,6 +26,7 @@ class TransferQueueService {
   final Map<String, DateTime> _lastUpdateTimes = {};
   final Map<String, double> _lastProgresses = {};
   final Map<String, DateTime> _lastEmitTimes = {};
+  final Set<String> _cancelledOnReset = {};
 
   /// All recorded transfer tasks in memory.
   List<TransferTask> get tasks => _tasksNotifier.value;
@@ -35,6 +36,7 @@ class TransferQueueService {
 
   /// Enqueues a new transfer task or updates an existing entry.
   void addTask(TransferTask task) {
+    _cancelledOnReset.remove(task.id);
     final newTasks = List<TransferTask>.from(tasks);
     final existingIndex =
         newTasks.indexWhere((existing) => existing.id == task.id);
@@ -173,6 +175,7 @@ class TransferQueueService {
     _lastUpdateTimes.clear();
     _lastProgresses.clear();
     _lastEmitTimes.clear();
+    _cancelledOnReset.clear();
   }
 
   /// Requests cancellation while retaining the task long enough for its
@@ -233,8 +236,10 @@ class TransferQueueService {
 
   /// Checks if a task is currently in cancelled state.
   /// Returns false for unknown task IDs (e.g., file downloads invoked
-  /// outside the queue, such as ZIP export sub-downloads).
+  /// outside the queue, such as ZIP export sub-downloads), except for tasks
+  /// that were active when the session was reset.
   bool isCancelled(String id) {
+    if (_cancelledOnReset.contains(id)) return true;
     final index = tasks.indexWhere((t) => t.id == id);
     if (index == -1) return false;
     return tasks[index].status == TransferStatus.cancelled;
@@ -328,6 +333,18 @@ class TransferQueueService {
 
   /// Clears active tasks from in-memory notifier.
   void clear() {
+    _cancelledOnReset.clear();
+    _clearTaskState();
+  }
+
+  /// Clears all tasks and marks previously active ids cancelled so in-flight
+  /// upload/download/share pipelines observe cancellation during account reset.
+  void clearForAccountReset() {
+    _cancelledOnReset.addAll(activeTasks.map((task) => task.id));
+    _clearTaskState();
+  }
+
+  void _clearTaskState() {
     _tasksNotifier.value = [];
     _lastUpdateTimes.clear();
     _lastProgresses.clear();

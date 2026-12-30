@@ -292,7 +292,7 @@ class ServiceLocator {
     LruFolderCacheService.instance.clear();
     TelegramRateLimiter.instance.reset();
     TransferConcurrencyCoordinator.instance.reset();
-    TransferQueueService.instance.clear();
+    TransferQueueService.instance.clearForAccountReset();
     // A12: cancel the periodic auto-backup task and clear the due flag so a
     // new account never inherits the previous account's Backup/ folder ids.
     await AutoBackupScheduler.instance.teardown();

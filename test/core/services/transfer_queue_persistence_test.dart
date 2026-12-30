@@ -318,6 +318,44 @@ void main() {
       );
     });
 
+    test('clearForAccountReset cancels active tasks until id is reused',
+        () async {
+      NotificationService.setMockInitialized(true);
+      addTearDown(() async {
+        await NotificationService.instance.stopTransferSession();
+        NotificationService.setMockInitialized(false);
+      });
+      const activeId = 'active_before_logout';
+      transferQueue.addTask(TransferTask(
+        id: activeId,
+        name: 'upload.bin',
+        type: TransferType.upload,
+        sizeMb: 5,
+        addedAt: DateTime.now(),
+        status: TransferStatus.uploading,
+      ));
+
+      transferQueue.clearForAccountReset();
+
+      expect(transferQueue.tasks, isEmpty);
+      expect(
+        transferQueue.isCancelled(activeId),
+        isTrue,
+        reason: 'in-flight pipelines must see active tasks as cancelled',
+      );
+      expect(transferQueue.isCancelled('unknown_zip_task'), isFalse);
+
+      transferQueue.addTask(TransferTask(
+        id: activeId,
+        name: 'upload.bin',
+        type: TransferType.upload,
+        sizeMb: 5,
+        addedAt: DateTime.now(),
+        status: TransferStatus.waiting,
+      ));
+      expect(transferQueue.isCancelled(activeId), isFalse);
+    });
+
     test('TC-07: Computes continuous progress updates on task', () {
       final task = TransferTask(
         id: 'file_007',

@@ -41,6 +41,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
     }
     _runInProgress = true;
     _runProgress.value = const BackupRunProgress(scanning: true);
+    final leaseHeartbeat = lease?.startHeartbeat(foregroundRunOwner);
     AppLogger.i('Backup run started type=${manual ? 'manual' : 'scheduled'}',
         tag: 'AutoBackup');
     try {
@@ -67,6 +68,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
         label: 'Backup run failed',
       );
     } finally {
+      leaseHeartbeat?.cancel();
       _runInProgress = false;
       _runProgress.value = null;
       await lease?.release(foregroundRunOwner);

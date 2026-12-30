@@ -171,6 +171,36 @@ void main() {
       );
     });
 
+    test('heartbeat refreshes the lease while the run is active', () async {
+      final lease = BackupRunLease(
+        leaseBox,
+        staleAfter: const Duration(minutes: 10),
+      );
+      var clock = DateTime(2026, 1, 1, 3);
+      await lease.claim('foreground', clock);
+      final heartbeat = lease.startHeartbeat(
+        'foreground',
+        now: () => clock,
+        interval: const Duration(milliseconds: 20),
+      );
+      try {
+        clock = clock.add(const Duration(minutes: 8));
+        for (var i = 0; i < 100 && lease.claimedAt != clock; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(lease.claimedAt, equals(clock));
+
+        final refreshedAt = lease.claimedAt!;
+        final blocked = await lease.claim(
+          'workmanager',
+          refreshedAt.add(const Duration(minutes: 5)),
+        );
+        expect(blocked, isFalse);
+      } finally {
+        heartbeat.cancel();
+      }
+    });
+
     test('refresh extends the lease so it does not go stale mid-run', () async {
       final lease = BackupRunLease(
         leaseBox,

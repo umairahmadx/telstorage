@@ -5,9 +5,12 @@
  * scanning, so only one backup pass proceeds at a time.
  */
 
+import 'dart:async';
+
 import 'package:hive/hive.dart';
 
 import 'package:telstorage/core/constants/app_constants.dart';
+import 'package:telstorage/core/utils/app_logger.dart';
 
 /// Owner identifier for a run started from the app's main isolate.
 const String foregroundRunOwner = 'foreground';
@@ -69,6 +72,28 @@ class BackupRunLease {
   Future<void> refresh(String owner, DateTime now) async {
     if (holder != owner) return;
     await _write(owner, now);
+  }
+
+  /// Starts a periodic heartbeat that refreshes [owner]'s lease timestamp.
+  ///
+  /// The heartbeat runs every third of [staleAfter] by default so a long run
+  /// does not appear stale to another isolate. Cancel the returned timer when
+  /// the run finishes.
+  Timer startHeartbeat(
+    String owner, {
+    DateTime Function()? now,
+    Duration? interval,
+  }) {
+    var every =
+        interval ?? Duration(milliseconds: staleAfter.inMilliseconds ~/ 3);
+    if (every <= Duration.zero) every = const Duration(seconds: 1);
+    final clock = now ?? DateTime.now;
+    return Timer.periodic(every, (_) {
+      if (holder != owner) return;
+      unawaited(refresh(owner, clock()).catchError((Object e) {
+        AppLogger.w('Backup lease heartbeat failed: $e', tag: 'BackupLease');
+      }));
+    });
   }
 
   /// Releases the lease only when [owner] is the current holder.

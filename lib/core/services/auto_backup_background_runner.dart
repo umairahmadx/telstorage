@@ -156,6 +156,7 @@ class AutoBackupBackgroundRunner {
         label: 'A backup is already running in the app',
       );
     }
+    final leaseHeartbeat = lease?.startHeartbeat(backgroundRunOwner);
     try {
       final rules = _rules.values.where((rule) => rule.enabled).toList();
       if (rules.isEmpty) {
@@ -175,6 +176,7 @@ class AutoBackupBackgroundRunner {
       }
       return merged;
     } finally {
+      leaseHeartbeat?.cancel();
       await lease?.release(backgroundRunOwner);
     }
   }

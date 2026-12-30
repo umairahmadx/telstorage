@@ -70,6 +70,12 @@ class VideoChunkCacheManager {
       final dir = await getChunkDir(fileId);
       final chunkFile = File('${dir.path}/chunk_$chunkIndex.part');
       if (chunkFile.existsSync()) {
+        if (chunkFile.lengthSync() <= 0) {
+          try {
+            chunkFile.deleteSync();
+          } catch (_) {}
+          return null;
+        }
         try {
           chunkFile.setLastModifiedSync(DateTime.now());
         } catch (_) {}
@@ -86,8 +92,11 @@ class VideoChunkCacheManager {
   Future<File> saveChunk(String fileId, int chunkIndex, Uint8List bytes) async {
     final dir = await getChunkDir(fileId);
     final targetFile = File('${dir.path}/chunk_$chunkIndex.part');
-    if (targetFile.existsSync() && targetFile.lengthSync() > 0) {
-      return targetFile;
+    if (targetFile.existsSync()) {
+      if (targetFile.lengthSync() > 0) return targetFile;
+      try {
+        await targetFile.delete();
+      } catch (_) {}
     }
 
     final uniqueSuffix =
@@ -97,8 +106,13 @@ class VideoChunkCacheManager {
 
     try {
       await tmpFile.writeAsBytes(bytes, flush: true);
-      if (targetFile.existsSync() && targetFile.lengthSync() > 0) {
-        return targetFile;
+      if (targetFile.existsSync()) {
+        if (targetFile.lengthSync() > 0) {
+          return targetFile;
+        }
+        try {
+          await targetFile.delete();
+        } catch (_) {}
       }
       final renamed = await tmpFile.rename(targetFile.path);
       try {
@@ -124,6 +138,11 @@ class VideoChunkCacheManager {
       final indices = <int>{};
       for (final entity in dir.listSync(followLinks: false)) {
         if (entity is File && entity.path.endsWith('.part')) {
+          try {
+            if (entity.lengthSync() <= 0) continue;
+          } catch (_) {
+            continue;
+          }
           final filename = entity.uri.pathSegments.last;
           final match = RegExp(r'^chunk_(\d+)\.part$').firstMatch(filename);
           if (match != null) {

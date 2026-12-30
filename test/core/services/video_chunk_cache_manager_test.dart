@@ -197,6 +197,30 @@ void main() {
       expect(cachedIndices, equals({0, 2}));
     });
 
+    test('TC-VCM-08: zero-byte cached chunk is discarded and replaced',
+        () async {
+      const fileId = 'vid_zero_chunk';
+      final dir = await manager.getChunkDir(fileId);
+      final zeroChunk = File(p.join(dir.path, 'chunk_0.part'));
+      await zeroChunk.writeAsBytes(const []);
+      final zeroChunk1 = File(p.join(dir.path, 'chunk_1.part'));
+      await zeroChunk1.writeAsBytes(const []);
+
+      expect(await manager.getCachedChunk(fileId, 0), isNull);
+      expect(zeroChunk.existsSync(), isFalse);
+      expect(await manager.getCachedChunkIndices(fileId), isEmpty);
+
+      final data = Uint8List.fromList([1, 2, 3, 4]);
+      final saved = await manager.saveChunk(fileId, 0, data);
+      expect(await saved.readAsBytes(), equals(data));
+
+      await zeroChunk.writeAsBytes(const []);
+      expect(await manager.getCachedChunkIndices(fileId), isEmpty);
+      final replaced = await manager.saveChunk(fileId, 0, data);
+      expect(await replaced.readAsBytes(), equals(data));
+      expect(await manager.getCachedChunkIndices(fileId), equals({0}));
+    });
+
     test('TC-VCM-07: sanitizes traversal and Windows reserved fileIds safely',
         () async {
       expect(VideoChunkCacheManager.sanitizeFileId('.'), equals('unknown'));

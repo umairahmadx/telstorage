@@ -189,6 +189,28 @@ class MyApp extends StatelessWidget {
       expect(decoded.height, lessThanOrEqualTo(400));
     });
 
+    test('TC-16: compressUnder50KB bounds tall thumbnails even when small',
+        () async {
+      final tallImage = img.Image(width: 400, height: 800);
+      for (var y = 0; y < 800; y++) {
+        for (var x = 0; x < 400; x++) {
+          tallImage.setPixelRgba(x, y, 240, 240, 240, 255);
+        }
+      }
+      final smallJpeg = Uint8List.fromList(img.encodeJpg(tallImage));
+      expect(
+          smallJpeg.length, lessThanOrEqualTo(ThumbnailGenerator.maxByteSize));
+
+      final compressed = ThumbnailGenerator.compressUnder50KB(smallJpeg);
+      expect(compressed, isNotNull);
+      final decoded = img.decodeImage(compressed!);
+      expect(decoded, isNotNull);
+      expect(decoded!.width, lessThanOrEqualTo(400));
+      expect(decoded.height, lessThanOrEqualTo(400));
+      expect(decoded.width, 200);
+      expect(decoded.height, 400);
+    });
+
     test(
         'TC-13: ThumbnailGenerator.generate returns extension jpg for all supported types',
         () async {

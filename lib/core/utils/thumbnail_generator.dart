@@ -68,38 +68,40 @@ class ThumbnailGenerator {
     'rs',
   };
 
-  /// Ensures thumbnail binary output is strictly under 50KB using iterative step-down without ratio distortion.
+  /// Ensures thumbnail output stays within 400px and under 50KB without ratio distortion.
   static Uint8List? compressUnder50KB(Uint8List rawBytes) {
-    if (rawBytes.length <= maxByteSize) return rawBytes;
     try {
       final decoded = img.decodeImage(rawBytes);
-      if (decoded != null) {
-        int q = quality;
-        int maxDim = maxDimension;
-        while (maxDim >= 100) {
-          int targetW = decoded.width;
-          int targetH = decoded.height;
-          if (targetW >= targetH) {
-            targetH = (targetH * maxDim / targetW).round();
-            targetW = maxDim;
-          } else {
-            targetW = (targetW * maxDim / targetH).round();
-            targetH = maxDim;
-          }
-          final resized = img.copyResize(
-            decoded,
-            width: targetW.clamp(1, maxDim),
-            height: targetH.clamp(1, maxDim),
-          );
-          final encoded =
-              Uint8List.fromList(img.encodeJpg(resized, quality: q));
-          if (encoded.length <= maxByteSize) return encoded;
-          if (q > 30) {
-            q -= 15;
-          } else {
-            maxDim -= 50;
-            q = 75;
-          }
+      if (decoded == null) {
+        return rawBytes.length <= maxByteSize ? rawBytes : null;
+      }
+      final oversized =
+          decoded.width > maxDimension || decoded.height > maxDimension;
+      if (!oversized && rawBytes.length <= maxByteSize) return rawBytes;
+      int q = quality;
+      int maxDim = maxDimension;
+      while (maxDim >= 100) {
+        int targetW = decoded.width;
+        int targetH = decoded.height;
+        if (targetW >= targetH) {
+          targetH = (targetH * maxDim / targetW).round();
+          targetW = maxDim;
+        } else {
+          targetW = (targetW * maxDim / targetH).round();
+          targetH = maxDim;
+        }
+        final resized = img.copyResize(
+          decoded,
+          width: targetW.clamp(1, maxDim),
+          height: targetH.clamp(1, maxDim),
+        );
+        final encoded = Uint8List.fromList(img.encodeJpg(resized, quality: q));
+        if (encoded.length <= maxByteSize) return encoded;
+        if (q > 30) {
+          q -= 15;
+        } else {
+          maxDim -= 50;
+          q = 75;
         }
       }
     } catch (_) {}
@@ -251,9 +253,17 @@ class ThumbnailGenerator {
       try {
         final document = await PdfDocument.openData(pdfBytes);
         final page = await document.getPage(1);
+        final pageW = page.width > 0 ? page.width : 1.0;
+        final pageH = page.height > 0 ? page.height : 1.0;
+        final longest = pageW > pageH ? pageW : pageH;
+        final scale = maxDimension / longest;
+        final renderW =
+            (pageW * scale).round().clamp(1, maxDimension).toDouble();
+        final renderH =
+            (pageH * scale).round().clamp(1, maxDimension).toDouble();
         final pageImage = await page.render(
-          width: maxDimension.toDouble(),
-          height: (maxDimension * (page.height / page.width)).toDouble(),
+          width: renderW,
+          height: renderH,
           format: PdfPageImageFormat.png,
         );
         await page.close();

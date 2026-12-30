@@ -435,7 +435,7 @@ class UploadService implements UploadServiceContract {
           }
         }
 
-        internalOnProgress(1.0, 'Upload complete!');
+        onProgress(1.0, 'Upload complete!');
         TransferQueueService.instance.updateTask(fileId,
             progress: 1.0,
             currentStage: 'Upload complete!',

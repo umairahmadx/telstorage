@@ -3,6 +3,7 @@
  * Description: Regression tests ensuring user-cancelled uploads are not retried.
  */
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -71,6 +72,38 @@ class _CancelAfterPayloadUploadTelegram extends Fake
         status: TransferStatus.cancelled,
       );
     }
+    return {'message_id': uploadCalls, 'file_id': 'file_$uploadCalls'};
+  }
+
+  @override
+  Future<void> deleteMessages(List<int> messageIds) async {
+    deletedMessageIds.addAll(messageIds);
+  }
+}
+
+class _GatedSaveHiveService extends _FakeHiveService {
+  final Completer<void> saveGate = Completer<void>();
+  bool saveStarted = false;
+
+  @override
+  Future<void> saveFile(FileRecord file) async {
+    saveStarted = true;
+    await saveGate.future;
+    await super.saveFile(file);
+  }
+}
+
+class _RecordingTelegram extends Fake implements TelegramService {
+  int uploadCalls = 0;
+  final List<int> deletedMessageIds = [];
+
+  @override
+  Future<Map<String, dynamic>> uploadBytesWithFileId(
+    Uint8List bytes,
+    String filename, {
+    void Function(int sent, int total)? onSendProgress,
+  }) async {
+    uploadCalls++;
     return {'message_id': uploadCalls, 'file_id': 'file_$uploadCalls'};
   }
 
@@ -161,6 +194,64 @@ void main() {
     final task = TransferQueueService.instance.tasks
         .firstWhere((task) => task.id == taskId);
     expect(task.status, equals(TransferStatus.cancelled));
+  });
+
+  test('late cancellation during local commit does not orphan indexed file',
+      () async {
+    Connectivity.mockConnectionStatus = true;
+    const taskId = 'cancel_during_hive_save';
+    TransferQueueService.instance.addTask(
+      TransferTask(
+        id: taskId,
+        name: 'blob.bin',
+        type: TransferType.upload,
+        sizeMb: 0.001,
+        addedAt: DateTime.now(),
+        status: TransferStatus.uploading,
+      ),
+    );
+    final telegram = _RecordingTelegram();
+    final hive = _GatedSaveHiveService();
+    final service = UploadService(
+      telegram,
+      _FakeMetadataService(),
+      hive,
+    );
+
+    final uploadFuture = service.uploadFile(
+      Uint8List.fromList([1, 2, 3, 4]),
+      'blob.bin',
+      null,
+      (_, __) {},
+      taskId: taskId,
+      precomputedThumbnailBytes: Uint8List.fromList([5, 6, 7]),
+      thumbnailExtension: 'jpg',
+      skipGlobalMetadataUpdate: true,
+      suppressCompletionNotification: true,
+    );
+    for (var i = 0; i < 100 && !hive.saveStarted; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(hive.saveStarted, isTrue);
+
+    TransferQueueService.instance.updateTask(
+      taskId,
+      status: TransferStatus.cancelled,
+    );
+    hive.saveGate.complete();
+
+    final result = await uploadFuture;
+
+    expect(result, isA<Success<Map<String, dynamic>>>());
+    expect(hive.saved.map((file) => file.fileId), contains(taskId));
+    expect(
+      telegram.deletedMessageIds,
+      isEmpty,
+      reason: 'remote chunks must not be deleted after local commit starts',
+    );
+    final task = TransferQueueService.instance.tasks
+        .firstWhere((task) => task.id == taskId);
+    expect(task.status, equals(TransferStatus.completed));
   });
 
   test('retryTelegramRequest does not retry cancellation exceptions', () async {

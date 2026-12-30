@@ -158,11 +158,9 @@ class DownloadQueueService {
   Future<void> pauseDownload(String fileId) async {
     final job = _box.get(fileId);
     if (job == null) return;
-
     job.status = 'paused';
     await saveDownloadJobIfPresent(_box, job);
     _activePauseTokens[fileId] = true;
-
     TransferQueueService.instance.updateTask(
       fileId,
       status: TransferStatus.paused,
@@ -175,7 +173,6 @@ class DownloadQueueService {
   Future<void> resumeDownload(String fileId) async {
     final job = _box.get(fileId);
     if (job == null || job.status == 'completed') return;
-
     job.status = 'queued';
     job.error = null;
     await saveDownloadJobIfPresent(_box, job);
@@ -333,7 +330,10 @@ class DownloadQueueService {
       if (_runningFileIds.contains(fileId)) continue;
       if (_runningFileIds.length >= maxSlots) break;
       _runningFileIds.add(fileId);
-      _startDownload(job);
+      _startDownload(job).catchError((Object e) {
+        AppLogger.w('Download aborted before start: $e', tag: 'DownloadQueue');
+        _finishRun(fileId, job);
+      });
     }
   }
 

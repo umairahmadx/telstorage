@@ -136,6 +136,37 @@ void main() {
     expect(downloadsBox.get(record.fileId)!.status, 'cancelled');
   });
 
+  test('coordinator reset frees waiting slot for the next queued job',
+      () async {
+    final coordinator = TransferConcurrencyCoordinator.instance;
+    coordinator.setMaxConcurrentForTesting(1);
+    coordinator.acquire();
+    final first = _record('reset_waiting_first');
+    await HiveService.instance.saveFile(first);
+    await queueService.enqueueDownload(
+      first,
+      policy: DownloadConflictPolicy.overwrite,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(downloadService.started, isEmpty);
+
+    coordinator.reset();
+    coordinator.setMaxConcurrentForTesting(1);
+    final second = _record('after_reset_second');
+    await HiveService.instance.saveFile(second);
+    await queueService.enqueueDownload(
+      second,
+      policy: DownloadConflictPolicy.overwrite,
+    );
+    for (var i = 0;
+        i < 50 && !downloadService.started.contains(second.fileId);
+        i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+
+    expect(downloadService.started, contains(second.fileId));
+  });
+
   test('cancelling during connection check keeps job cancelled', () async {
     final checkStarted = Completer<void>();
     final connectionGate = Completer<bool>();

@@ -14,6 +14,7 @@ import 'package:telstorage/core/services/hive_service.dart';
 import 'package:telstorage/core/services/metadata_service.dart';
 import 'package:telstorage/core/services/telegram_retry.dart';
 import 'package:telstorage/core/services/telegram_service.dart';
+import 'package:telstorage/core/services/transfer_concurrency_coordinator.dart';
 import 'package:telstorage/core/services/transfer_queue_service.dart';
 import 'package:telstorage/core/services/upload_service.dart';
 import 'package:telstorage/core/utils/connectivity.dart';
@@ -151,6 +152,7 @@ void main() {
   tearDown(() {
     Connectivity.mockConnectionStatus = null;
     TransferQueueService.instance.clearAll();
+    TransferConcurrencyCoordinator.instance.reset();
   });
 
   test('UploadService does not retry a user-cancelled upload', () async {
@@ -367,6 +369,48 @@ void main() {
     final task = TransferQueueService.instance.tasks
         .firstWhere((task) => task.id == taskId);
     expect(task.status, equals(TransferStatus.completed));
+  });
+
+  test('upload returns failure when coordinator resets while waiting',
+      () async {
+    Connectivity.mockConnectionStatus = true;
+    const taskId = 'coordinator_reset_upload';
+    TransferQueueService.instance.addTask(
+      TransferTask(
+        id: taskId,
+        name: 'blob.bin',
+        type: TransferType.upload,
+        sizeMb: 0.001,
+        addedAt: DateTime.now(),
+        status: TransferStatus.uploading,
+      ),
+    );
+    final coordinator = TransferConcurrencyCoordinator.instance;
+    coordinator.reset();
+    coordinator.setMaxConcurrentForTesting(1);
+    coordinator.acquire();
+    final telegram = _RecordingTelegram();
+    final service = UploadService(
+      telegram,
+      _FakeMetadataService(),
+      _FakeHiveService(),
+    );
+
+    final uploadFuture = service.uploadFile(
+      Uint8List.fromList([1, 2, 3, 4]),
+      'blob.bin',
+      null,
+      (_, __) {},
+      taskId: taskId,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(telegram.uploadCalls, isZero);
+
+    coordinator.reset();
+    final result = await uploadFuture.timeout(const Duration(seconds: 2));
+
+    expect(result, isA<Failure<Map<String, dynamic>>>());
+    expect(telegram.uploadCalls, isZero);
   });
 
   test('retryTelegramRequest does not retry cancellation exceptions', () async {

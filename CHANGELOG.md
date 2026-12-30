@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Handled transfer-coordinator resets while uploads, downloads, and ZIP exports wait for a permit, so logout no longer leaves unhandled reset errors or stuck queue slots.
 - Refreshed the cross-isolate backup lease with a heartbeat during foreground and background runs, so backups longer than the stale timeout are not reclaimed by another isolate.
 - Pruned the stale backup ledger row for a replaced cloud copy when a renamed asset is backed up, preventing duplicate ledger entries and retained-count drift.
 - Detached the exact download, share, and file Hive listenables when closing `TransferCubit`, preventing closed screens and sessions from leaving live box-watch listeners behind.

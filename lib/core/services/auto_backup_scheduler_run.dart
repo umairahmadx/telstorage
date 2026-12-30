@@ -404,7 +404,9 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
       }
     }
 
-    await _activeService.enforceRetention(rule);
+    if (completedIds.isNotEmpty) {
+      await _activeService.enforceRetention(rule);
+    }
 
     if (photos + videos > 0) {
       await _notify(

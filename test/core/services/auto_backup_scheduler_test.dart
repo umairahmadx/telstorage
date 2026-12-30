@@ -811,9 +811,39 @@ void main() {
 
       expect(bloc.cancelled, [taskIdFor(photo)]);
       expect(fakeService.watermarkCalls, isEmpty);
-      expect(fakeService.retentionCalls, 1);
+      expect(fakeService.retentionCalls, 0,
+          reason: 'cancelled work must not prune existing backups');
       expect(stateBox.get(AppConstants.autoBackupDueKey), isFalse);
       expect(outcome.status, BackupRunStatus.ran);
+    });
+
+    test('all-failed upload run does not enforce retention', () async {
+      final photo = asset('rf1', 'IMG_RETENTION_FAIL.jpg');
+      fakeService.plan = BackupPlan(
+        uploads: [
+          BackupUploadItem(
+            asset: photo,
+            destinationName: 'IMG_RETENTION_FAIL.jpg',
+          ),
+        ],
+        adoptions: const [],
+      );
+      final rule = cameraRule()..retentionKeepLast = 5;
+      await rulesBox.put('camera', rule);
+      await stateBox.put(AppConstants.autoBackupDueKey, true);
+      final scheduler = buildScheduler();
+      bloc.enqueueStatus = TransferStatus.failed;
+
+      final outcome = await scheduler.consumeDueFlag();
+
+      expect(outcome.status, BackupRunStatus.failed);
+      expect(fakeService.watermarkCalls, hasLength(1));
+      expect(fakeService.watermarkCalls.single, isEmpty);
+      expect(
+        fakeService.retentionCalls,
+        0,
+        reason: 'a failed run must not delete existing backups via retention',
+      );
     });
 
     test(

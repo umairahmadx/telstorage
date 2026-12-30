@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Skipped backup retention pruning when an auto-backup run uploads no completed files or is cancelled, preventing failed backups from deleting existing backup copies.
 - Cancelled transfer tasks left in flight when logging out so old-session uploads, downloads, and shares cannot continue against the next account.
 - Cancelled active video streams and prefetch downloads when clearing temporary cache, and prevented a cancelled prefetch from writing a stale chunk after the clear.
 - Avoided deleting remote uploaded chunks after local commit has started, so a very late upload cancellation no longer leaves an orphaned Hive file record pointing at deleted Telegram messages.

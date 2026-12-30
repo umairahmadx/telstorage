@@ -26,9 +26,12 @@ class DownloadQueueService {
   final DownloadService _downloadService;
   final String _boxName;
   final Future<bool> Function(String path) _deleteLocalFile;
+  final Future<bool> Function() _connectionCheck;
   DownloadQueueService(this._downloadService, this._boxName,
-      {Future<bool> Function(String path)? deleteLocalFile})
-      : _deleteLocalFile = deleteLocalFile ?? deleteLocalFileIfExists;
+      {Future<bool> Function(String path)? deleteLocalFile,
+      Future<bool> Function()? connectionCheck})
+      : _deleteLocalFile = deleteLocalFile ?? deleteLocalFileIfExists,
+        _connectionCheck = connectionCheck ?? Connectivity.hasConnection;
   Box<DownloadJob> get _box => Hive.box<DownloadJob>(_boxName);
   final Map<String, bool> _activeCancellationTokens = {};
   final Map<String, bool> _activePauseTokens = {};
@@ -134,7 +137,6 @@ class DownloadQueueService {
       );
       await _box.put(file.fileId, job);
     }
-
     TransferQueueService.instance.addTask(TransferTask(
       id: file.fileId,
       name: file.name,
@@ -357,27 +359,16 @@ class DownloadQueueService {
     await saveDownloadJobIfPresent(_box, job);
     TransferQueueService.instance.updateTask(fileId,
         status: TransferStatus.downloading, currentStage: 'Downloading…');
-
-    if (!await Connectivity.hasConnection()) {
-      job.status = 'failed';
-      job.error = 'No internet connection';
-      await saveDownloadJobIfPresent(_box, job);
-
-      TransferQueueService.instance.updateTask(fileId,
-          status: TransferStatus.failed, error: 'No internet connection');
-
-      await NotificationService.instance.showCompletionNotification(
-        title: 'Download Failed',
-        body: 'Failed to download ${job.name}',
-        bigText:
-            'Failed to download ${job.name}\n\nError: No internet connection.',
-      );
-
-      _runningFileIds.remove(fileId);
-      _processQueue();
+    final connected = await _connectionCheck();
+    if (_isCancelled(fileId)) {
+      _finishRun(fileId, job);
       return;
     }
-
+    if (!connected) {
+      await _markDownloadFailed(job, fileId, 'No internet connection');
+      _finishRun(fileId, job);
+      return;
+    }
     await TransferConcurrencyCoordinator.instance.runGuarded(() async {
       try {
         if (_isCancelled(fileId)) return;
@@ -411,16 +402,13 @@ class DownloadQueueService {
               await deleteLocalFileIfExists(job.localPath!);
             } catch (_) {}
           }
-
           job.status = 'completed';
           job.progress = 1.0;
           job.localPath = saveResult.savedPath;
           job.completedAt = DateTime.now();
           await saveDownloadJobIfPresent(_box, job);
-
           TransferQueueService.instance.updateTask(fileId,
               status: TransferStatus.completed, progress: 1.0);
-
           await NotificationService.instance.showCompletionNotification(
             title: 'Download Complete',
             body: '${job.name} has been successfully downloaded.',
@@ -436,18 +424,10 @@ class DownloadQueueService {
             ],
           );
         } else {
-          job.status = 'failed';
-          job.error = saveResult.message;
-          await saveDownloadJobIfPresent(_box, job);
-
-          TransferQueueService.instance.updateTask(fileId,
-              status: TransferStatus.failed, error: saveResult.message);
-
-          await NotificationService.instance.showCompletionNotification(
-            title: 'Download Failed',
-            body: 'Failed to download ${job.name}',
-            bigText:
-                'Failed to download ${job.name}\n\nError: ${saveResult.message}',
+          await _markDownloadFailed(
+            job,
+            fileId,
+            saveResult.message,
             payload: 'transfer_download',
           );
         }
@@ -469,32 +449,52 @@ class DownloadQueueService {
           TransferQueueService.instance.updateTask(fileId,
               status: TransferStatus.paused, currentStage: 'Paused');
         } else {
-          job.status = 'failed';
-          job.error = e.toString();
-          try {
-            await saveDownloadJobIfPresent(_box, job);
-          } catch (_) {}
-          TransferQueueService.instance.updateTask(fileId,
-              status: TransferStatus.failed, error: e.toString());
-
-          await NotificationService.instance.showCompletionNotification(
-            title: 'Download Failed',
-            body: 'Failed to download ${job.name}',
-            bigText: 'Failed to download ${job.name}\n\nError: $e',
+          await _markDownloadFailed(
+            job,
+            fileId,
+            e.toString(),
             payload: 'transfer_download',
           );
         }
         AppLogger.e('Download failed for ${job.name}: $e',
             tag: 'DownloadQueue', error: e, stackTrace: StackTrace.current);
       } finally {
-        if (job.status != 'queued') {
-          _inFlightPolicies.remove(fileId);
-        }
-        _runningFileIds.remove(fileId);
-        _activeCancellationTokens.remove(fileId);
-        _activePauseTokens.remove(fileId);
-        _processQueue();
+        _finishRun(fileId, job);
       }
     });
+  }
+
+  void _finishRun(String fileId, DownloadJob job) {
+    if (job.status != 'queued') {
+      _inFlightPolicies.remove(fileId);
+    }
+    _runningFileIds.remove(fileId);
+    _activeCancellationTokens.remove(fileId);
+    _activePauseTokens.remove(fileId);
+    _processQueue();
+  }
+
+  Future<void> _markDownloadFailed(
+    DownloadJob job,
+    String fileId,
+    String message, {
+    String? payload,
+  }) async {
+    job.status = 'failed';
+    job.error = message;
+    try {
+      await saveDownloadJobIfPresent(_box, job);
+    } catch (_) {}
+    TransferQueueService.instance.updateTask(
+      fileId,
+      status: TransferStatus.failed,
+      error: message,
+    );
+    await NotificationService.instance.showCompletionNotification(
+      title: 'Download Failed',
+      body: 'Failed to download ${job.name}',
+      bigText: 'Failed to download ${job.name}\n\nError: $message',
+      payload: payload,
+    );
   }
 }

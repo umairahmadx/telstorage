@@ -136,6 +136,32 @@ void main() {
     expect(downloadsBox.get(record.fileId)!.status, 'cancelled');
   });
 
+  test('cancelling during connection check keeps job cancelled', () async {
+    final checkStarted = Completer<void>();
+    final connectionGate = Completer<bool>();
+    final record = _record('offline_cancel');
+    await HiveService.instance.saveFile(record);
+    final queue = DownloadQueueService(
+      downloadService,
+      AppConstants.downloadsBox,
+      connectionCheck: () {
+        checkStarted.complete();
+        return connectionGate.future;
+      },
+    );
+
+    await queue.enqueueDownload(record);
+    await checkStarted.future;
+    await queue.cancelDownload(record.fileId);
+    connectionGate.complete(false);
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+
+    final job = downloadsBox.get(record.fileId)!;
+    expect(job.status, 'cancelled');
+    expect(job.error, isNull);
+    expect(downloadService.started, isNot(contains(record.fileId)));
+  });
+
   test('queued fourth download starts after a slot frees instead of starving',
       () async {
     final ids = ['q1', 'q2', 'q3', 'q4'];

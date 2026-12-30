@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Preserved the paused state when a web share transitions from downloading to uploading, so a share paused during download no longer resumes itself and starts uploading before the user resumes it.
 - Made web share uploads respect pause before upload initialization, single-part upload, multipart completion, and final confirmation instead of ignoring pause for single-part shares or finalizing while paused.
 - Preserved paused upload status during progress updates and waited at upload stage boundaries, so pausing an upload no longer resumes immediately or lets the next chunk or metadata commit proceed.
 - Kept a download cancelled while the connectivity check was still pending cancelled instead of overwriting it with a failed "No internet connection" job and failure notification.

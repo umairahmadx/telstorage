@@ -269,9 +269,11 @@ class WebShareQueueService {
             current = current.copyWith(
                 progress: p, status: uploading ? 'uploading' : current.status);
             await saveWebShareJobIfPresent(_box, current);
+            final paused =
+                TransferQueueService.instance.isPaused(current.fileId);
             TransferQueueService.instance.updateTask(
               current.fileId,
-              status: uploading ? TransferStatus.sharing : null,
+              status: uploading && !paused ? TransferStatus.sharing : null,
               progress: current.progress,
               currentStage: stage,
             );
@@ -285,7 +287,6 @@ class WebShareQueueService {
             status: TransferStatus.downloading,
             progress: 0.0,
             currentStage: 'Downloading from Cloud…');
-
         final fileRecord = FileRecord(
           fileId: current.fileId,
           name: current.name,
@@ -296,14 +297,12 @@ class WebShareQueueService {
           chunkCount: 1,
           sha256Hash: '',
         );
-
         final localCachedFile =
             Hive.box<FileRecord>(AppConstants.filesBox).get(current.fileId);
         if (localCachedFile != null) {
           fileRecord.metadataFileId = localCachedFile.metadataFileId;
           fileRecord.metadataMessageId = localCachedFile.metadataMessageId;
         }
-
         final bytes = await _downloadService.downloadFile(fileRecord, (
           progress,
           status,
@@ -316,12 +315,12 @@ class WebShareQueueService {
             currentStage: 'Downloading… ${(progress * 100).toInt()}%',
           );
         });
-
         current = current.copyWith(status: 'uploading', progress: 0.40);
         await saveWebShareJobIfPresent(_box, current);
+        final paused = TransferQueueService.instance.isPaused(current.fileId);
         TransferQueueService.instance.updateTask(
           current.fileId,
-          status: TransferStatus.sharing,
+          status: paused ? null : TransferStatus.sharing,
           progress: 0.40,
           currentStage: 'Uploading to Web…',
         );

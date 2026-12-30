@@ -116,8 +116,13 @@ class FileManagerService {
       for (final id in idsToDelete) {
         final partMsgId = meta.folderPartitionsMap[id];
         if (partMsgId != null) {
-          final partition = await _meta.fetchFolderPartition(id);
-          if (partition != null) {
+          if (partMsgId > 0) {
+            final partition = await _meta.fetchFolderPartition(id);
+            if (partition == null) {
+              throw StateError(
+                'Failed to load metadata partition for folder $id',
+              );
+            }
             for (final ref in partition.files) {
               if (!handledFileIds.contains(ref.fileId)) {
                 await deleteRemoteFileMessages(
@@ -149,8 +154,6 @@ class FileManagerService {
                 handledFileIds.add(ref.fileId);
               }
             }
-          }
-          if (partMsgId > 0) {
             try {
               await _telegram.deleteMessage(partMsgId);
             } catch (_) {}

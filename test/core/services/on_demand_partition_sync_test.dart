@@ -358,6 +358,54 @@ void main() {
     });
 
     test(
+        'TC-05: Failed partition fetch aborts folder delete without dropping remote partition',
+        () async {
+      final mockMeta = AppMetadata(
+        owner: 'test@user.com',
+        storageUsedMb: 50.0,
+        totalFiles: 1,
+        metadataMessageId: 100,
+        folders: [
+          Folder(
+              id: 'folder_uncached',
+              name: 'Old Archives',
+              createdAt: DateTime.now()),
+        ],
+        folderPartitionsMap: {'folder_uncached': 999},
+        recentFiles: [],
+        categories: {
+          'archives': CategoryStat(count: 1, sizeMb: 50.0),
+        },
+        lastSynced: DateTime.now(),
+      );
+      final mockMetadataService = MockMetadataService(
+        mockMeta: mockMeta,
+        partitions: const {},
+        telegram: mockTelegram,
+      );
+      final fileManager = FileManagerService(
+        mockMetadataService,
+        mockTelegram,
+        hiveService,
+      );
+
+      await expectLater(
+        () => fileManager.deleteFolder(
+          'folder_uncached',
+          folderIds: const ['folder_uncached'],
+          fileSnapshots: const [],
+        ),
+        throwsA(isA<StateError>()),
+      );
+
+      expect(mockTelegram.deletedMessageIds, isNot(contains(999)));
+      expect(
+          mockMeta.folderPartitionsMap.containsKey('folder_uncached'), isTrue);
+      expect(mockMeta.folders.any((f) => f.id == 'folder_uncached'), isTrue);
+      expect(mockMeta.totalFiles, 1);
+    });
+
+    test(
         'TC-04: ensureFolderTreeSynced throws OfflineException if an uncached folder is tapped offline',
         () async {
       final mockMeta = AppMetadata(

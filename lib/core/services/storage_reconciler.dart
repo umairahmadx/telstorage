@@ -62,204 +62,206 @@ class StorageReconciler {
       AppLogger.i('Beginning remote storage audit and reconciliation...',
           tag: 'StorageReconciler');
 
-      final appMeta = await _metadata.fetch();
-      final localFiles = _hive.allFiles;
-      final localFileIds = localFiles.map((f) => f.fileId).toSet();
-      final localFolderIds = _hive.allFolders.map((f) => f.id).toSet();
-      final protectedMetadataMessageIds = <int>{};
-      final protectedMetaFileIds = <String>{};
-      final protectedContentHashes = <String>{};
-      for (final file in localFiles) {
-        if (file.metadataMessageId > 0) {
-          protectedMetadataMessageIds.add(file.metadataMessageId);
-        }
-        final metaFileId = file.metadataFileId;
-        if (metaFileId != null && metaFileId.isNotEmpty) {
-          protectedMetaFileIds.add(metaFileId);
-        }
-        if (file.sha256Hash.isNotEmpty) {
-          protectedContentHashes.add(file.sha256Hash);
-        }
-      }
-
-      // Read protected files from pending actions
-      final Set<String> protectedFileIds = {};
-      final Set<String> protectedFolderIds = {};
-      try {
-        if (Hive.isBoxOpen(AppConstants.pendingActionsBox)) {
-          final pendingBox =
-              Hive.box<PendingAction>(AppConstants.pendingActionsBox);
-          for (final action in pendingBox.values) {
-            final p = action.payload;
-            if (p['fileId'] != null) {
-              protectedFileIds.add(p['fileId'].toString());
-            }
-            if (p['folderId'] != null) {
-              protectedFolderIds.add(p['folderId'].toString());
-            }
-            if (p['id'] != null) {
-              protectedFolderIds.add(p['id'].toString());
-            }
-            if (p['folderIds'] is List) {
-              for (final id in p['folderIds'] as List) {
-                protectedFolderIds.add(id.toString());
-              }
-            }
-            if (p['fileSnapshots'] is List) {
-              for (final snap in p['fileSnapshots'] as List) {
-                if (snap is Map && snap['fileId'] != null) {
-                  protectedFileIds.add(snap['fileId'].toString());
-                }
-              }
-            }
-            if (p['newFileId'] != null) {
-              protectedFileIds.add(p['newFileId'].toString());
-            }
-            if (p['fileMeta'] is Map && p['fileMeta']['file_id'] != null) {
-              protectedFileIds.add(p['fileMeta']['file_id'].toString());
-            }
+      await _metadata.updateMetadataAtomically((appMeta) async {
+        final localFiles = _hive.allFiles;
+        final localFileIds = localFiles.map((f) => f.fileId).toSet();
+        final localFolderIds = _hive.allFolders.map((f) => f.id).toSet();
+        final protectedMetadataMessageIds = <int>{};
+        final protectedMetaFileIds = <String>{};
+        final protectedContentHashes = <String>{};
+        for (final file in localFiles) {
+          if (file.metadataMessageId > 0) {
+            protectedMetadataMessageIds.add(file.metadataMessageId);
+          }
+          final metaFileId = file.metadataFileId;
+          if (metaFileId != null && metaFileId.isNotEmpty) {
+            protectedMetaFileIds.add(metaFileId);
+          }
+          if (file.sha256Hash.isNotEmpty) {
+            protectedContentHashes.add(file.sha256Hash);
           }
         }
-      } catch (e) {
-        AppLogger.w('Could not read pending actions: $e',
-            tag: 'StorageReconciler', error: e);
-      }
 
-      final partitionIds = <String>{
-        AppConstants.rootFolderPartitionId,
-        ...appMeta.folderPartitionsMap.keys,
-      };
-
-      int scannedPartitions = 0;
-      final totalPartitions = partitionIds.length;
-
-      for (final pId in partitionIds) {
-        scannedPartitions++;
-        final progressFraction =
-            0.1 + (0.5 * (scannedPartitions / totalPartitions));
-        onProgress?.call(progressFraction,
-            'Auditing partition $pId ($scannedPartitions/$totalPartitions)...');
-
-        final partition = await _metadata.fetchFolderPartition(pId);
-        if (partition == null) continue;
-
-        final survivingFiles = <FileRef>[];
-        final isOrphanFolder = pId != AppConstants.rootFolderPartitionId &&
-            !localFolderIds.contains(pId) &&
-            !protectedFolderIds.contains(pId);
-        // Mark orphan partitions modified even when they are empty so their
-        // remote message and catalog entry are purged, not left behind.
-        bool partitionModified = isOrphanFolder;
-
-        for (final ref in partition.files) {
-          final isOrphanFile = isOrphanFolder ||
-              (!localFileIds.contains(ref.fileId) &&
-                  !protectedFileIds.contains(ref.fileId));
-
-          if (isOrphanFile) {
-            orphanedFilesCleaned++;
-            final orphanSizeMb = ref.sizeMb ?? 0.0;
-            spaceFreedMb += orphanSizeMb;
-            cleanedFileNames.add(ref.name);
-            partitionModified = true;
-            final catStat = appMeta.categories[_category(ref.mimeType ?? '')];
-            if (catStat != null) {
-              catStat.count = (catStat.count - 1).clamp(0, 10000000);
-              catStat.sizeMb =
-                  (catStat.sizeMb - orphanSizeMb).clamp(0.0, 10000000.0);
+        // Read protected files from pending actions
+        final Set<String> protectedFileIds = {};
+        final Set<String> protectedFolderIds = {};
+        try {
+          if (Hive.isBoxOpen(AppConstants.pendingActionsBox)) {
+            final pendingBox =
+                Hive.box<PendingAction>(AppConstants.pendingActionsBox);
+            for (final action in pendingBox.values) {
+              final p = action.payload;
+              if (p['fileId'] != null) {
+                protectedFileIds.add(p['fileId'].toString());
+              }
+              if (p['folderId'] != null) {
+                protectedFolderIds.add(p['folderId'].toString());
+              }
+              if (p['id'] != null) {
+                protectedFolderIds.add(p['id'].toString());
+              }
+              if (p['folderIds'] is List) {
+                for (final id in p['folderIds'] as List) {
+                  protectedFolderIds.add(id.toString());
+                }
+              }
+              if (p['fileSnapshots'] is List) {
+                for (final snap in p['fileSnapshots'] as List) {
+                  if (snap is Map && snap['fileId'] != null) {
+                    protectedFileIds.add(snap['fileId'].toString());
+                  }
+                }
+              }
+              if (p['newFileId'] != null) {
+                protectedFileIds.add(p['newFileId'].toString());
+              }
+              if (p['fileMeta'] is Map && p['fileMeta']['file_id'] != null) {
+                protectedFileIds.add(p['fileMeta']['file_id'].toString());
+              }
             }
+          }
+        } catch (e) {
+          AppLogger.w('Could not read pending actions: $e',
+              tag: 'StorageReconciler', error: e);
+        }
 
-            final metadataProtected = (ref.metadataMessageId != null &&
-                    protectedMetadataMessageIds
-                        .contains(ref.metadataMessageId)) ||
-                protectedMetaFileIds.contains(ref.metaFileId);
-            final contentProtected = metadataProtected ||
-                (ref.sha256 != null &&
-                    ref.sha256!.isNotEmpty &&
-                    protectedContentHashes.contains(ref.sha256));
+        final partitionIds = <String>{
+          AppConstants.rootFolderPartitionId,
+          ...appMeta.folderPartitionsMap.keys,
+        };
 
-            if (!metadataProtected &&
-                ref.metadataMessageId != null &&
-                ref.metadataMessageId! > 0) {
-              messageIdsToPurge.add(ref.metadataMessageId!);
-            }
+        int scannedPartitions = 0;
+        final totalPartitions = partitionIds.length;
 
-            // Attempt to retrieve chunks
-            if (!metadataProtected && ref.metaFileId.isNotEmpty) {
-              try {
-                final bytes = await _telegram.downloadByFileId(ref.metaFileId);
-                final metaJson =
-                    jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-                final metaHash = metaJson['sha256'] as String?;
-                final sharedContent = contentProtected ||
-                    (metaHash != null &&
-                        protectedContentHashes.contains(metaHash));
-                if (!sharedContent) {
-                  final chunks = metaJson['chunks'] as List? ?? [];
-                  for (final chunk in chunks) {
-                    final cId = chunk['message_id'];
-                    if (cId is int && cId > 0) {
-                      messageIdsToPurge.add(cId);
-                      chunksDeleted++;
+        for (final pId in partitionIds) {
+          scannedPartitions++;
+          final progressFraction =
+              0.1 + (0.5 * (scannedPartitions / totalPartitions));
+          onProgress?.call(progressFraction,
+              'Auditing partition $pId ($scannedPartitions/$totalPartitions)...');
+
+          final partition = await _metadata.fetchFolderPartition(pId);
+          if (partition == null) continue;
+
+          final survivingFiles = <FileRef>[];
+          final isOrphanFolder = pId != AppConstants.rootFolderPartitionId &&
+              !localFolderIds.contains(pId) &&
+              !protectedFolderIds.contains(pId);
+          // Mark orphan partitions modified even when they are empty so their
+          // remote message and catalog entry are purged, not left behind.
+          bool partitionModified = isOrphanFolder;
+
+          for (final ref in partition.files) {
+            final isOrphanFile = isOrphanFolder ||
+                (!localFileIds.contains(ref.fileId) &&
+                    !protectedFileIds.contains(ref.fileId));
+
+            if (isOrphanFile) {
+              orphanedFilesCleaned++;
+              final orphanSizeMb = ref.sizeMb ?? 0.0;
+              spaceFreedMb += orphanSizeMb;
+              cleanedFileNames.add(ref.name);
+              partitionModified = true;
+              final catStat = appMeta.categories[_category(ref.mimeType ?? '')];
+              if (catStat != null) {
+                catStat.count = (catStat.count - 1).clamp(0, 10000000);
+                catStat.sizeMb =
+                    (catStat.sizeMb - orphanSizeMb).clamp(0.0, 10000000.0);
+              }
+
+              final metadataProtected = (ref.metadataMessageId != null &&
+                      protectedMetadataMessageIds
+                          .contains(ref.metadataMessageId)) ||
+                  protectedMetaFileIds.contains(ref.metaFileId);
+              final contentProtected = metadataProtected ||
+                  (ref.sha256 != null &&
+                      ref.sha256!.isNotEmpty &&
+                      protectedContentHashes.contains(ref.sha256));
+
+              if (!metadataProtected &&
+                  ref.metadataMessageId != null &&
+                  ref.metadataMessageId! > 0) {
+                messageIdsToPurge.add(ref.metadataMessageId!);
+              }
+
+              // Attempt to retrieve chunks
+              if (!metadataProtected && ref.metaFileId.isNotEmpty) {
+                try {
+                  final bytes =
+                      await _telegram.downloadByFileId(ref.metaFileId);
+                  final metaJson =
+                      jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+                  final metaHash = metaJson['sha256'] as String?;
+                  final sharedContent = contentProtected ||
+                      (metaHash != null &&
+                          protectedContentHashes.contains(metaHash));
+                  if (!sharedContent) {
+                    final chunks = metaJson['chunks'] as List? ?? [];
+                    for (final chunk in chunks) {
+                      final cId = chunk['message_id'];
+                      if (cId is int && cId > 0) {
+                        messageIdsToPurge.add(cId);
+                        chunksDeleted++;
+                      }
+                    }
+                    final thumbMsgId = metaJson['thumbnail_message_id'];
+                    if (thumbMsgId is int && thumbMsgId > 0) {
+                      messageIdsToPurge.add(thumbMsgId);
                     }
                   }
-                  final thumbMsgId = metaJson['thumbnail_message_id'];
-                  if (thumbMsgId is int && thumbMsgId > 0) {
-                    messageIdsToPurge.add(thumbMsgId);
-                  }
+                } catch (e) {
+                  AppLogger.w(
+                    'Could not fetch chunk metadata for orphan ${ref.fileId}: $e',
+                    tag: 'StorageReconciler',
+                    error: e,
+                  );
                 }
-              } catch (e) {
-                AppLogger.w(
-                  'Could not fetch chunk metadata for orphan ${ref.fileId}: $e',
-                  tag: 'StorageReconciler',
-                  error: e,
-                );
               }
+            } else {
+              survivingFiles.add(ref);
             }
-          } else {
-            survivingFiles.add(ref);
+          }
+
+          if (partitionModified) {
+            partitionsCleaned++;
+            if (survivingFiles.isEmpty &&
+                pId != AppConstants.rootFolderPartitionId) {
+              if (partition.messageId > 0) {
+                messageIdsToPurge.add(partition.messageId);
+              }
+              appMeta.folderPartitionsMap.remove(pId);
+              await _hive.removeFolderPartitionMessageId(pId);
+            } else {
+              await _metadata.updatePartitionFiles(
+                  appMeta, pId, survivingFiles);
+            }
           }
         }
 
-        if (partitionModified) {
-          partitionsCleaned++;
-          if (survivingFiles.isEmpty &&
-              pId != AppConstants.rootFolderPartitionId) {
-            if (partition.messageId > 0) {
-              messageIdsToPurge.add(partition.messageId);
-            }
-            appMeta.folderPartitionsMap.remove(pId);
-            await _hive.removeFolderPartitionMessageId(pId);
-          } else {
-            await _metadata.updatePartitionFiles(appMeta, pId, survivingFiles);
-          }
+        // Bulk purge messages from Telegram
+        if (messageIdsToPurge.isNotEmpty) {
+          onProgress?.call(0.75,
+              'Purging ${messageIdsToPurge.length} leftover messages from Telegram...');
+          AppLogger.i(
+            'Executing bulk purge of ${messageIdsToPurge.length} Telegram messages',
+            tag: 'StorageReconciler',
+          );
+          await _telegram.deleteMessages(messageIdsToPurge.toList());
         }
-      }
 
-      // Bulk purge messages from Telegram
-      if (messageIdsToPurge.isNotEmpty) {
-        onProgress?.call(0.75,
-            'Purging ${messageIdsToPurge.length} leftover messages from Telegram...');
-        AppLogger.i(
-          'Executing bulk purge of ${messageIdsToPurge.length} Telegram messages',
-          tag: 'StorageReconciler',
-        );
-        await _telegram.deleteMessages(messageIdsToPurge.toList());
-      }
-
-      // Compact and save updated AppMetadata
-      onProgress?.call(0.9, 'Updating remote catalog...');
-      appMeta.totalFiles =
-          (appMeta.totalFiles - orphanedFilesCleaned).clamp(0, 10000000);
-      appMeta.storageUsedMb =
-          (appMeta.storageUsedMb - spaceFreedMb).clamp(0.0, 10000000.0);
-      appMeta.recentFiles.removeWhere((f) =>
-          !localFileIds.contains(f.fileId) &&
-          !protectedFileIds.contains(f.fileId));
-      appMeta.folders.removeWhere((f) =>
-          !localFolderIds.contains(f.id) && !protectedFolderIds.contains(f.id));
-
-      await _metadata.update(appMeta);
+        // Compact and save updated AppMetadata
+        onProgress?.call(0.9, 'Updating remote catalog...');
+        appMeta.totalFiles =
+            (appMeta.totalFiles - orphanedFilesCleaned).clamp(0, 10000000);
+        appMeta.storageUsedMb =
+            (appMeta.storageUsedMb - spaceFreedMb).clamp(0.0, 10000000.0);
+        appMeta.recentFiles.removeWhere((f) =>
+            !localFileIds.contains(f.fileId) &&
+            !protectedFileIds.contains(f.fileId));
+        appMeta.folders.removeWhere((f) =>
+            !localFolderIds.contains(f.id) &&
+            !protectedFolderIds.contains(f.id));
+      });
 
       onProgress?.call(1.0, 'Storage reconciliation complete!');
       final report = ReconciliationReport(

@@ -49,12 +49,12 @@ class FileManagerService {
       createdAt: DateTime.now(),
     );
 
-    await _meta.updateFolderMetadata((meta) => meta.folders.add(folder));
+    await _meta.updateMetadataAtomically((meta) => meta.folders.add(folder));
     await _hive.saveFolder(FolderRecord.fromFolder(folder));
   }
 
   Future<void> renameFolder(String folderId, String newName) async {
-    await _meta.updateFolderMetadata((meta) {
+    await _meta.updateMetadataAtomically((meta) {
       final folder = meta.folders.where((f) => f.id == folderId).firstOrNull;
       if (folder == null) {
         throw Exception('Folder "$folderId" not found in remote metadata');
@@ -65,7 +65,7 @@ class FileManagerService {
   }
 
   Future<void> moveFolder(String folderId, String? parentId) async {
-    await _meta.updateFolderMetadata((meta) {
+    await _meta.updateMetadataAtomically((meta) {
       final folder = meta.folders.where((f) => f.id == folderId).firstOrNull;
       if (folder == null) {
         throw Exception('Folder "$folderId" not found in remote metadata');
@@ -111,7 +111,7 @@ class FileManagerService {
 
     final handledFileIds =
         fileSnapshots.map((s) => s['fileId'] as String).toSet();
-    await _meta.updateFolderMetadata((meta) async {
+    await _meta.updateMetadataAtomically((meta) async {
       // Clean up uncached folder partitions and remote files on Telegram
       for (final id in idsToDelete) {
         final partMsgId = meta.folderPartitionsMap[id];

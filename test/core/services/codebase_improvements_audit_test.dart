@@ -32,7 +32,7 @@ class _FakeMetadataService implements MetadataService {
   Future<AppMetadata> fetch() async => _meta;
 
   @override
-  Future<void> updateFolderMetadata(
+  Future<void> updateMetadataAtomically(
       FutureOr<void> Function(AppMetadata meta) mutate) async {
     await mutate(_meta);
   }

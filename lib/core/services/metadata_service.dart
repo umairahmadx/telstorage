@@ -45,7 +45,7 @@ class MetadataService {
   }
 
   /// Applies [mutate] to fresh metadata inside the shared mutation lock.
-  Future<void> updateFolderMetadata(
+  Future<void> updateMetadataAtomically(
       FutureOr<void> Function(AppMetadata meta) mutate) async {
     await _synchronized(() async {
       final meta = await fetch();

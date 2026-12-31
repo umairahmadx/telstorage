@@ -23,6 +23,8 @@ import 'package:telstorage/core/services/telegram_service.dart';
 import 'package:telstorage/core/services/transfer_queue_service.dart';
 import 'package:telstorage/core/services/zip_archive_service.dart';
 import 'package:telstorage/core/utils/connectivity.dart';
+import 'package:telstorage/core/utils/native_save_helper.dart'
+    show resolveTargetFilePath;
 
 class _MockDownloadService implements DownloadServiceContract {
   final Future<Uint8List> Function(FileRecord file)? customDownload;
@@ -398,6 +400,10 @@ void main() {
 
       ServiceLocator.instance.setDownloadQueueForTesting(failingQueue);
 
+      final savedZipFile = File(
+          await resolveTargetFilePath('Faulty Folder.zip', subpath: 'zip'));
+      if (savedZipFile.existsSync()) savedZipFile.deleteSync();
+
       final folder = FolderRecord(
         id: 'folder_fail_complete_1',
         name: 'Faulty Folder',
@@ -428,6 +434,9 @@ void main() {
       );
 
       expect(result, isNull);
+      expect(savedZipFile.existsSync(), isFalse,
+          reason:
+              'Saved ZIP must be removed when completion persistence fails');
 
       final tasks = TransferQueueService.instance.tasks
           .where((t) => t.id.startsWith('zip_folder_fail_complete_1_'));

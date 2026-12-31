@@ -368,6 +368,11 @@ abstract final class ZipArchiveService {
           } catch (e, st) {
             AppLogger.e('Failed to persist completed ZIP job to Hive: $e',
                 error: e, stackTrace: st, tag: 'ZipArchive');
+            if (savedZipPath != null) {
+              try {
+                await deleteLocalFileIfExists(savedZipPath);
+              } catch (_) {}
+            }
             TransferQueueService.instance.updateTask(
               taskId,
               status: TransferStatus.failed,

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Stopped an album backup rule from treating another album's folder-scoped ledger entry as already backed up on its first run before its destination folder is resolved, so shared album assets are uploaded instead of silently skipped.
 - Split and rebuilt device file picker breadcrumb paths with the native separator, so Windows folders navigate through `C:\...` paths correctly instead of showing one mixed-separator segment.
 - Preserved the leading dot when copying hidden dotfiles, naming copies like `.env_copy` and `.env_copy.local` instead of `_copy.env`.
 - Removed the saved ZIP archive when persisting its completed download record fails, so a failed folder export no longer leaves an orphaned file in Downloads without a queue entry.

@@ -360,6 +360,57 @@ void main() {
       expect(collected.uploads.map((u) => u.asset.assetId), ['cross-a1']);
     });
 
+    test('folder-scoped ledger row does not skip on unresolved album rule',
+        () async {
+      final asset = _FakeAsset(
+        id: 'cross-first',
+        title: 'IMG_FIRST.jpg',
+        modifiedDateSecond: 1749000000,
+        fileSize: 1024,
+      );
+      final service = AutoBackupService(
+        ledgerBox: ledgerBox,
+        requestPermission: () async => true,
+        loadAlbums: () async => [cameraAlbum()],
+        loadPage: (album, page, pageSize) async => page == 0 ? [asset] : [],
+      );
+      const dto = BackupAsset(
+        assetId: 'cross-first',
+        title: 'IMG_FIRST.jpg',
+        modifiedMs: 1749000000000,
+        sizeBytes: 1024,
+        isVideo: false,
+      );
+      await ledgerBox.put(
+        'cross-first',
+        BackupLedgerEntry(
+          assetId: 'cross-first',
+          fingerprint: dto.fingerprint,
+          destFileId: 'cloud-first',
+          destFolderId: 'other-album-folder',
+          uploadedAt: DateTime(2025, 7, 1),
+        ),
+      );
+      await HiveService.instance.saveFile(FileRecord(
+        fileId: 'cloud-first',
+        name: 'IMG_FIRST.jpg',
+        folderId: 'other-album-folder',
+        metadataMessageId: 1,
+        sizeMb: 0.001,
+        mimeType: 'image/jpeg',
+        uploadedAt: DateTime(2025, 7, 1),
+        chunkCount: 1,
+        sha256Hash: 'h',
+      ));
+
+      final result = await service.collectDueAssets(cameraRule());
+
+      expect(result.isSuccess, isTrue);
+      final collected = result.dataOrNull!;
+      expect(collected.plan.skippedKnown, 0);
+      expect(collected.uploads.map((u) => u.asset.assetId), ['cross-first']);
+    });
+
     test('ledger hit whose cloud copy is gone is re-queued (A6)', () async {
       final gone = _FakeAsset(
         id: 'a1',

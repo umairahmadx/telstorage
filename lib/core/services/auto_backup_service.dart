@@ -232,8 +232,9 @@ class AutoBackupService {
                 !entry.assetId.replaceAll('\\', '/').startsWith(rootPrefix))) {
           continue;
         }
+        // An unresolved album rule cannot claim folder-scoped rows yet; only
+        // legacy unscoped rows are safe to match until the folder is known.
         if (!rule.isDirectory &&
-            rule.albumFolderId != null &&
             entry.destFolderId != null &&
             entry.destFolderId != rule.albumFolderId) {
           continue;

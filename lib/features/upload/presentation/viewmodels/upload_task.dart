@@ -6,6 +6,8 @@
 import 'dart:typed_data';
 import '../../../../core/utils/file_reader_stub.dart'
     if (dart.library.io) '../../../../core/utils/file_reader_native.dart';
+import '../../../../core/utils/thumbnail_helper_native.dart'
+    if (dart.library.js_interop) '../../../../core/utils/thumbnail_helper_web.dart';
 
 /// Immutable description of a queued upload payload with pre-processing metadata.
 class UploadTask {
@@ -43,10 +45,14 @@ class UploadTask {
     throw StateError('UploadTask has neither bytes nor valid path.');
   }
 
-  /// Deletes the temporary cache file if marked as temporary.
+  /// Deletes the temporary cache file if marked as temporary and the
+  /// pre-processing thumbnail cached under this pending task id.
   Future<void> cleanupCacheFile() async {
     if (isTemporaryCacheFile && path != null) {
       await deleteFileIfExists(path!);
     }
+    try {
+      await ThumbnailHelper.deleteCachedThumbnail(id);
+    } catch (_) {}
   }
 }

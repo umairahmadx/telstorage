@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Preserved the leading dot when copying hidden dotfiles, naming copies like `.env_copy` and `.env_copy.local` instead of `_copy.env`.
 - Removed the saved ZIP archive when persisting its completed download record fails, so a failed folder export no longer leaves an orphaned file in Downloads without a queue entry.
 - Prevented a stale video initialization that finishes after the user switches videos from overwriting the newer player, tearing down playback, or leaking the older player; stale setup now aborts and disposes its own player before attaching the video controller.
 - Preserved underscores in custom storage.to vanity slugs instead of silently rewriting them to hyphens, matching the characters the share form allows.

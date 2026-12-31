@@ -397,14 +397,10 @@ class StorageRepository implements StorageRepositoryContract {
       }
 
       final newFileId = const Uuid().v4();
-      final nameParts = original.name.split('.');
-      String newName;
-      if (nameParts.length > 1 && original.name.contains('.')) {
-        final ext = nameParts.removeLast();
-        newName = '${nameParts.join('.')}_copy.$ext';
-      } else {
-        newName = '${original.name}_copy';
-      }
+      final dot = original.name.lastIndexOf('.');
+      final newName = dot > 0
+          ? '${original.name.substring(0, dot)}_copy${original.name.substring(dot)}'
+          : '${original.name}_copy';
 
       final copyRecord = FileRecord(
         fileId: newFileId,

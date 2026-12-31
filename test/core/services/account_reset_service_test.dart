@@ -75,6 +75,7 @@ class _FakeTelegramResetService extends TelegramService {
 class _FakeMetadataResetService extends MetadataService {
   AppMetadata meta;
   final Map<String, FolderPartition> partitions;
+  bool throwOnFetch = false;
 
   _FakeMetadataResetService(
     this.meta,
@@ -83,7 +84,10 @@ class _FakeMetadataResetService extends MetadataService {
   }) : super(telegram);
 
   @override
-  Future<AppMetadata> fetch() async => meta;
+  Future<AppMetadata> fetch() async {
+    if (throwOnFetch) throw StateError('network unavailable');
+    return meta;
+  }
 
   @override
   Future<FolderPartition?> fetchFolderPartition(String folderId) async =>
@@ -182,7 +186,15 @@ void main() {
       lastSynced: DateTime.now(),
     );
 
-    final fakeMetadata = _FakeMetadataResetService(meta, fakeTelegram);
+    final fakeMetadata = _FakeMetadataResetService(
+      meta,
+      fakeTelegram,
+      partitions: {
+        'root':
+            FolderPartition(folderId: 'root', messageId: 20, files: const []),
+        'f1': FolderPartition(folderId: 'f1', messageId: 30, files: const []),
+      },
+    );
     final hive = HiveService.instance;
 
     // Seed some local data
@@ -302,5 +314,94 @@ void main() {
       fakeTelegram.deletedMessageIds,
       containsAll([10, 20, 30, 40, 41, 50, 51, 52, 60, 61]),
     );
+  });
+
+  test(
+      'AccountResetService aborts without deleting anything when a partition cannot be fetched',
+      () async {
+    final fakeTelegram = _FakeTelegramResetService();
+    final fakeStorage = _FakeSecureStorage();
+    await fakeStorage.write(
+        key: AppConstants.keyEmail, value: 'test@example.com');
+    final meta = AppMetadata(
+      owner: 'test@example.com',
+      storageUsedMb: 50.0,
+      totalFiles: 1,
+      metadataMessageId: 10,
+      folders: [
+        Folder(id: 'f1', name: 'Old Folder', createdAt: DateTime.now()),
+      ],
+      folderPartitionsMap: {'root': 20, 'f1': 30},
+      recentFiles: const [],
+      categories: {},
+      lastSynced: DateTime.now(),
+    );
+    final fakeMetadata = _FakeMetadataResetService(
+      meta,
+      fakeTelegram,
+      partitions: {
+        'root':
+            FolderPartition(folderId: 'root', messageId: 20, files: const []),
+      },
+    );
+    final hive = HiveService.instance;
+    await hive.saveFolder(FolderRecord(
+      id: 'f1',
+      name: 'Old Folder',
+      createdAt: DateTime.now(),
+    ));
+    final service = AccountResetService(
+      telegram: fakeTelegram,
+      metadata: fakeMetadata,
+      hive: hive,
+      storage: fakeStorage,
+    );
+
+    final result = await service.resetChannelAndLocalData();
+
+    expect(result.isSuccess, isFalse);
+    expect(fakeTelegram.deletedMessageIds, isEmpty);
+    expect(fakeTelegram.unpinnedAll, isFalse);
+    expect(fakeTelegram.uploadCount, 0);
+    expect(hive.totalFolders, 1);
+    expect(meta.folderPartitionsMap.containsKey('f1'), isTrue);
+  });
+
+  test(
+      'AccountResetService aborts without wiping local state when metadata fetch fails',
+      () async {
+    final fakeTelegram = _FakeTelegramResetService();
+    final fakeStorage = _FakeSecureStorage();
+    final meta = AppMetadata(
+      owner: 'test@example.com',
+      storageUsedMb: 0,
+      totalFiles: 0,
+      metadataMessageId: 0,
+      folders: const [],
+      categories: {},
+      lastSynced: DateTime.now(),
+    );
+    final fakeMetadata = _FakeMetadataResetService(meta, fakeTelegram)
+      ..throwOnFetch = true;
+    final hive = HiveService.instance;
+    await hive.saveFolder(FolderRecord(
+      id: 'keep_me',
+      name: 'Keep Me',
+      createdAt: DateTime.now(),
+    ));
+    final service = AccountResetService(
+      telegram: fakeTelegram,
+      metadata: fakeMetadata,
+      hive: hive,
+      storage: fakeStorage,
+    );
+
+    final result = await service.resetChannelAndLocalData();
+
+    expect(result.isSuccess, isFalse);
+    expect(fakeTelegram.deletedMessageIds, isEmpty);
+    expect(fakeTelegram.unpinnedAll, isFalse);
+    expect(fakeTelegram.uploadCount, 0);
+    expect(hive.totalFolders, 1);
   });
 }

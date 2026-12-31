@@ -42,59 +42,60 @@ class AccountResetService {
   }) async {
     try {
       onProgress?.call(0.1, 'Inspecting existing cloud metadata...');
-      AppMetadata? currentMeta;
+      AppMetadata currentMeta;
       try {
         currentMeta = await _metadata.fetch();
       } catch (e) {
-        AppLogger.w('Could not fetch existing metadata before reset: $e',
-            tag: 'AccountResetService');
+        throw StateError('Could not fetch existing metadata before reset: $e');
       }
 
       // Collect remote messages to delete, including chunks and thumbnails
       // belonging to files that are not listed in the recent-files shortcut.
       final messagesToDelete = <int>{};
       final refsById = <String, FileRef>{};
-      if (currentMeta != null) {
-        if (currentMeta.metadataMessageId > 0) {
-          messagesToDelete.add(currentMeta.metadataMessageId);
+      if (currentMeta.metadataMessageId > 0) {
+        messagesToDelete.add(currentMeta.metadataMessageId);
+      }
+      for (final msgId in currentMeta.folderPartitionsMap.values) {
+        if (msgId > 0) messagesToDelete.add(msgId);
+      }
+      for (final ref in currentMeta.recentFiles) {
+        refsById[ref.fileId] = ref;
+      }
+      for (final entry in currentMeta.folderPartitionsMap.entries) {
+        if (entry.value <= 0) continue;
+        final partition = await _metadata.fetchFolderPartition(entry.key);
+        if (partition == null) {
+          throw StateError(
+            'Could not load folder partition ${entry.key} before reset',
+          );
         }
-        for (final msgId in currentMeta.folderPartitionsMap.values) {
-          if (msgId > 0) messagesToDelete.add(msgId);
-        }
-        for (final ref in currentMeta.recentFiles) {
+        for (final ref in partition.files) {
           refsById[ref.fileId] = ref;
         }
-        for (final folderId in currentMeta.folderPartitionsMap.keys) {
-          final partition = await _metadata.fetchFolderPartition(folderId);
-          if (partition != null) {
-            for (final ref in partition.files) {
-              refsById[ref.fileId] = ref;
-            }
-          }
+      }
+      for (final ref in refsById.values) {
+        final metaMsgId = ref.metadataMessageId;
+        if (metaMsgId != null && metaMsgId > 0) {
+          messagesToDelete.add(metaMsgId);
         }
-        for (final ref in refsById.values) {
-          final metaMsgId = ref.metadataMessageId;
-          if (metaMsgId != null && metaMsgId > 0) {
-            messagesToDelete.add(metaMsgId);
-          }
-          if (ref.metaFileId.isEmpty) continue;
-          try {
-            final bytes = await _telegram.downloadByFileId(ref.metaFileId);
-            final meta = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-            final chunks = meta['chunks'] as List? ?? const [];
-            for (final chunk in chunks) {
-              if (chunk is Map) {
-                final id = chunk['message_id'];
-                if (id is int && id > 0) messagesToDelete.add(id);
-              }
+        if (ref.metaFileId.isEmpty) continue;
+        try {
+          final bytes = await _telegram.downloadByFileId(ref.metaFileId);
+          final meta = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+          final chunks = meta['chunks'] as List? ?? const [];
+          for (final chunk in chunks) {
+            if (chunk is Map) {
+              final id = chunk['message_id'];
+              if (id is int && id > 0) messagesToDelete.add(id);
             }
-            final thumbId = meta['thumbnail_message_id'];
-            if (thumbId is int && thumbId > 0) messagesToDelete.add(thumbId);
-          } catch (e) {
-            AppLogger.w(
-                'Could not inspect remote metadata ${ref.metaFileId} during reset: $e',
-                tag: 'AccountResetService');
           }
+          final thumbId = meta['thumbnail_message_id'];
+          if (thumbId is int && thumbId > 0) messagesToDelete.add(thumbId);
+        } catch (e) {
+          AppLogger.w(
+              'Could not inspect remote metadata ${ref.metaFileId} during reset: $e',
+              tag: 'AccountResetService');
         }
       }
 

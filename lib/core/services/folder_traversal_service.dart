@@ -146,33 +146,50 @@ abstract final class FolderTraversalService {
   }) {
     final results = <FolderFileItem>[];
     final addedFileIds = <String>{};
+    final foldersById = {for (final f in allFolders) f.id: f};
 
-    // 1. Direct file selections
-    for (final file in allFiles.where((f) => fileIds.contains(f.fileId))) {
-      results.add(FolderFileItem(
-        file: file,
-        relativePath: sanitizeSegment(file.name),
-        subpath: '',
-      ));
-      addedFileIds.add(file.fileId);
-    }
-
-    // 2. Folder selections (recursive)
+    // 1. Folder selections (recursive). Skip folders already covered by a
+    // selected ancestor so nested selections keep their full folder path.
     for (final folderId in folderIds) {
+      if (_hasSelectedAncestor(folderId, folderIds, foldersById)) continue;
       final descendants = resolveDescendants(
         targetFolderId: folderId,
         allFolders: allFolders,
         allFiles: allFiles,
       );
       for (final item in descendants) {
-        if (!addedFileIds.contains(item.file.fileId)) {
-          results.add(item);
-          addedFileIds.add(item.file.fileId);
-        }
+        if (addedFileIds.add(item.file.fileId)) results.add(item);
       }
     }
 
+    // 2. Direct file selections not already included via a selected folder.
+    // Directly picked files stay at the archive root.
+    for (final file in allFiles.where((f) => fileIds.contains(f.fileId))) {
+      if (!addedFileIds.add(file.fileId)) continue;
+      results.add(FolderFileItem(
+        file: file,
+        relativePath: sanitizeSegment(file.name),
+        subpath: '',
+      ));
+    }
+
     return results;
+  }
+
+  /// Whether any ancestor of [folderId] is also included in [selectedFolderIds].
+  static bool _hasSelectedAncestor(
+    String folderId,
+    Set<String> selectedFolderIds,
+    Map<String, FolderRecord> foldersById,
+  ) {
+    final visited = <String>{folderId};
+    var current = foldersById[folderId]?.parentId;
+    while (current != null) {
+      if (selectedFolderIds.contains(current)) return true;
+      if (!visited.add(current)) return false;
+      current = foldersById[current]?.parentId;
+    }
+    return false;
   }
 
   /// Computes aggregate statistics (total file count and total size in MB).

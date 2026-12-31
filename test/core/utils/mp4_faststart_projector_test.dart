@@ -350,6 +350,37 @@ void main() {
       }
       expect(allParts.length, equals(originalMp4.length));
     });
+
+    test('TC-FS-08: RawStreamChunker projects in-memory MP4 bytes', () async {
+      final ftyp = _createBox('ftyp', Uint8List.fromList([1, 2, 3, 4]));
+      final mdat = _createBox(
+          'mdat', Uint8List.fromList(List.generate(500, (i) => (i * 5) % 256)));
+      final moov = _createMoovBoxWithStco([ftyp.length]);
+
+      final originalMp4 = Uint8List.fromList([...ftyp, ...mdat, ...moov]);
+      final chunker = await RawStreamChunker.create(
+        filename: 'web_video.mp4',
+        fileSize: originalMp4.length,
+        bytes: originalMp4,
+        chunkSize: 100,
+      );
+
+      expect(chunker.isFastStartProjected, isTrue);
+
+      final part1 = await chunker.readPart(1);
+      expect(part1.length, equals(100));
+      expect(String.fromCharCodes(part1.sublist(4, 8)), equals('ftyp'));
+      expect(
+          String.fromCharCodes(part1.sublist(ftyp.length + 4, ftyp.length + 8)),
+          equals('moov'));
+
+      final allParts = <int>[];
+      for (var p = 1; p <= chunker.partCount; p++) {
+        allParts.addAll(await chunker.readPart(p));
+      }
+      expect(allParts.length, equals(originalMp4.length));
+      expect(allParts.sublist(0, ftyp.length), equals(ftyp));
+    });
   });
 }
 

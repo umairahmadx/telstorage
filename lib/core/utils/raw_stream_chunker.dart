@@ -75,9 +75,11 @@ class RawStreamChunker {
       chunkSize: chunkSize,
     );
 
-    if (filePath != null) {
+    if (filePath != null || bytes != null) {
       chunker._projector = await Mp4FastStartProjector.create(
         filePath: filePath,
+        bytes: bytes,
+        filename: filename,
         fileSize: fileSize,
       );
     }

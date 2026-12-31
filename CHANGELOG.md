@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Preserved song titles that begin with numbers (such as `7 Rings` and `99 Luftballons`) when cleaning audio filenames for lyrics lookup, while still stripping track-number prefixes.
 - Preserved hyphenated movie titles and WEB-DL/Blu-Ray style tags when building OpenSubtitles search queries instead of truncating titles such as `Spider-Man` or splitting `WEB-DL`.
 - Retried video prefetch chunks whose in-flight download task failed or was cancelled instead of marking them completed and skipping the rest of the lookahead window.
 - Kept orphaned files in place during storage reconciliation when their remote chunk metadata cannot be fetched, instead of purging their metadata message and leaving unenumerable chunks orphaned.

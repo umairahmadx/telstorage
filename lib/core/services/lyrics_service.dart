@@ -69,8 +69,9 @@ class LyricsService {
     // 1. Remove file extensions (.mp3, .m4a, .flac, etc.)
     var clean = filename.replaceAll(RegExp(r'\.[a-zA-Z0-9]{2,5}$'), '');
 
-    // 2. Remove common track numbers at start like "01. " or "01 - "
-    clean = clean.replaceAll(RegExp(r'^\d{1,3}[\.\s\-]+'), '');
+    // 2. Remove common track numbers at start like "01. ", "01 - ", or "1. "
+    clean = clean.replaceAll(
+        RegExp(r'^(?:0\d{1,2}[\.\s\-]+|\d{1,3}\.\s*|\d{1,3}\s+-\s+)'), '');
 
     // 3. Remove metadata brackets e.g. [Official Video], (Lyrics), (Audio), [HQ]
     clean = clean.replaceAll(

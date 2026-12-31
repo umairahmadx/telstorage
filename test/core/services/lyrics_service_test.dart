@@ -64,6 +64,20 @@ void main() {
       expect(meta3.trackName, equals('Imagine'));
     });
 
+    test('cleanTitleAndArtist preserves titles starting with a number', () {
+      final seven = LyricsService.cleanTitleAndArtist('7 Rings.mp3');
+      expect(seven.artistName, isNull);
+      expect(seven.trackName, equals('7 Rings'));
+
+      final balloons = LyricsService.cleanTitleAndArtist('99 Luftballons.mp3');
+      expect(balloons.artistName, isNull);
+      expect(balloons.trackName, equals('99 Luftballons'));
+
+      final track = LyricsService.cleanTitleAndArtist('12 - Track Name.mp3');
+      expect(track.artistName, isNull);
+      expect(track.trackName, equals('Track Name'));
+    });
+
     test('cacheLyrics and getCachedLyrics persist lyrics to disk', () async {
       final service = LyricsService();
       service.setCacheDirForTesting(tempDir);

@@ -52,7 +52,9 @@ class BackupRunLease {
     if (current == null || current == owner) return true;
     final at = claimedAt;
     if (at == null) return true;
-    return now.difference(at).abs() > staleAfter;
+    // A timestamp in the future (clock moved backwards) is still an active
+    // lease; only a claim older than [staleAfter] may be reclaimed.
+    return now.difference(at) > staleAfter;
   }
 
   /// Attempts to claim the lease for [owner] at [now].

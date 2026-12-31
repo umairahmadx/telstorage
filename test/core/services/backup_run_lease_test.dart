@@ -108,6 +108,27 @@ void main() {
       expect(lease.holder, 'workmanager');
     });
 
+    test('a future lease timestamp is not reclaimed after the clock moves back',
+        () async {
+      final lease = BackupRunLease(
+        leaseBox,
+        staleAfter: const Duration(minutes: 45),
+      );
+      final now = DateTime(2026, 1, 1, 3);
+      expect(await lease.claim('foreground', now), isTrue);
+
+      final claimed = await lease.claim(
+        'workmanager',
+        now.subtract(const Duration(minutes: 46)),
+      );
+      expect(
+        claimed,
+        isFalse,
+        reason: 'A backwards clock must not make a live lease look stale',
+      );
+      expect(lease.holder, 'foreground');
+    });
+
     test('release only clears the caller\'s own lease', () async {
       final lease = BackupRunLease(leaseBox);
       final now = DateTime(2026, 1, 1, 3);

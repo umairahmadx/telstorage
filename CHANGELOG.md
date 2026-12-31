@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Stopped reclaiming a live backup run lease when the device clock moves backwards past its timestamp, treating future claim timestamps as active instead of stale.
 - Bounded Skia image decoding for portrait thumbnails to the 400px box on both axes before decoding, instead of limiting only width and allowing tall images to allocate oversized buffers.
 - Applied MP4/MOV FastStart projection to web uploads streamed from in-memory bytes, so non-faststart videos uploaded from the browser move their moov atom before mdat just like native uploads.
 - Preserved folder paths for directly selected files that belong to a selected folder, and for nested selected folders, during batch downloads and backup restore instead of hoisting them to the archive root.

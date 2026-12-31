@@ -18,6 +18,7 @@ import '../../../../core/theme/app_icons.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/native_save_helper.dart'
     if (dart.library.js_interop) '../../../../core/utils/native_save_stub.dart';
+import '../../../../core/utils/temp_export_cleanup.dart';
 import '../../../../core/utils/web_download.dart'
     if (dart.library.io) '../../../../core/utils/web_download_stub.dart';
 
@@ -145,6 +146,7 @@ class _ShareQrCardState extends State<ShareQrCard> {
         qrFile = XFile.fromData(bytes, name: 'qr.png', mimeType: 'image/png');
       } else {
         final tempDir = await getTemporaryDirectory();
+        await pruneStaleQrExports(tempDir);
         final tempFile = File(
           '${tempDir.path}/telstorage_qr_${DateTime.now().millisecondsSinceEpoch}.png',
         );

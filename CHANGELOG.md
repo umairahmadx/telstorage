@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Anchored updated share-link expiration deadlines to the update time instead of the original completion time, so shortening or extending expiry on an older share no longer hides it immediately or expires it early.
 - Used a sub-second video's actual duration for drag-scrub sensitivity instead of falling back to a 120-second scaling window, so short clips do not jump to the end on a small drag.
 - Stopped reclaiming a live backup run lease when the device clock moves backwards past its timestamp, treating future claim timestamps as active instead of stale.
 - Bounded Skia image decoding for portrait thumbnails to the 400px box on both axes before decoding, instead of limiting only width and allowing tall images to allocate oversized buffers.

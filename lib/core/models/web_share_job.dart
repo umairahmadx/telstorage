@@ -17,6 +17,7 @@ class WebShareJob {
   final String? password;
   final int? maxDownloads;
   final int? expiryDays;
+  final DateTime? expiresAt;
   final String? vanitySlug;
 
   WebShareJob({
@@ -35,6 +36,7 @@ class WebShareJob {
     this.password,
     this.maxDownloads,
     this.expiryDays,
+    this.expiresAt,
     this.vanitySlug,
   });
 
@@ -46,10 +48,13 @@ class WebShareJob {
   bool get isCancelled => status == 'cancelled';
 
   /// Whether this share's configured expiry window has elapsed at [now].
-  bool isExpiredAt(DateTime now) =>
-      expiryDays != null &&
-      completedAt != null &&
-      now.isAfter(completedAt!.add(Duration(days: expiryDays!)));
+  bool isExpiredAt(DateTime now) {
+    final deadline = expiresAt ??
+        (expiryDays != null && completedAt != null
+            ? completedAt!.add(Duration(days: expiryDays!))
+            : null);
+    return deadline != null && now.isAfter(deadline);
+  }
 
   /// Create a copy of the job with optional updated fields.
   WebShareJob copyWith({
@@ -66,6 +71,7 @@ class WebShareJob {
     int? maxDownloads,
     bool clearMaxDownloads = false,
     int? expiryDays,
+    DateTime? expiresAt,
     String? vanitySlug,
   }) {
     return WebShareJob(
@@ -85,6 +91,7 @@ class WebShareJob {
       maxDownloads:
           clearMaxDownloads ? null : maxDownloads ?? this.maxDownloads,
       expiryDays: expiryDays ?? this.expiryDays,
+      expiresAt: expiresAt ?? this.expiresAt,
       vanitySlug: vanitySlug ?? this.vanitySlug,
     );
   }
@@ -107,6 +114,7 @@ class WebShareJob {
       if (password != null) 'password': password,
       if (maxDownloads != null) 'max_downloads': maxDownloads,
       if (expiryDays != null) 'expiry_days': expiryDays,
+      if (expiresAt != null) 'expires_at': expiresAt!.toIso8601String(),
       if (vanitySlug != null) 'vanity_slug': vanitySlug,
     };
   }
@@ -131,6 +139,9 @@ class WebShareJob {
       password: map['password'] as String?,
       maxDownloads: map['max_downloads'] as int?,
       expiryDays: map['expiry_days'] as int?,
+      expiresAt: map['expires_at'] != null
+          ? DateTime.parse(map['expires_at'] as String)
+          : null,
       vanitySlug: map['vanity_slug'] as String?,
     );
   }

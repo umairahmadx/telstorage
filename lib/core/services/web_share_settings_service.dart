@@ -30,12 +30,15 @@ Future<void> updateWebShareJobIfPresent(
 class WebShareSettingsService {
   final WebShareApiClient _apiClient;
   final Box _box;
+  final DateTime Function() _now;
 
   WebShareSettingsService({
     required WebShareApiClient apiClient,
     required Box box,
+    DateTime Function()? now,
   })  : _apiClient = apiClient,
-        _box = box;
+        _box = box,
+        _now = now ?? DateTime.now;
 
   /// Revokes and deletes a public share from storage.to and clears local Hive record.
   Future<void> deleteShare(String fileId) async {
@@ -78,8 +81,12 @@ class WebShareSettingsService {
     final success = await _apiClient.setExpiryRemote(
         job.storageToId!, job.ownerToken!, days);
     if (success) {
+      final expiresAt = _now().add(Duration(days: days));
       await updateWebShareJobIfPresent(
-          _box, fileId, (latest) => latest.copyWith(expiryDays: days));
+        _box,
+        fileId,
+        (latest) => latest.copyWith(expiryDays: days, expiresAt: expiresAt),
+      );
     } else {
       throw Exception('Failed expiry update');
     }

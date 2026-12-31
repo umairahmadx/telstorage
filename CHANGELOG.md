@@ -264,6 +264,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removed `dart:io` runtime dependencies from Web-reachable audio/video playback, document viewing, sharing, and QR download paths.
 - Formatted all Dart sources under `lib/` and `test/` with the CI Dart formatter and split large files into helpers/extensions to keep every file under the 500-line limit.
 - Removed the broken Android CMake cache restore step from Flutter CI that produced false `/usr/bin/tar` cache restore failure annotations.
+- Cancelled active web-share jobs before deleting their record, so cancelling an in-progress share from Downloads aborts the upload and cleans up the remote copy instead of leaving an orphaned link.
 
 ## [1.2.2] - 2026-12-18
 

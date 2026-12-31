@@ -13,6 +13,7 @@ import 'package:hive/hive.dart';
 import 'package:telstorage/core/constants/app_constants.dart';
 import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/models/folder_record.dart';
+import 'package:telstorage/core/models/transfer_task.dart';
 import 'package:telstorage/core/models/web_share_job.dart';
 import 'package:telstorage/core/services/download_service_contract.dart';
 import 'package:telstorage/core/services/notification_service.dart';
@@ -49,6 +50,46 @@ class _GatedDownloadService extends Fake implements DownloadServiceContract {
 class _QueueApiClient extends Fake implements WebShareApiClient {
   @override
   Future<String> getOrCreateVisitorToken() async => 'visitor-token';
+}
+
+class _BytesDownloadService extends Fake implements DownloadServiceContract {
+  @override
+  Future<Uint8List> downloadFile(
+    FileRecord record,
+    void Function(double progress, String status) onProgress, {
+    RequestPriority priority = RequestPriority.normal,
+  }) async {
+    onProgress(0.5, 'Downloading…');
+    return Uint8List.fromList([1, 2, 3]);
+  }
+}
+
+class _GatedUploadApiClient extends Fake implements WebShareApiClient {
+  final started = Completer<void>();
+  final gate = Completer<Map<String, dynamic>>();
+  final deleted = <String>[];
+
+  @override
+  Future<String> getOrCreateVisitorToken() async => 'visitor-token';
+
+  @override
+  Future<Map<String, dynamic>> uploadToStorageTo({
+    required Uint8List bytes,
+    required String transferId,
+    required String filename,
+    required String mimeType,
+    required String visitorToken,
+    required void Function(double pct) onProgress,
+  }) {
+    onProgress(0.5);
+    if (!started.isCompleted) started.complete();
+    return gate.future;
+  }
+
+  @override
+  Future<void> deleteShareRemote(String storageToId, String ownerToken) async {
+    deleted.add(storageToId);
+  }
 }
 
 class _DelayedSettingsApiClient extends Fake implements WebShareApiClient {
@@ -141,6 +182,51 @@ void main() {
       isFalse,
       reason: 'Deleted share must not be recreated by late job writes',
     );
+  });
+
+  test('deleting an in-progress share cancels upload and cleans up remote copy',
+      () async {
+    final boxName =
+        'web_share_active_delete_${DateTime.now().microsecondsSinceEpoch}';
+    final box = await Hive.openBox(boxName);
+    final api = _GatedUploadApiClient();
+    final service = WebShareQueueService(
+      _BytesDownloadService(),
+      boxName,
+      apiClient: api,
+    );
+    final file = FileRecord(
+      fileId: 'active_deleted_share',
+      name: 'active.bin',
+      mimeType: 'application/octet-stream',
+      sizeMb: 1.0,
+      metadataMessageId: 1,
+      metadataFileId: 'meta-id',
+      uploadedAt: DateTime.now(),
+      chunkCount: 1,
+      sha256Hash: 'hash',
+    );
+
+    await service.enqueueShare(file);
+    await api.started.future.timeout(const Duration(seconds: 2));
+
+    await service.deleteShare(file.fileId);
+    expect(box.containsKey(file.fileId), isFalse);
+
+    api.gate.complete({
+      'id': 'remote-new-id',
+      'share_url': 'https://storage.to/x',
+      'owner_token': 'owner-new-token',
+    });
+    for (var i = 0; i < 50 && api.deleted.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+
+    expect(api.deleted, contains('remote-new-id'));
+    expect(box.containsKey(file.fileId), isFalse);
+    final task = TransferQueueService.instance.tasks
+        .firstWhere((t) => t.id == file.fileId);
+    expect(task.status, TransferStatus.cancelled);
   });
 
   test('deleted share is not resurrected by a late settings update', () async {

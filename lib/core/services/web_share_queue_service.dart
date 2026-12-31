@@ -234,7 +234,6 @@ class WebShareQueueService {
           Hive.box<FolderRecord>(AppConstants.foldersBox).get(current.fileId);
 
       if (folderRecord != null) {
-        // ── Folder Path: Package into ZIP and Stream to storage.to ───────
         final allFolders =
             Hive.box<FolderRecord>(AppConstants.foldersBox).values.toList();
         final allFiles =
@@ -244,18 +243,15 @@ class WebShareQueueService {
           allFolders: allFolders,
           allFiles: allFiles,
         );
-
         if (items.isEmpty) {
           throw Exception('Folder contains no files to share');
         }
-
         current = current.copyWith(status: 'downloading', progress: 0.0);
         await saveWebShareJobIfPresent(_box, current);
         TransferQueueService.instance.updateTask(current.fileId,
             status: TransferStatus.downloading,
             progress: 0.0,
             currentStage: 'Preparing folder files…');
-
         uploadResult = await uploadFolderShare(
           folder: folderRecord,
           items: items,
@@ -343,8 +339,7 @@ class WebShareQueueService {
         );
       }
 
-      // Persist remote identifiers first so settings resolve the owner token;
-      // mark completed only after requested protections are applied.
+      // Persist remote ids first so settings resolve the owner token.
       current = current.copyWith(
         shareUrl: uploadResult['share_url'] as String,
         ownerToken: uploadResult['owner_token'] as String,
@@ -423,7 +418,6 @@ class WebShareQueueService {
             } else if (thumbData is String) {
               thumbBytes = await readFileBytes(thumbData);
             }
-
             if (thumbBytes != null) {
               await _apiClient.uploadThumbnailRemote(
                 current.storageToId!,
@@ -487,7 +481,14 @@ class WebShareQueueService {
     box: _box,
   );
 
-  Future<void> deleteShare(String fileId) => _settings.deleteShare(fileId);
+  Future<void> deleteShare(String fileId) async {
+    final status = (_box.get(fileId) as Map?)?['status'];
+    if (const ['queued', 'downloading', 'uploading'].contains(status)) {
+      TransferQueueService.instance.cancelTask(fileId);
+    }
+    await _settings.deleteShare(fileId);
+  }
+
   Future<void> setPassword(String fileId, String password) =>
       _settings.setPassword(fileId, password);
   Future<void> setExpiry(String fileId, int days) =>

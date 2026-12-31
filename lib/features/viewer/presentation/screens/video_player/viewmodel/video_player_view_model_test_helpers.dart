@@ -5,8 +5,35 @@
 
 part of 'video_player_view_model.dart';
 
+Future<PlayableMediaSource> Function(
+  FileRecord file, {
+  void Function(double progress, String status)? onProgress,
+})? _mediaSourceLoaderOverride;
+Player Function()? _playerFactoryOverride;
+VideoController Function(
+  Player player,
+  VideoControllerConfiguration configuration,
+)? _videoControllerFactoryOverride;
+
 /// Test-only helpers for [VideoPlayerViewModel].
 extension VideoPlayerViewModelTestHelpers on VideoPlayerViewModel {
+  /// Overrides lifecycle dependencies so tests can drive initialization races.
+  void setVideoLifecycleHooksForTesting({
+    Future<PlayableMediaSource> Function(
+      FileRecord file, {
+      void Function(double progress, String status)? onProgress,
+    })? mediaSourceLoader,
+    Player Function()? playerFactory,
+    VideoController Function(
+      Player player,
+      VideoControllerConfiguration configuration,
+    )? videoControllerFactory,
+  }) {
+    _mediaSourceLoaderOverride = mediaSourceLoader;
+    _playerFactoryOverride = playerFactory;
+    _videoControllerFactoryOverride = videoControllerFactory;
+  }
+
   /// Sets mock in-flight prefetch progress for unit testing.
   void setMockInFlightProgressForTesting(
       {required Map<int, double> fractions, required int bytes}) {

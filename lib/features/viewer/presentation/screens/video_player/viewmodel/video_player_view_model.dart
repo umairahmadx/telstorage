@@ -129,7 +129,8 @@ class VideoPlayerViewModel extends ChangeNotifier {
     try {
       _isBuffering = true;
       notifyListeners();
-      final source = await createPlayableMediaSource(
+      final source =
+          await (_mediaSourceLoaderOverride ?? createPlayableMediaSource)(
         file,
         onProgress: (_, __) {
           if (gen != _initGeneration) return;
@@ -148,21 +149,21 @@ class VideoPlayerViewModel extends ChangeNotifier {
 
       _cleanupPlayer();
 
-      final p = Player(
-        configuration: const PlayerConfiguration(
-          osc: false,
-          logLevel: MPVLogLevel.warn,
-        ),
-      );
+      final p = (_playerFactoryOverride ?? _createDefaultPlayer)();
       try {
         final platform = (p.platform as dynamic);
         await platform?.setProperty('network-timeout', '60');
         await platform?.setProperty('demuxer-lavf-o', 'timeout=60000000');
         await platform?.setProperty('cache-on-disk', 'no');
       } catch (_) {}
-      final vc = VideoController(
+      if (gen != _initGeneration) {
+        await p.dispose();
+        return;
+      }
+      final vc =
+          (_videoControllerFactoryOverride ?? _createDefaultVideoController)(
         p,
-        configuration: VideoControllerConfiguration(
+        VideoControllerConfiguration(
           hwdec: _forceSoftwareDecoding ? 'no' : null,
           enableHardwareAcceleration: !_forceSoftwareDecoding,
         ),

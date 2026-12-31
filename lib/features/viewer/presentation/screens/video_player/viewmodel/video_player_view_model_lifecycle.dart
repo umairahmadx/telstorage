@@ -5,6 +5,21 @@
 
 part of 'video_player_view_model.dart';
 
+/// Creates the production media_kit player with the app's logging configuration.
+Player _createDefaultPlayer() => Player(
+      configuration: const PlayerConfiguration(
+        osc: false,
+        logLevel: MPVLogLevel.warn,
+      ),
+    );
+
+/// Creates the production video controller for [player].
+VideoController _createDefaultVideoController(
+  Player player,
+  VideoControllerConfiguration configuration,
+) =>
+    VideoController(player, configuration: configuration);
+
 /// Lifecycle helpers shared by [VideoPlayerViewModel] playback transitions.
 extension VideoPlayerViewModelLifecycle on VideoPlayerViewModel {
   void _cleanupPlayer() {

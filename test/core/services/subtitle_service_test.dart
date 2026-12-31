@@ -26,6 +26,28 @@ void main() {
       expect(cleaned, contains('Inception'));
     });
 
+    test('cleanTitleForSearch preserves hyphenated titles', () {
+      expect(
+        SubtitleService.cleanTitleForSearch('Spider-Man.mkv'),
+        equals('Spider Man'),
+      );
+      expect(
+        SubtitleService.cleanTitleForSearch('X-Men.mp4'),
+        equals('X Men'),
+      );
+    });
+
+    test('cleanTitleForSearch does not split WEB-DL as a release group', () {
+      expect(
+        SubtitleService.cleanTitleForSearch('Movie.2020.WEB-DL.mkv'),
+        equals('Movie 2020'),
+      );
+      expect(
+        SubtitleService.cleanTitleForSearch('Movie.2020.WEB-DL-GROUP.mkv'),
+        equals('Movie 2020'),
+      );
+    });
+
     test('formatDelay returns positive and negative ms strings', () {
       expect(SubtitleService.formatDelay(const Duration(milliseconds: 500)),
           equals('+500 ms'));

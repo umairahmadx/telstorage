@@ -63,18 +63,19 @@ class SubtitleService {
     return '';
   }
 
+  static final RegExp _releaseTagPattern = RegExp(
+    r'\b(1080p|720p|2160p|4k|480p|bluray|blu-ray|webrip|web-dl|hdtv|dvdrip|hdcam|camrip|dvdscr|x264|x265|h\.?264|h\.?265|hevc|aac|dts-hd|dts|remux|hdr)\b',
+    caseSensitive: false,
+  );
+
   /// Cleans a video filename by removing file extensions, release group tags, and resolution info.
   static String cleanTitleForSearch(String filename) {
     var name = filename.replaceAll(RegExp(r'\.[a-zA-Z0-9]{2,4}$'), '');
-    name = name.replaceAll(RegExp(r'-[a-zA-Z0-9]+$'), '');
+    if (_releaseTagPattern.hasMatch(name)) {
+      name = name.replaceAll(_releaseTagPattern, '');
+      name = name.replaceAll(RegExp(r'-[a-zA-Z0-9]+$'), '');
+    }
     name = name.replaceAll(RegExp(r'[\.\_\-]'), ' ');
-    name = name.replaceAll(
-      RegExp(
-        r'\b(1080p|720p|4k|2160p|480p|bluray|webrip|web-dl|x264|x265|hevc|aac|dts|remux|hdr)\b',
-        caseSensitive: false,
-      ),
-      '',
-    );
     name = name.replaceAll(RegExp(r'[\[\]]'), ' ');
     return name.replaceAll(RegExp(r'\s+'), ' ').trim();
   }

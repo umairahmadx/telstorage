@@ -114,6 +114,24 @@ void main() {
       }
     });
 
+    test('isTextRecord recognizes hidden dotfiles without a text MIME', () {
+      for (final name in ['.env', '.gitignore']) {
+        final rec = FileRecord(
+          fileId: name,
+          name: name,
+          metadataMessageId: 1,
+          sizeMb: 0.1,
+          mimeType: 'application/octet-stream',
+          uploadedAt: DateTime.now(),
+          chunkCount: 1,
+          sha256Hash: 'abc',
+        );
+        expect(DocumentViewerCacheService.isTextRecord(rec), isTrue,
+            reason: '$name should be recognized as text/code');
+        expect(DocumentViewerCacheService.isDocumentRecord(rec), isTrue);
+      }
+    });
+
     test('isOfficeRecord identifies Office document formats', () {
       final officeFiles = [
         'report.docx',

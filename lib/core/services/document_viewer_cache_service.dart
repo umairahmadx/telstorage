@@ -132,15 +132,21 @@ class DocumentViewerCacheService {
     'odp',
   };
 
+  static String _extensionOf(String filename) {
+    final lower = filename.toLowerCase();
+    final dot = lower.lastIndexOf('.');
+    return dot >= 0 ? lower.substring(dot + 1) : '';
+  }
+
   /// Checks if file is a PDF.
   static bool isPdfRecord(FileRecord file) {
-    final ext = p.extension(file.name).toLowerCase().replaceFirst('.', '');
+    final ext = _extensionOf(file.name);
     return ext == 'pdf' || file.mimeType.toLowerCase() == 'application/pdf';
   }
 
   /// Checks if file is a text or code document.
   static bool isTextRecord(FileRecord file) {
-    final ext = p.extension(file.name).toLowerCase().replaceFirst('.', '');
+    final ext = _extensionOf(file.name);
     if (textExtensions.contains(ext)) return true;
     final mime = file.mimeType.toLowerCase();
     return mime.startsWith('text/') ||
@@ -150,7 +156,7 @@ class DocumentViewerCacheService {
 
   /// Checks if file is an Office document.
   static bool isOfficeRecord(FileRecord file) {
-    final ext = p.extension(file.name).toLowerCase().replaceFirst('.', '');
+    final ext = _extensionOf(file.name);
     return officeExtensions.contains(ext);
   }
 
@@ -166,7 +172,8 @@ class DocumentViewerCacheService {
     if (!cacheDir.existsSync()) {
       cacheDir.createSync(recursive: true);
     }
-    final ext = p.extension(file.name);
+    final dot = file.name.lastIndexOf('.');
+    final ext = dot >= 0 ? file.name.substring(dot) : '';
     final safeId = sanitizeFileIdForStorage(file.fileId);
     return File('${cacheDir.path}/$safeId$ext');
   }

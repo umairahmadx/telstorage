@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Recognized hidden dotfiles such as `.env` and `.gitignore` as text documents in the in-app viewer, even when their MIME type is generic octet-stream.
 - Aborted account/channel reset without deleting remote or local state when existing metadata or any folder partition cannot be fetched, preventing orphaned channel messages and lost file indexes.
 - Aborted folder deletion when a remote folder partition cannot be fetched, instead of deleting the partition message and losing the file index while leaving remote chunks orphaned.
 - Classified every supported image format (TIFF, AVIF, SVG, RAW, and others) into the photo download folder, and OPUS/OGA audio into the audio folder, instead of the generic others folder.

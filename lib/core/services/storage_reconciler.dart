@@ -157,18 +157,7 @@ class StorageReconciler {
                     !protectedFileIds.contains(ref.fileId));
 
             if (isOrphanFile) {
-              orphanedFilesCleaned++;
               final orphanSizeMb = ref.sizeMb ?? 0.0;
-              spaceFreedMb += orphanSizeMb;
-              cleanedFileNames.add(ref.name);
-              partitionModified = true;
-              final catStat = appMeta.categories[_category(ref.mimeType ?? '')];
-              if (catStat != null) {
-                catStat.count = (catStat.count - 1).clamp(0, 10000000);
-                catStat.sizeMb =
-                    (catStat.sizeMb - orphanSizeMb).clamp(0.0, 10000000.0);
-              }
-
               final metadataProtected = (ref.metadataMessageId != null &&
                       protectedMetadataMessageIds
                           .contains(ref.metadataMessageId)) ||
@@ -178,13 +167,10 @@ class StorageReconciler {
                       ref.sha256!.isNotEmpty &&
                       protectedContentHashes.contains(ref.sha256));
 
-              if (!metadataProtected &&
-                  ref.metadataMessageId != null &&
-                  ref.metadataMessageId! > 0) {
-                messageIdsToPurge.add(ref.metadataMessageId!);
-              }
+              final chunkIdsToPurge = <int>[];
+              var purgedChunkCount = 0;
 
-              // Attempt to retrieve chunks
+              // Attempt to retrieve chunks before touching the orphan ref.
               if (!metadataProtected && ref.metaFileId.isNotEmpty) {
                 try {
                   final bytes =
@@ -198,24 +184,46 @@ class StorageReconciler {
                   if (!sharedContent) {
                     final chunks = metaJson['chunks'] as List? ?? [];
                     for (final chunk in chunks) {
-                      final cId = chunk['message_id'];
-                      if (cId is int && cId > 0) {
-                        messageIdsToPurge.add(cId);
-                        chunksDeleted++;
+                      if (chunk is Map) {
+                        final cId = chunk['message_id'];
+                        if (cId is int && cId > 0) {
+                          chunkIdsToPurge.add(cId);
+                          purgedChunkCount++;
+                        }
                       }
                     }
                     final thumbMsgId = metaJson['thumbnail_message_id'];
                     if (thumbMsgId is int && thumbMsgId > 0) {
-                      messageIdsToPurge.add(thumbMsgId);
+                      chunkIdsToPurge.add(thumbMsgId);
                     }
                   }
                 } catch (e) {
                   AppLogger.w(
-                    'Could not fetch chunk metadata for orphan ${ref.fileId}: $e',
+                    'Could not fetch chunk metadata for orphan ${ref.fileId}; keeping it for retry: $e',
                     tag: 'StorageReconciler',
                     error: e,
                   );
+                  survivingFiles.add(ref);
+                  continue;
                 }
+              }
+
+              orphanedFilesCleaned++;
+              spaceFreedMb += orphanSizeMb;
+              cleanedFileNames.add(ref.name);
+              partitionModified = true;
+              final catStat = appMeta.categories[_category(ref.mimeType ?? '')];
+              if (catStat != null) {
+                catStat.count = (catStat.count - 1).clamp(0, 10000000);
+                catStat.sizeMb =
+                    (catStat.sizeMb - orphanSizeMb).clamp(0.0, 10000000.0);
+              }
+              messageIdsToPurge.addAll(chunkIdsToPurge);
+              chunksDeleted += purgedChunkCount;
+              if (!metadataProtected &&
+                  ref.metadataMessageId != null &&
+                  ref.metadataMessageId! > 0) {
+                messageIdsToPurge.add(ref.metadataMessageId!);
               }
             } else {
               survivingFiles.add(ref);

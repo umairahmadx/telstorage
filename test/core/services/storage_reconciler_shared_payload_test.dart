@@ -25,12 +25,14 @@ import 'package:telstorage/core/utils/connectivity.dart';
 class _ReconcileTelegram extends TelegramService {
   final List<int> deletedMessageIds = [];
   String metadataJson = '{"chunks": []}';
+  bool failMetadata = false;
 
   @override
   Future<Uint8List> downloadByFileId(
     String fileId, [
     RequestPriority priority = RequestPriority.normal,
   ]) async {
+    if (failMetadata) throw StateError('metadata fetch failed');
     return Uint8List.fromList(utf8.encode(metadataJson));
   }
 
@@ -432,5 +434,44 @@ void main() {
     expect(meta.categories['images']!.sizeMb, equals(0.0));
     expect(meta.categories['videos']!.count, equals(0));
     expect(meta.categories['videos']!.sizeMb, equals(0.0));
+  });
+
+  test('keeps orphan ref when chunk metadata cannot be fetched', () async {
+    final meta = _metadata();
+    meta.categories = {
+      'others': CategoryStat(count: 1, sizeMb: 1.0),
+    };
+    final metadata = _ReconcileMetadata(
+      meta,
+      {
+        AppConstants.rootFolderPartitionId: FolderPartition(
+          folderId: AppConstants.rootFolderPartitionId,
+          messageId: 100,
+          files: [
+            _orphanRef(
+              metadataMessageId: 60,
+              metadataFileId: 'broken_meta',
+            ),
+          ],
+        ),
+      },
+      telegram,
+    );
+    telegram.failMetadata = true;
+
+    final reconciler = StorageReconciler(
+      metadata,
+      telegram,
+      HiveService.instance,
+    );
+    final report = await reconciler.reconcileAndCleanRemoteStorage();
+
+    expect(report.orphanedFilesCleaned, equals(0));
+    expect(report.chunksDeleted, equals(0));
+    expect(report.partitionsCleaned, equals(0));
+    expect(telegram.deletedMessageIds, isEmpty);
+    expect(metadata.updatedPartitions, isEmpty);
+    expect(meta.totalFiles, equals(1));
+    expect(meta.categories['others']!.count, equals(1));
   });
 }

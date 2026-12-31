@@ -125,7 +125,7 @@ class WebShareSettingsService {
     if (job.storageToId == null || job.ownerToken == null) return;
 
     final formattedSlug =
-        vanitySlug.toLowerCase().replaceAll(RegExp(r'[^a-z0-9\-]'), '-');
+        vanitySlug.toLowerCase().replaceAll(RegExp(r'[^a-z0-9_\-]'), '-');
     final success = await _apiClient.setVanitySlugRemote(
         job.storageToId!, job.ownerToken!, formattedSlug);
     if (success) {

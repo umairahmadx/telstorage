@@ -19,6 +19,7 @@ import 'package:telstorage/core/services/telegram_rate_limiter.dart';
 import 'package:telstorage/core/services/transfer_queue_service.dart';
 import 'package:telstorage/core/services/web_share_api_client.dart';
 import 'package:telstorage/core/services/web_share_queue_service.dart';
+import 'package:telstorage/core/services/web_share_settings_service.dart';
 import 'package:telstorage/core/utils/connectivity.dart';
 
 class _FakeDownloadService extends Fake implements DownloadServiceContract {
@@ -35,6 +36,7 @@ class _FakeDownloadService extends Fake implements DownloadServiceContract {
 
 class _VanityShareApiClient extends Fake implements WebShareApiClient {
   int aliasCalls = 0;
+  String? lastSlug;
 
   @override
   Future<String> getOrCreateVisitorToken() async => 'visitor-token';
@@ -63,6 +65,7 @@ class _VanityShareApiClient extends Fake implements WebShareApiClient {
     String vanitySlug,
   ) async {
     aliasCalls++;
+    lastSlug = vanitySlug;
     return true;
   }
 }
@@ -136,6 +139,44 @@ void main() {
       expect(stored.status, equals('completed'));
       expect(stored.vanitySlug, equals('my-slug'));
       expect(stored.shareUrl, equals('https://storage.to/v/my-slug'));
+    } finally {
+      await box.close();
+    }
+  });
+
+  test('vanity slug preserves underscores allowed by the share form', () async {
+    final boxName =
+        'web_share_vanity_underscore_${DateTime.now().microsecondsSinceEpoch}';
+    final box = await Hive.openBox(boxName);
+    try {
+      final job = WebShareJob(
+        fileId: 'vanity_underscore_file',
+        name: 'vanity.bin',
+        mimeType: 'application/octet-stream',
+        sizeMb: 1.0,
+        status: 'completed',
+        progress: 1.0,
+        shareUrl: 'https://storage.to/v/remote-id',
+        ownerToken: 'owner-token',
+        storageToId: 'remote-id',
+        completedAt: DateTime.now(),
+        addedAt: DateTime.now(),
+      );
+      await box.put(job.fileId, job.toMap());
+      final api = _VanityShareApiClient();
+      final settings = WebShareSettingsService(apiClient: api, box: box);
+
+      await settings.setVanitySlug(job.fileId, 'My_Custom_Alias');
+
+      expect(api.aliasCalls, equals(1));
+      expect(api.lastSlug, equals('my_custom_alias'));
+      final stored = WebShareJob.fromMap(
+          Map<dynamic, dynamic>.from(box.get(job.fileId) as Map));
+      expect(stored.vanitySlug, equals('my_custom_alias'));
+      expect(
+        stored.shareUrl,
+        equals('https://storage.to/v/my_custom_alias'),
+      );
     } finally {
       await box.close();
     }

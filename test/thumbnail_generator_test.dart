@@ -9,6 +9,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:telstorage/core/utils/thumbnail_generator.dart';
+import 'package:telstorage/core/utils/thumbnail_image_decoder.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -209,6 +210,26 @@ class MyApp extends StatelessWidget {
       expect(decoded.height, lessThanOrEqualTo(400));
       expect(decoded.width, 200);
       expect(decoded.height, 400);
+    });
+
+    test('TC-17: boundedDecodeSize bounds both portrait and landscape axes',
+        () {
+      expect(
+        ThumbnailImageDecoder.boundedDecodeSize(200, 800),
+        (width: 100, height: 400),
+      );
+      expect(
+        ThumbnailImageDecoder.boundedDecodeSize(800, 200),
+        (width: 400, height: 100),
+      );
+      expect(
+        ThumbnailImageDecoder.boundedDecodeSize(100, 50),
+        (width: 100, height: 50),
+      );
+      expect(
+        ThumbnailImageDecoder.boundedDecodeSize(0, 0),
+        (width: 400, height: 400),
+      );
     });
 
     test(

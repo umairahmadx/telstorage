@@ -181,28 +181,54 @@ class ThumbnailImageDecoder {
     return null;
   }
 
-  /// Decodes using the platform codec without upscaling or an unbounded
-  /// portrait height, then resizes to the bounded thumbnail box.
+  /// Decodes using the platform codec within the 400px box, preserving aspect
+  /// ratio without upscaling, then resizes to the bounded thumbnail box.
   static Future<img.Image?> _decodeWithSkia(Uint8List bytes) async {
-    final ui.Codec codec = await ui.instantiateImageCodec(
-      bytes,
-      targetWidth: maxDimension,
-      allowUpscaling: false,
-    );
+    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    ui.ImageDescriptor? descriptor;
     try {
-      final ui.FrameInfo fi = await codec.getNextFrame();
+      descriptor = await ui.ImageDescriptor.encoded(buffer);
+      final size = boundedDecodeSize(descriptor.width, descriptor.height);
+      final ui.Codec codec = await descriptor.instantiateCodec(
+        targetWidth: size.width,
+        targetHeight: size.height,
+      );
       try {
-        final ByteData? byteData = await fi.image.toByteData(
-          format: ui.ImageByteFormat.png,
-        );
-        if (byteData == null) return null;
-        return img.decodeImage(byteData.buffer.asUint8List());
+        final ui.FrameInfo fi = await codec.getNextFrame();
+        try {
+          final ByteData? byteData = await fi.image.toByteData(
+            format: ui.ImageByteFormat.png,
+          );
+          if (byteData == null) return null;
+          return img.decodeImage(byteData.buffer.asUint8List());
+        } finally {
+          fi.image.dispose();
+        }
       } finally {
-        fi.image.dispose();
+        codec.dispose();
       }
     } finally {
-      codec.dispose();
+      descriptor?.dispose();
+      buffer.dispose();
     }
+  }
+
+  /// Computes decode dimensions that fit inside [maxDimension] while
+  /// preserving aspect ratio and never upscaling either axis.
+  @visibleForTesting
+  static ({int width, int height}) boundedDecodeSize(int width, int height) {
+    if (width <= 0 || height <= 0) {
+      return (width: maxDimension, height: maxDimension);
+    }
+    if (width <= maxDimension && height <= maxDimension) {
+      return (width: width, height: height);
+    }
+    if (width >= height) {
+      final targetH = (height * maxDimension / width).round();
+      return (width: maxDimension, height: targetH.clamp(1, maxDimension));
+    }
+    final targetW = (width * maxDimension / height).round();
+    return (width: targetW.clamp(1, maxDimension), height: maxDimension);
   }
 
   /// Resizes [img.Image] and encodes to compressed JPEG.

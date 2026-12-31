@@ -67,6 +67,19 @@ void main() {
       expect(locator.isInitialized, isFalse);
     });
 
+    test('reset before initialization completes without throwing', () async {
+      final locator = ServiceLocator.instance;
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        TransferQueueService.instance.clearAll();
+      });
+      expect(locator.isInitialized, isFalse);
+
+      await expectLater(locator.reset(), completes);
+      expect(locator.isInitialized, isFalse);
+    });
+
     test('reset stops old-session timers and cancels in-flight thumbnails',
         () async {
       final locator = ServiceLocator.instance;
@@ -105,6 +118,9 @@ void main() {
         isTrue,
         reason: 'logout reset must cancel transfers left in flight',
       );
+      // A second reset after logout must not touch late-initialized services.
+      await expectLater(locator.reset(), completes);
+      expect(locator.isInitialized, isFalse);
     });
   });
 }

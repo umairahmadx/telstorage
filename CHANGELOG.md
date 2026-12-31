@@ -265,6 +265,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Formatted all Dart sources under `lib/` and `test/` with the CI Dart formatter and split large files into helpers/extensions to keep every file under the 500-line limit.
 - Removed the broken Android CMake cache restore step from Flutter CI that produced false `/usr/bin/tar` cache restore failure annotations.
 - Cancelled active web-share jobs before deleting their record, so cancelling an in-progress share from Downloads aborts the upload and cleans up the remote copy instead of leaving an orphaned link.
+- Made logout service reset safe before initialization or on repeated calls, and ensured credential storage is still cleared if service teardown throws during logout.
 
 ## [1.2.2] - 2026-12-18
 

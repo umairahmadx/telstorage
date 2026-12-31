@@ -94,8 +94,13 @@ class AuthService {
 
   Future<void> logout() async {
     _cachedEmail = null;
-    await ServiceLocator.instance.reset();
-    await _storage.deleteAll();
+    try {
+      await ServiceLocator.instance.reset();
+    } catch (e) {
+      AppLogger.w('Service reset during logout failed: $e', tag: 'AuthService');
+    } finally {
+      await _storage.deleteAll();
+    }
   }
 
   Future<String?> getToken() async =>

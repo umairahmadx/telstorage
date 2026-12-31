@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Used a sub-second video's actual duration for drag-scrub sensitivity instead of falling back to a 120-second scaling window, so short clips do not jump to the end on a small drag.
 - Stopped reclaiming a live backup run lease when the device clock moves backwards past its timestamp, treating future claim timestamps as active instead of stale.
 - Bounded Skia image decoding for portrait thumbnails to the 400px box on both axes before decoding, instead of limiting only width and allowing tall images to allocate oversized buffers.
 - Applied MP4/MOV FastStart projection to web uploads streamed from in-memory bytes, so non-faststart videos uploaded from the browser move their moov atom before mdat just like native uploads.

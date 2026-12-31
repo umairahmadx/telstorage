@@ -107,6 +107,17 @@ void main() {
     });
 
     test(
+        'TC-VFB-03b: sub-second videos use actual duration for drag sensitivity',
+        () {
+      final scrubber = VideoDragScrubber();
+      scrubber.start(const Duration(milliseconds: 100));
+
+      scrubber.update(250.0, 1000.0, const Duration(milliseconds: 800));
+      expect(scrubber.dragDelta, equals(const Duration(milliseconds: 200)));
+      expect(scrubber.dragTarget, equals(const Duration(milliseconds: 300)));
+    });
+
+    test(
         'TC-VFB-04: VideoBufferSyncController tracks mock in-flight bytes and megabytes',
         () {
       final controller = VideoBufferSyncController();

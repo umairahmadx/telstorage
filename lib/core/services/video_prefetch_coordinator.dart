@@ -232,6 +232,12 @@ class VideoPrefetchCoordinator {
         try {
           await inFlight.completionFuture;
         } catch (_) {}
+        if (session.isCancelled) break;
+        final available = await VideoChunkCacheManager.instance
+            .getCachedChunk(fileId, chunkIdx);
+        if (available == null || !available.existsSync()) {
+          session.inFlightOrCompleted.remove(chunkIdx);
+        }
         continue;
       }
 

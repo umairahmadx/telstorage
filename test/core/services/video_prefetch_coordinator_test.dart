@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:telstorage/core/models/chunk_info.dart';
 import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/services/app_cache_manager.dart';
+import 'package:telstorage/core/services/in_flight_chunk_registry.dart';
 import 'package:telstorage/core/services/telegram_rate_limiter.dart';
 import 'package:telstorage/core/services/video_chunk_cache_manager.dart';
 import 'package:telstorage/core/services/video_prefetch_coordinator.dart';
@@ -63,6 +64,7 @@ void main() {
     );
     cacheManager = VideoChunkCacheManager.instance;
     cacheManager.setBaseDirForTesting(tempDir);
+    InFlightChunkRegistry.instance.clearForTesting();
     coordinator = VideoPrefetchCoordinator(prefetchWindowSize: 2);
   });
 
@@ -275,6 +277,39 @@ void main() {
       expect(coordinator.getInFlightBytes(fileId), equals(0));
       expect(coordinator.getInFlightFractions(fileId), isEmpty);
       expect(notificationCount, equals(2));
+    });
+
+    test(
+        'TC-VPC-08: failed in-flight prefetch chunk is retried instead of skipped',
+        () async {
+      final record = createTestRecord(chunkCount: 4);
+      final chunkMap = createChunkMap(4);
+      final downloadedChunks = <int>[];
+      final blocked = InFlightChunkRegistry.instance.register(
+        record.fileId,
+        1,
+      );
+      coordinator.setDownloaderForTesting((rec, chunkIdx, priority) async {
+        downloadedChunks.add(chunkIdx);
+        return Uint8List.fromList([chunkIdx]);
+      });
+
+      coordinator.onChunkRequested(record, 0, chunkMap: chunkMap);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(downloadedChunks, isEmpty);
+
+      blocked.fail(StateError('chunk fetch failed'));
+      for (var i = 0; i < 100 && !downloadedChunks.contains(1); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await coordinator
+          .waitForWorkerForTesting(record.fileId)
+          ?.timeout(const Duration(seconds: 3));
+
+      expect(downloadedChunks, contains(1));
+      expect(downloadedChunks, contains(2));
+      final cached = await cacheManager.getCachedChunk(record.fileId, 1);
+      expect(cached, isNotNull);
     });
   });
 }

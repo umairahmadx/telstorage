@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Retried video prefetch chunks whose in-flight download task failed or was cancelled instead of marking them completed and skipping the rest of the lookahead window.
 - Kept orphaned files in place during storage reconciliation when their remote chunk metadata cannot be fetched, instead of purging their metadata message and leaving unenumerable chunks orphaned.
 - Removed the pending thumbnail cache file when an upload task completes, fails, is cancelled, or resets, instead of leaving orphaned thumbnails in the cache directory.
 - Recognized hidden dotfiles such as `.env` and `.gitignore` as text documents in the in-app viewer, even when their MIME type is generic octet-stream.

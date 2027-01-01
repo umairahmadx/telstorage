@@ -26,6 +26,15 @@ class DeviceFilePickerSheet extends StatefulWidget {
   /// Initial directory to browse (defaults to common storage root).
   final String? initialDirectory;
 
+  /// Test overrides for directory existence checks and listing.
+  @visibleForTesting
+  static Future<bool> Function(Directory directory)? directoryExistsOverride;
+
+  /// Test override for listing a directory's entities.
+  @visibleForTesting
+  static Future<List<FileSystemEntity>> Function(Directory directory)?
+      listDirectoryOverride;
+
   /// Constructs DeviceFilePickerSheet.
   const DeviceFilePickerSheet({
     super.key,
@@ -56,6 +65,7 @@ class _DeviceFilePickerSheetState extends State<DeviceFilePickerSheet> {
   late Directory _currentDir;
   final Set<String> _selectedFilePaths = {};
   List<FileSystemEntity> _entities = [];
+  int _loadGeneration = 0;
   bool _isLoading = true;
   String? _errorMessage;
   String _activeFilter = 'All';
@@ -101,17 +111,24 @@ class _DeviceFilePickerSheetState extends State<DeviceFilePickerSheet> {
   }
 
   Future<void> _loadDirectory(Directory dir) async {
+    final generation = ++_loadGeneration;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
     try {
-      if (!await dir.exists()) {
+      final exists =
+          await (DeviceFilePickerSheet.directoryExistsOverride?.call(dir) ??
+              dir.exists());
+      if (!exists) {
         throw FileSystemException('Directory does not exist', dir.path);
       }
 
-      final rawList = await dir.list(followLinks: false).toList();
+      final rawList =
+          await (DeviceFilePickerSheet.listDirectoryOverride?.call(dir) ??
+              dir.list(followLinks: false).toList());
+      if (!mounted || generation != _loadGeneration) return;
 
       rawList.sort((a, b) {
         if (a is Directory && b is! Directory) return -1;
@@ -122,20 +139,17 @@ class _DeviceFilePickerSheetState extends State<DeviceFilePickerSheet> {
             .compareTo(p.basename(b.path).toLowerCase());
       });
 
-      if (mounted) {
-        setState(() {
-          _currentDir = dir;
-          _entities = rawList;
-          _isLoading = false;
-        });
-      }
+      setState(() {
+        _currentDir = dir;
+        _entities = rawList;
+        _isLoading = false;
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _errorMessage = e.toString();
-        });
-      }
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = e.toString();
+      });
     }
   }
 

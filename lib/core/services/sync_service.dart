@@ -162,11 +162,16 @@ class SyncService {
                 tag: 'SyncService');
             continue;
           }
-          for (final file in _hive.filesInFolder(local.id).toList()) {
-            if (pendingProtectedFileIds.contains(file.fileId) ||
-                pendingDeletedFileIds.contains(file.fileId)) {
-              continue;
-            }
+          final files = _hive.filesInFolder(local.id);
+          if (files.any((file) =>
+              pendingProtectedFileIds.contains(file.fileId) ||
+              pendingDeletedFileIds.contains(file.fileId))) {
+            AppLogger.d(
+                'Preserving stale folder with pending files: ${local.name}',
+                tag: 'SyncService');
+            continue;
+          }
+          for (final file in files) {
             await _hive.deleteFile(file.fileId);
             removed++;
           }

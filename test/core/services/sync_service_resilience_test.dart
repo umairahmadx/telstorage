@@ -482,5 +482,68 @@ void main() {
       expect(hiveService.getFolder('folder_deleted_remote'), isNull);
       expect(hiveService.getFile('file_in_deleted_folder'), isNull);
     });
+
+    test(
+        'syncFromTelegram preserves stale folder while it holds a pending protected file',
+        () async {
+      final fakeMeta = AppMetadata(
+        owner: 'test@user.com',
+        storageUsedMb: 1.0,
+        totalFiles: 1,
+        metadataMessageId: 100,
+        folders: [],
+        categories: {},
+        folderPartitionsMap: {'root': 200},
+        lastSynced: DateTime.now(),
+      );
+      final metadataService = FakeMetadataService(
+        mockMeta: fakeMeta,
+        partitions: {
+          'root': FolderPartition(
+            folderId: 'root',
+            messageId: 200,
+            files: const [],
+          ),
+        },
+      );
+      await hiveService.saveFolder(FolderRecord(
+        id: 'folder_pending_files',
+        name: 'Pending Folder',
+        createdAt: DateTime.now(),
+      ));
+      await hiveService.saveFile(FileRecord(
+        fileId: 'file_pending_rename',
+        name: 'old_name.jpg',
+        folderId: 'folder_pending_files',
+        metadataMessageId: 1,
+        metadataFileId: 'meta_old',
+        sizeMb: 1.0,
+        mimeType: 'image/jpeg',
+        uploadedAt: DateTime.now(),
+        chunkCount: 1,
+        sha256Hash: 'hash',
+      ));
+      await pendingBox.put(
+        'pending_rename_in_stale_folder',
+        PendingAction(
+          id: 'pending_rename_in_stale_folder',
+          actionType: AppConstants.actionRenameFile,
+          payload: {
+            'fileId': 'file_pending_rename',
+            'name': 'new_name.jpg',
+          },
+          timestamp: DateTime.now(),
+        ),
+      );
+
+      final syncService = SyncService(metadataService, hiveService);
+      await syncService.syncFromTelegram();
+
+      expect(hiveService.getFolder('folder_pending_files'), isNotNull,
+          reason: 'Folder must stay while a pending file references it');
+      final file = hiveService.getFile('file_pending_rename');
+      expect(file, isNotNull);
+      expect(file!.folderId, equals('folder_pending_files'));
+    });
   });
 }

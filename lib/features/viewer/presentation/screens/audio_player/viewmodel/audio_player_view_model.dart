@@ -108,7 +108,8 @@ class AudioPlayerViewModel extends ChangeNotifier {
     try {
       _isBuffering = true;
       notifyListeners();
-      final source = await createPlayableMediaSource(
+      final source =
+          await (_mediaSourceLoaderOverride ?? createPlayableMediaSource)(
         track,
         onProgress: (_, __) {
           if (gen != _initGeneration) return;
@@ -126,16 +127,12 @@ class AudioPlayerViewModel extends ChangeNotifier {
 
       _cleanupPlayer();
 
-      final p = Player(
-        configuration: const PlayerConfiguration(
-          osc: false,
-          logLevel: MPVLogLevel.warn,
-        ),
-      );
+      final p = (_playerFactoryOverride ?? _createDefaultPlayer)();
       _player = p;
 
       _attachPlayerListeners();
 
+      await p.setVolume(_volume * 100.0);
       await p.setRate(_playbackSpeed);
       await p.open(source.media, play: true);
       if (gen != _initGeneration) {

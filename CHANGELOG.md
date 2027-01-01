@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Restored the selected volume whenever the audio player creates a new playback instance, so switching tracks no longer resets the volume.
 - Routed video and audio viewer playback by the shared categorized extension sets, so files such as `.m4v`, `.wmv`, `.ts`, `.mpeg`, `.wma`, `.aiff`, and `.alac` open in the right player even when their MIME type is missing or generic.
 - Ignored stale paginated media responses after switching albums in the device media picker, so an older album's page can no longer append its thumbnails into the newly selected album's grid or overwrite its paging state.
 - Controlled the Error & Diagnostic Logs search field with a text controller so tapping its clear button actually empties the visible input alongside resetting the log filter.

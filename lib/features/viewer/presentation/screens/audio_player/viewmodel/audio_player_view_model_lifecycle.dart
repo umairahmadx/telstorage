@@ -41,3 +41,10 @@ extension AudioPlayerViewModelLifecycle on AudioPlayerViewModel {
     unawaited(WakelockPlus.disable().catchError((_) {}));
   }
 }
+
+Player _createDefaultPlayer() => Player(
+      configuration: const PlayerConfiguration(
+        osc: false,
+        logLevel: MPVLogLevel.warn,
+      ),
+    );

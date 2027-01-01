@@ -6,8 +6,45 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:telstorage/core/models/file_record.dart';
+import 'package:telstorage/core/services/media_source_helper.dart';
 import 'package:telstorage/core/services/video_stream_server.dart';
 import 'package:telstorage/features/viewer/presentation/screens/audio_player/viewmodel/audio_player_view_model.dart';
+
+class _FakeAudioStreams extends Fake implements PlayerStream {
+  @override
+  Stream<Duration> get position => const Stream<Duration>.empty();
+  @override
+  Stream<Duration> get duration => const Stream<Duration>.empty();
+  @override
+  Stream<bool> get playing => const Stream<bool>.empty();
+  @override
+  Stream<bool> get buffering => const Stream<bool>.empty();
+  @override
+  Stream<Duration> get buffer => const Stream<Duration>.empty();
+  @override
+  Stream<bool> get completed => const Stream<bool>.empty();
+}
+
+class _RecordingPlayer extends Fake implements Player {
+  final _streams = _FakeAudioStreams();
+  final List<double> volumes = [];
+  final List<double> rates = [];
+
+  @override
+  PlayerStream get stream => _streams;
+
+  @override
+  Future<void> setVolume(double volume) async => volumes.add(volume);
+
+  @override
+  Future<void> setRate(double rate) async => rates.add(rate);
+
+  @override
+  Future<void> open(Playable playable, {bool play = true}) async {}
+
+  @override
+  Future<void> dispose() async {}
+}
 
 class _DisposablePlayer extends Fake implements Player {
   bool disposed = false;
@@ -28,6 +65,7 @@ void main() {
   });
 
   tearDown(() {
+    viewModel.setAudioLifecycleHooksForTesting();
     viewModel.dispose();
   });
 
@@ -221,6 +259,34 @@ void main() {
       viewModel.cleanupStalePlayerForTesting(active);
       expect(active.disposed, isTrue);
       expect(viewModel.player, isNull);
+    });
+
+    test('TC-AVM-09: newly created players restore the selected volume',
+        () async {
+      final players = <_RecordingPlayer>[];
+      final source = PlayableMediaSource(
+        media: Media('memory://track.mp3'),
+        registration: null,
+      );
+      viewModel.setAudioLifecycleHooksForTesting(
+        mediaSourceLoader: (file, {onProgress}) async => source,
+        playerFactory: () {
+          final player = _RecordingPlayer();
+          players.add(player);
+          return player;
+        },
+      );
+      viewModel.setVolume(0.5);
+
+      await viewModel.initialize([track1, track2], 0);
+      expect(players, hasLength(1));
+      expect(players.first.rates, contains(1.0));
+      expect(players.first.volumes, contains(50.0));
+
+      viewModel.setVolume(0.75);
+      await viewModel.nextTrack();
+      expect(players, hasLength(2));
+      expect(players.last.volumes, contains(75.0));
     });
   });
 }

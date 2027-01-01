@@ -5,9 +5,27 @@
 
 part of 'audio_player_view_model.dart';
 
+Future<PlayableMediaSource> Function(
+  FileRecord file, {
+  void Function(double progress, String status)? onProgress,
+})? _mediaSourceLoaderOverride;
+Player Function()? _playerFactoryOverride;
+
 /// Test-only helpers for [AudioPlayerViewModel].
 extension AudioPlayerViewModelTestHelpers on AudioPlayerViewModel {
   // -- Test Helpers -----------------------------------------------------------
+
+  /// Overrides playback dependencies so tests can verify player setup.
+  void setAudioLifecycleHooksForTesting({
+    Future<PlayableMediaSource> Function(
+      FileRecord file, {
+      void Function(double progress, String status)? onProgress,
+    })? mediaSourceLoader,
+    Player Function()? playerFactory,
+  }) {
+    _mediaSourceLoaderOverride = mediaSourceLoader;
+    _playerFactoryOverride = playerFactory;
+  }
 
   @visibleForTesting
   void setMockPositionForTesting(Duration pos) {

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Disposed the rasterized `ui.Image`, scaled picture, and vector picture after rendering SVG thumbnails, including when rendering fails, so repeatedly browsing SVG media no longer leaks native image memory.
 - Detected zero-based chunk metadata by the absence of an index equal to the chunk count instead of requiring index 1 to be missing, so multi-chunk videos with 0-based metadata stream instead of failing validation with a missing chunk error.
 - Reset the audio progress bar's drag state when a horizontal scrub gesture is cancelled, so playback timestamps and the thumb no longer stay frozen at the dragged position without seeking.
 - Re-downloaded completed browser downloads instead of reporting a missing local path, so tapping a finished web download in Transfers triggers the browser download again.

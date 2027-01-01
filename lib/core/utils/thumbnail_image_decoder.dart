@@ -115,51 +115,56 @@ class ThumbnailImageDecoder {
       final rawSvg = utf8.decode(bytes, allowMalformed: true);
       final PictureInfo pictureInfo =
           await vg.loadPicture(SvgStringLoader(rawSvg), null);
+      ui.Picture? scaledPicture;
+      ui.Image? rendered;
+      try {
+        final size = pictureInfo.size;
+        final double targetDim = maxDimension.toDouble();
 
-      final size = pictureInfo.size;
-      final double targetDim = maxDimension.toDouble();
+        final double originalW = size.width > 0 ? size.width : targetDim;
+        final double originalH = size.height > 0 ? size.height : targetDim;
 
-      final double originalW = size.width > 0 ? size.width : targetDim;
-      final double originalH = size.height > 0 ? size.height : targetDim;
+        // Calculate scale to fit inside 400x400 box preserving aspect ratio
+        final double scaleX = targetDim / originalW;
+        final double scaleY = targetDim / originalH;
+        final double scale = scaleX < scaleY ? scaleX : scaleY;
 
-      // Calculate scale to fit inside 400x400 box preserving aspect ratio
-      final double scaleX = targetDim / originalW;
-      final double scaleY = targetDim / originalH;
-      final double scale = scaleX < scaleY ? scaleX : scaleY;
+        final int targetW = (originalW * scale).round().clamp(1, maxDimension);
+        final int targetH = (originalH * scale).round().clamp(1, maxDimension);
 
-      final int targetW = (originalW * scale).round().clamp(1, maxDimension);
-      final int targetH = (originalH * scale).round().clamp(1, maxDimension);
+        final recorder = ui.PictureRecorder();
+        final canvas = ui.Canvas(recorder);
 
-      final recorder = ui.PictureRecorder();
-      final canvas = ui.Canvas(recorder);
+        // Dark neutral surface (AppColors.navy800) prevents harsh white boxes on dark theme
+        final bgPaint = ui.Paint()..color = AppColors.navy800;
+        canvas.drawRect(
+          ui.Rect.fromLTWH(0, 0, targetW.toDouble(), targetH.toDouble()),
+          bgPaint,
+        );
 
-      // Dark neutral surface (AppColors.navy800) prevents harsh white boxes on dark theme
-      final bgPaint = ui.Paint()..color = AppColors.navy800;
-      canvas.drawRect(
-        ui.Rect.fromLTWH(0, 0, targetW.toDouble(), targetH.toDouble()),
-        bgPaint,
-      );
+        final double dx = (targetW - (originalW * scale)) / 2;
+        final double dy = (targetH - (originalH * scale)) / 2;
+        canvas.translate(dx, dy);
+        canvas.scale(scale, scale);
+        canvas.drawPicture(pictureInfo.picture);
 
-      final double dx = (targetW - (originalW * scale)) / 2;
-      final double dy = (targetH - (originalH * scale)) / 2;
-      canvas.translate(dx, dy);
-      canvas.scale(scale, scale);
-      canvas.drawPicture(pictureInfo.picture);
+        scaledPicture = recorder.endRecording();
+        rendered = await scaledPicture.toImage(targetW, targetH);
 
-      final scaledPicture = recorder.endRecording();
-      final ui.Image rendered = await scaledPicture.toImage(targetW, targetH);
-      scaledPicture.dispose();
-      pictureInfo.picture.dispose();
-
-      final ByteData? byteData =
-          await rendered.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData != null) {
-        final decoded = img.decodeImage(byteData.buffer.asUint8List());
-        if (decoded != null) {
-          final encoded =
-              Uint8List.fromList(img.encodeJpg(decoded, quality: quality));
-          return ThumbnailGenerator.compressUnder50KB(encoded);
+        final ByteData? byteData =
+            await rendered.toByteData(format: ui.ImageByteFormat.png);
+        if (byteData != null) {
+          final decoded = img.decodeImage(byteData.buffer.asUint8List());
+          if (decoded != null) {
+            final encoded =
+                Uint8List.fromList(img.encodeJpg(decoded, quality: quality));
+            return ThumbnailGenerator.compressUnder50KB(encoded);
+          }
         }
+      } finally {
+        rendered?.dispose();
+        scaledPicture?.dispose();
+        pictureInfo.picture.dispose();
       }
     } catch (e) {
       AppLogger.d('SVG thumbnail rendering failed: $e',

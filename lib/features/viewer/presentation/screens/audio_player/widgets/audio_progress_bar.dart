@@ -113,7 +113,7 @@ class _AudioProgressBarState extends State<AudioProgressBar> {
             }
           },
           onHorizontalDragCancel: _cancelDrag,
-          onTapDown: (details) {
+          onTapUp: (details) {
             final box = context.findRenderObject() as RenderBox?;
             if (box != null && box.hasSize && box.size.width > 0) {
               final frac =

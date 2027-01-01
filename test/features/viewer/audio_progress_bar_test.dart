@@ -48,4 +48,69 @@ void main() {
     expect(seeks, isEmpty);
     expect(find.text('00:10'), findsOneWidget);
   });
+
+  testWidgets('holding before a drag does not seek until the drag ends',
+      (tester) async {
+    final seeks = <Duration>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 200,
+              child: AudioProgressBar(
+                position: const Duration(seconds: 10),
+                duration: const Duration(seconds: 100),
+                mergedBuffered: const [],
+                onSeek: seeks.add,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final rect = tester.getRect(find.byType(AudioProgressBar));
+    final gesture = await tester.startGesture(
+      Offset(rect.left + 40, rect.center.dy),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(seeks, isEmpty);
+
+    await gesture.moveTo(Offset(rect.right - 40, rect.center.dy));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+
+    expect(seeks, equals([const Duration(seconds: 80)]));
+  });
+
+  testWidgets('tapping the bar seeks to the tapped position', (tester) async {
+    final seeks = <Duration>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 200,
+              child: AudioProgressBar(
+                position: const Duration(seconds: 10),
+                duration: const Duration(seconds: 100),
+                mergedBuffered: const [],
+                onSeek: seeks.add,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final rect = tester.getRect(find.byType(AudioProgressBar));
+    await tester.tapAt(Offset(rect.left + 100, rect.center.dy));
+    await tester.pump();
+
+    expect(seeks, equals([const Duration(seconds: 50)]));
+  });
 }

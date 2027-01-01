@@ -3,6 +3,7 @@
  * Description: Regression tests for web-safe media and subtitle picker source resolution.
  */
 
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -69,9 +70,10 @@ void main() {
   });
 
   group('SubtitleService.resolvePickedSubtitleSource', () {
-    test('creates blob URL from bytes on web without touching path', () {
-      final bytes =
-          Uint8List.fromList('1\n00:00:01,000 --> 00:00:02,000\nHi'.codeUnits);
+    test('creates WebVTT blob URL from SRT bytes on web without touching path',
+        () {
+      const srt = '1\n00:00:01,000 --> 00:00:02,000\nHi';
+      final bytes = Uint8List.fromList(srt.codeUnits);
       final file = _ThrowingPathPlatformFile(
         name: 'movie.srt',
         size: bytes.length,
@@ -82,7 +84,7 @@ void main() {
         file,
         web: true,
         blobUrlFactory: (data, mime) {
-          expect(data, equals(bytes));
+          expect(utf8.decode(data), equals(SubtitleService.toWebVtt(srt)));
           expect(mime, equals('text/vtt'));
           return 'blob:subtitle';
         },

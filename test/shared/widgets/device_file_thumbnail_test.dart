@@ -135,5 +135,34 @@ void main() {
         equals(secondPng),
       );
     });
+
+    testWidgets(
+        'loads video thumbnails for extensions from the shared video category',
+        (tester) async {
+      final png = base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC');
+      DeviceFileThumbnail.videoThumbnailLoaderOverride = (path) async => png;
+      addTearDown(
+          () => DeviceFileThumbnail.videoThumbnailLoaderOverride = null);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: DeviceFileThumbnail(
+              filePath: '/tmp/clip.m4v',
+              fileName: 'clip.m4v',
+              icon: AppIcons.fileVideo,
+              iconColor: Colors.blue,
+              onOpen: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.byType(Image), findsOneWidget);
+    });
   });
 }

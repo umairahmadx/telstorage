@@ -11,6 +11,8 @@ import 'package:path/path.dart' as p;
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_colors_extension.dart';
 import '../../../../core/theme/app_icons.dart';
+import '../../../../core/utils/app_mime_helper.dart';
+import '../../../../core/utils/file_category_helper.dart';
 import '../../../../core/utils/file_opener_helper.dart';
 import '../../../../core/utils/storage_permission_helper.dart';
 import 'device_file_breadcrumbs.dart';
@@ -206,20 +208,12 @@ class _DeviceFilePickerSheetState extends State<DeviceFilePickerSheet> {
   }
 
   IconData _iconForFile(String filename) {
-    final ext = p.extension(filename).toLowerCase();
-    if (ext == '.pdf') return AppIcons.filePdf;
-    if (const {'.mp4', '.mkv', '.mov', '.webm', '.avi'}.contains(ext)) {
-      return AppIcons.fileVideo;
-    }
-    if (const {'.mp3', '.m4a', '.flac', '.wav', '.ogg', '.aac'}.contains(ext)) {
-      return AppIcons.fileAudio;
-    }
-    if (const {'.jpg', '.jpeg', '.png', '.gif', '.webp'}.contains(ext)) {
-      return AppIcons.fileImage;
-    }
-    if (const {'.zip', '.rar', '.7z', '.tar', '.gz'}.contains(ext)) {
-      return AppIcons.fileArchive;
-    }
+    final ext = p.extension(filename).toLowerCase().replaceFirst('.', '');
+    if (ext == 'pdf') return AppIcons.filePdf;
+    if (videoFileExtensions.contains(ext)) return AppIcons.fileVideo;
+    if (audioFileExtensions.contains(ext)) return AppIcons.fileAudio;
+    if (AppMimeHelper.isImageExtension(filename)) return AppIcons.fileImage;
+    if (archiveFileExtensions.contains(ext)) return AppIcons.fileArchive;
     return AppIcons.fileGeneric;
   }
 

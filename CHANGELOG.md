@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Classified device picker thumbnails and icons with the shared video, audio, image, and archive extension sets so formats like `.m4v`, `.wmv`, `.wma`, and `.aiff` display correctly.
 - Ignored stale directory listings in the device file picker when the user navigates back or to another folder before a slow load completes.
 - Restored active share expiry and download-limit metadata in the share sheet when an existing share URL is supplied.
 - Preserved stale local folders while they still contain files with pending sync actions, preventing orphaned files pointing at deleted folders.

@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import 'package:pdfx/pdfx.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_colors_extension.dart';
+import '../../../../core/utils/file_category_helper.dart';
 import '../../../../core/utils/thumbnail_helper_native.dart';
 
 /// Thumbnail component for local device files in the file picker.
@@ -77,8 +78,9 @@ class _DeviceFileThumbnailState extends State<DeviceFileThumbnail> {
   }
 
   bool get _isVideo {
-    final ext = p.extension(widget.fileName).toLowerCase();
-    return const {'.mp4', '.mov', '.mkv', '.webm', '.avi'}.contains(ext);
+    final ext =
+        p.extension(widget.fileName).toLowerCase().replaceFirst('.', '');
+    return videoFileExtensions.contains(ext);
   }
 
   bool get _isPdf {

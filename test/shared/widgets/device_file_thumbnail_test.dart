@@ -4,6 +4,10 @@
  * category icon fallbacks, and tap-to-open callback execution.
  */
 
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -80,6 +84,56 @@ void main() {
 
       expect(opened, isTrue,
           reason: 'Tapping thumbnail must trigger onOpen callback');
+    });
+
+    testWidgets(
+        'ignores a stale video thumbnail load after the file path changes',
+        (tester) async {
+      final firstLoad = Completer<Uint8List?>();
+      final secondLoad = Completer<Uint8List?>();
+      DeviceFileThumbnail.videoThumbnailLoaderOverride = (path) =>
+          path.endsWith('first.mp4') ? firstLoad.future : secondLoad.future;
+      addTearDown(
+          () => DeviceFileThumbnail.videoThumbnailLoaderOverride = null);
+
+      final firstPng = base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC');
+      final secondPng = base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC');
+
+      Widget buildThumbnail(String path, String name) => MaterialApp(
+            theme: AppTheme.dark(),
+            home: Scaffold(
+              body: DeviceFileThumbnail(
+                filePath: path,
+                fileName: name,
+                icon: AppIcons.fileVideo,
+                iconColor: Colors.blue,
+                onOpen: () {},
+              ),
+            ),
+          );
+
+      await tester.pumpWidget(buildThumbnail('/tmp/first.mp4', 'first.mp4'));
+      await tester.pump();
+      await tester.pumpWidget(buildThumbnail('/tmp/second.mp4', 'second.mp4'));
+      await tester.pump();
+
+      secondLoad.complete(secondPng);
+      await tester.pump();
+      await tester.pump();
+      expect(
+        (tester.widget<Image>(find.byType(Image)).image as MemoryImage).bytes,
+        equals(secondPng),
+      );
+
+      firstLoad.complete(firstPng);
+      await tester.pump();
+      await tester.pump();
+      expect(
+        (tester.widget<Image>(find.byType(Image)).image as MemoryImage).bytes,
+        equals(secondPng),
+      );
     });
   });
 }

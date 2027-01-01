@@ -90,8 +90,14 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     }
   }
 
-  /// Triggers local file opening via platform handler.
-  void _openFile(String? localPath, {String? mimeType, String? fileName}) {
+  /// Triggers local file opening via platform handler, or starts the download
+  /// again when no local path exists (for example browser downloads on web).
+  void _openFile(
+    String? localPath, {
+    String? mimeType,
+    String? fileName,
+    FileRecord? file,
+  }) {
     if (localPath != null && localPath.isNotEmpty) {
       FileOpenerHelper.openFile(
         context,
@@ -99,15 +105,26 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
         mimeType: mimeType,
         fileName: fileName,
       );
-    } else {
+      return;
+    }
+    if (file != null) {
+      context.read<TransferCubit>().enqueueDownload(file);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('File path not found on device.'),
+          content: Text('Starting download again…'),
           behavior: SnackBarBehavior.floating,
           duration: Duration(seconds: 2),
         ),
       );
+      return;
     }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('File path not found on device.'),
+        behavior: SnackBarBehavior.floating,
+        duration: Duration(seconds: 2),
+      ),
+    );
   }
 
   /// Copies share URL to clipboard.

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Re-downloaded completed browser downloads instead of reporting a missing local path, so tapping a finished web download in Transfers triggers the browser download again.
 - Converted SRT and ASS/SSA subtitles to WebVTT before handing them to the browser video player, so online and locally picked subtitles render in HTML5 `<track>` elements on web instead of being silently ignored.
 - Restored the app's portrait orientation lock when closing the video player, so exiting fullscreen playback no longer leaves Android and iOS free to auto-rotate.
 - Stopped an album backup rule from treating another album's folder-scoped ledger entry as already backed up on its first run before its destination folder is resolved, so shared album assets are uploaded instead of silently skipped.

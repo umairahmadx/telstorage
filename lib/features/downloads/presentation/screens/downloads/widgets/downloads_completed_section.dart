@@ -16,8 +16,12 @@ import '../viewmodel/downloads_view_model.dart';
 /// Renders completed download entries with file opening, sharing, and removal controls.
 class DownloadsCompletedSection extends StatelessWidget {
   final List<DownloadJob> completedDownloads;
-  final void Function(String? localPath, {String? mimeType, String? fileName})
-      onOpenFile;
+  final void Function(
+    String? localPath, {
+    String? mimeType,
+    String? fileName,
+    FileRecord? file,
+  }) onOpenFile;
   final void Function(DownloadJob job, FileRecord? file) onShareJob;
   final void Function(DownloadJob job) onDeleteJob;
 
@@ -65,6 +69,7 @@ class DownloadsCompletedSection extends StatelessWidget {
               job.localPath,
               mimeType: job.mimeType,
               fileName: job.name,
+              file: file,
             ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,

@@ -52,6 +52,13 @@ class _AudioProgressBarState extends State<AudioProgressBar> {
     widget.onSeek(Duration(milliseconds: targetMs));
   }
 
+  void _cancelDrag() {
+    if (!_isDragging) return;
+    setState(() {
+      _isDragging = false;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -105,6 +112,7 @@ class _AudioProgressBarState extends State<AudioProgressBar> {
               });
             }
           },
+          onHorizontalDragCancel: _cancelDrag,
           onTapDown: (details) {
             final box = context.findRenderObject() as RenderBox?;
             if (box != null && box.hasSize && box.size.width > 0) {
@@ -113,20 +121,24 @@ class _AudioProgressBarState extends State<AudioProgressBar> {
               _handleSeek(frac);
             }
           },
-          child: SizedBox(
-            height: 28,
-            child: Center(
-              child: CustomPaint(
-                size: const Size(double.infinity, 28),
-                painter: _ProgressBarPainter(
-                  progress: progress,
-                  totalDuration: widget.duration,
-                  mergedBuffered: widget.mergedBuffered,
-                  trackColor: colors.bgSurfaceInset,
-                  bufferColor: colors.accentPrimary.withValues(alpha: 0.28),
-                  progressColor: colors.accentPrimary,
-                  thumbColor: colors.textPrimary,
-                  isDragging: _isDragging,
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerCancel: (_) => _cancelDrag(),
+            child: SizedBox(
+              height: 28,
+              child: Center(
+                child: CustomPaint(
+                  size: const Size(double.infinity, 28),
+                  painter: _ProgressBarPainter(
+                    progress: progress,
+                    totalDuration: widget.duration,
+                    mergedBuffered: widget.mergedBuffered,
+                    trackColor: colors.bgSurfaceInset,
+                    bufferColor: colors.accentPrimary.withValues(alpha: 0.28),
+                    progressColor: colors.accentPrimary,
+                    thumbColor: colors.textPrimary,
+                    isDragging: _isDragging,
+                  ),
                 ),
               ),
             ),

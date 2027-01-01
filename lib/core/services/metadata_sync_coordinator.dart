@@ -7,6 +7,7 @@ import 'dart:async';
 import '../constants/app_constants.dart';
 import '../models/app_metadata.dart';
 import '../utils/app_logger.dart';
+import 'metadata_category.dart';
 import 'metadata_partition_service.dart';
 import 'metadata_service.dart';
 
@@ -242,7 +243,7 @@ class MetadataSyncCoordinator {
               .clamp(0.0, double.infinity);
           latestMeta.recentFiles.removeWhere((f) => f.fileId == rem.fileId);
 
-          final cat = _category(rem.mimeType);
+          final cat = metadataCategoryForMimeType(rem.mimeType);
           final catStat = latestMeta.categories[cat];
           if (catStat != null) {
             catStat.count = (catStat.count - 1).clamp(0, 999999);
@@ -309,7 +310,7 @@ class MetadataSyncCoordinator {
           latestMeta.storageUsedMb += (fileData['size_mb'] as num).toDouble();
 
           final mimeType = fileData['mime_type'] as String? ?? '';
-          final cat = _category(mimeType);
+          final cat = metadataCategoryForMimeType(mimeType);
           final catStat = latestMeta.categories.putIfAbsent(
             cat,
             () => CategoryStat(count: 0, sizeMb: 0.0),
@@ -451,18 +452,5 @@ class MetadataSyncCoordinator {
   /// Disposes the coordinator and releases all timers.
   void dispose() {
     cancel();
-  }
-
-  static String _category(String mimeType) {
-    if (mimeType.startsWith('image/')) return 'images';
-    if (mimeType.startsWith('video/')) return 'videos';
-    if (mimeType.startsWith('audio/')) return 'audio';
-    final isDoc = mimeType == 'application/pdf' ||
-        const ['document', 'text', 'sheet', 'presentation']
-            .any(mimeType.contains);
-    if (isDoc) return 'documents';
-    final isArchive =
-        const ['zip', 'compressed', 'tar', 'rar', '7z'].any(mimeType.contains);
-    return isArchive ? 'archives' : 'others';
   }
 }

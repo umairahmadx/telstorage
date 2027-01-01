@@ -151,8 +151,11 @@ abstract final class BrowserFilterHelper {
     final isDoc = mime == 'application/pdf' ||
         mime.contains('document') ||
         mime.contains('word') ||
+        mime.contains('excel') ||
         mime.contains('sheet') ||
         mime.contains('presentation') ||
+        mime.contains('powerpoint') ||
+        mime.contains('epub') ||
         mime.startsWith('text/') ||
         mime == 'application/rtf' ||
         const [
@@ -170,29 +173,31 @@ abstract final class BrowserFilterHelper {
           'ods',
           'odp',
           'md',
+          'epub',
         ].contains(ext);
 
-    final isArc = mime.contains('zip') ||
-        mime.contains('compressed') ||
-        mime.contains('tar') ||
-        mime.contains('rar') ||
-        mime.contains('7z') ||
-        mime == 'application/x-tar' ||
-        mime == 'application/x-7z-compressed' ||
-        mime == 'application/x-rar-compressed' ||
-        mime == 'application/x-bzip2' ||
-        mime == 'application/x-gzip' ||
-        const [
-          'zip',
-          'rar',
-          '7z',
-          'tar',
-          'gz',
-          'bz2',
-          'xz',
-          'iso',
-          'tgz',
-        ].contains(ext);
+    final isArc = !isDoc &&
+        (mime.contains('zip') ||
+            mime.contains('compressed') ||
+            mime.contains('tar') ||
+            mime.contains('rar') ||
+            mime.contains('7z') ||
+            mime == 'application/x-tar' ||
+            mime == 'application/x-7z-compressed' ||
+            mime == 'application/x-rar-compressed' ||
+            mime == 'application/x-bzip2' ||
+            mime == 'application/x-gzip' ||
+            const [
+              'zip',
+              'rar',
+              '7z',
+              'tar',
+              'gz',
+              'bz2',
+              'xz',
+              'iso',
+              'tgz',
+            ].contains(ext));
 
     return switch (category.toLowerCase()) {
       'image' || 'images' => isImg,

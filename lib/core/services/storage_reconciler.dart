@@ -11,6 +11,7 @@ import '../models/pending_action.dart';
 import '../utils/app_logger.dart';
 import '../utils/connectivity.dart';
 import 'hive_service.dart';
+import 'metadata_category.dart';
 import 'metadata_service.dart';
 import 'telegram_service.dart';
 
@@ -212,7 +213,8 @@ class StorageReconciler {
               spaceFreedMb += orphanSizeMb;
               cleanedFileNames.add(ref.name);
               partitionModified = true;
-              final catStat = appMeta.categories[_category(ref.mimeType ?? '')];
+              final catStat = appMeta
+                  .categories[metadataCategoryForMimeType(ref.mimeType ?? '')];
               if (catStat != null) {
                 catStat.count = (catStat.count - 1).clamp(0, 10000000);
                 catStat.sizeMb =
@@ -295,19 +297,5 @@ class StorageReconciler {
       );
       rethrow;
     }
-  }
-
-  /// Resolves the canonical metadata category bucket for [mimeType].
-  String _category(String mimeType) {
-    if (mimeType.startsWith('image/')) return 'images';
-    if (mimeType.startsWith('video/')) return 'videos';
-    if (mimeType.startsWith('audio/')) return 'audio';
-    final isDoc = mimeType == 'application/pdf' ||
-        const ['document', 'text', 'sheet', 'presentation']
-            .any(mimeType.contains);
-    if (isDoc) return 'documents';
-    final isArchive =
-        const ['zip', 'compressed', 'tar', 'rar', '7z'].any(mimeType.contains);
-    return isArchive ? 'archives' : 'others';
   }
 }

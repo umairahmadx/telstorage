@@ -5,14 +5,25 @@
 
 /// Returns the metadata category key for [mimeType].
 String metadataCategoryForMimeType(String mimeType) {
-  if (mimeType.startsWith('image/')) return 'images';
-  if (mimeType.startsWith('video/')) return 'videos';
-  if (mimeType.startsWith('audio/')) return 'audio';
-  final isDoc = mimeType == 'application/pdf' ||
-      const ['document', 'text', 'sheet', 'presentation']
-          .any(mimeType.contains);
+  final mime = mimeType.toLowerCase();
+  if (mime.startsWith('image/')) return 'images';
+  if (mime.startsWith('video/')) return 'videos';
+  if (mime.startsWith('audio/')) return 'audio';
+  final isDoc = mime == 'application/pdf' ||
+      mime.startsWith('text/') ||
+      const [
+        'document',
+        'word',
+        'excel',
+        'sheet',
+        'presentation',
+        'powerpoint',
+        'rtf',
+        'opendocument',
+        'epub',
+      ].any(mime.contains);
   if (isDoc) return 'documents';
   final isArchive =
-      const ['zip', 'compressed', 'tar', 'rar', '7z'].any(mimeType.contains);
+      const ['zip', 'compressed', 'tar', 'rar', '7z'].any(mime.contains);
   return isArchive ? 'archives' : 'others';
 }

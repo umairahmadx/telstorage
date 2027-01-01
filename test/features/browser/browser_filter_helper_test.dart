@@ -86,6 +86,17 @@ void main() {
     sha256Hash: 'hash5',
   );
 
+  final epubFile = FileRecord(
+    fileId: 'doc_epub',
+    name: 'book.epub',
+    metadataMessageId: 6,
+    sizeMb: 0.8,
+    mimeType: 'application/epub+zip',
+    uploadedAt: DateTime.now(),
+    chunkCount: 1,
+    sha256Hash: 'hash6',
+  );
+
   group('BrowserFilterHelper.matchesCategory Unit Tests', () {
     test('Image file matches image and images category filter', () {
       expect(
@@ -157,6 +168,18 @@ void main() {
           BrowserFilterHelper.matchesCategory(
               docFile, AppConstants.categoryArchives),
           isFalse);
+    });
+
+    test('EPUB matches document category and not archive category', () {
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              epubFile, AppConstants.categoryDocuments),
+          isTrue);
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              epubFile, AppConstants.categoryArchives),
+          isFalse);
+      expect(BrowserFilterHelper.matchesCategory(epubFile, 'docs'), isTrue);
     });
 
     test('Archive file matches archive and archives category filter', () {

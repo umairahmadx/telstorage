@@ -173,6 +173,8 @@ class VideoPlayerViewModel extends ChangeNotifier {
       _attachPlayerListeners();
       notifyListeners();
 
+      await p.setVolume(_volume * 100.0);
+      await p.setRate(_playbackSpeed);
       await p.open(source.media, play: true);
       if (gen != _initGeneration) {
         _cleanupStalePlayer(p);

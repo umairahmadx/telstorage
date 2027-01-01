@@ -58,6 +58,8 @@ class _BlockingPlatform extends Fake implements PlatformPlayer {
 class _BlockingPlayer extends Fake implements Player {
   final Completer<void> _gate = Completer<void>();
   final _FakePlayerStreams _streams = _FakePlayerStreams();
+  final List<double> volumes = [];
+  final List<double> rates = [];
   bool disposed = false;
 
   void release() {
@@ -69,6 +71,12 @@ class _BlockingPlayer extends Fake implements Player {
 
   @override
   PlayerStream get stream => _streams;
+
+  @override
+  Future<void> setVolume(double volume) async => volumes.add(volume);
+
+  @override
+  Future<void> setRate(double rate) async => rates.add(rate);
 
   @override
   Future<void> open(Playable playable, {bool play = true}) async {}
@@ -149,5 +157,30 @@ void main() {
     expect(viewModel.isInitialized, isTrue);
     expect(playerA.disposed, isTrue);
     expect(playerB.disposed, isFalse);
+  });
+
+  test('newly created player restores selected volume and playback speed',
+      () async {
+    final player = _BlockingPlayer();
+    final source = PlayableMediaSource(
+      media: Media('memory://test.mp4'),
+      registration: null,
+    );
+
+    viewModel.setVideoLifecycleHooksForTesting(
+      mediaSourceLoader: (file, {onProgress}) async => source,
+      playerFactory: () => player,
+      videoControllerFactory: (player, configuration) => _FakeVideoController(),
+    );
+    viewModel.setVolume(0.5);
+    await viewModel.setPlaybackSpeed(0.75);
+
+    final init = viewModel.initialize(record('video_volume'));
+    await _flushMicrotasks();
+    player.release();
+    await init;
+
+    expect(player.volumes, contains(50.0));
+    expect(player.rates, contains(0.75));
   });
 }

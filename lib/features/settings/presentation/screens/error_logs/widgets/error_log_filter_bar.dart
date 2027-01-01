@@ -8,7 +8,7 @@ import '../../../../../../core/models/error_log_record.dart';
 import '../../../../../../core/theme/app_theme.dart';
 
 /// Header widget providing search query input and severity filtering controls.
-class ErrorLogFilterBar extends StatelessWidget {
+class ErrorLogFilterBar extends StatefulWidget {
   /// Current active search keyword.
   final String searchQuery;
 
@@ -35,8 +35,45 @@ class ErrorLogFilterBar extends StatelessWidget {
   });
 
   @override
+  State<ErrorLogFilterBar> createState() => _ErrorLogFilterBarState();
+}
+
+class _ErrorLogFilterBarState extends State<ErrorLogFilterBar> {
+  late final TextEditingController _searchCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchCtrl = TextEditingController(text: widget.searchQuery);
+  }
+
+  @override
+  void didUpdateWidget(covariant ErrorLogFilterBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.searchQuery != _searchCtrl.text) {
+      _searchCtrl.value = TextEditingValue(
+        text: widget.searchQuery,
+        selection: TextSelection.collapsed(offset: widget.searchQuery.length),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _clearSearch() {
+    _searchCtrl.clear();
+    widget.onSearchChanged('');
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColorsExtension>()!;
+    final searchQuery = widget.searchQuery;
+    final counts = widget.counts;
 
     return Column(
       children: [
@@ -48,6 +85,7 @@ class ErrorLogFilterBar extends StatelessWidget {
             border: Border.all(color: colors.borderSubtle),
           ),
           child: TextField(
+            controller: _searchCtrl,
             style: TextStyle(color: colors.textPrimary, fontSize: 14),
             decoration: InputDecoration(
               hintText: 'Search errors, tags, stack traces...',
@@ -58,14 +96,14 @@ class ErrorLogFilterBar extends StatelessWidget {
                   ? IconButton(
                       icon: Icon(Icons.clear_rounded,
                           color: colors.textSecondary, size: 18),
-                      onPressed: () => onSearchChanged(''),
+                      onPressed: _clearSearch,
                     )
                   : null,
               border: InputBorder.none,
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             ),
-            onChanged: onSearchChanged,
+            onChanged: widget.onSearchChanged,
           ),
         ),
         const SizedBox(height: 12),
@@ -129,10 +167,10 @@ class ErrorLogFilterBar extends StatelessWidget {
     required int count,
     required Color activeColor,
   }) {
-    final isSelected = selectedLevel == level;
+    final isSelected = widget.selectedLevel == level;
 
     return GestureDetector(
-      onTap: () => onLevelSelected(level),
+      onTap: () => widget.onLevelSelected(level),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(

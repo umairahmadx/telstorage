@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Resolved accurate streaming and web media MIME types for every categorized audio and video extension so browsers and loopback playback receive the right content type.
 - Prevented stale device-file video thumbnail loads from overwriting the thumbnail displayed for a newly recycled file row.
 - Restored selected volume and playback speed for each newly created video player instance so playback preferences persist across video loads.
 - Restored the selected volume whenever the audio player creates a new playback instance, so switching tracks no longer resets the volume.

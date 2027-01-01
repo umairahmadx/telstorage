@@ -52,6 +52,43 @@ const Set<String> audioFileExtensions = {
   'alac',
 };
 
+/// Concrete MIME types for supported audio extensions.
+const Map<String, String> audioMimeTypes = {
+  'mp3': 'audio/mpeg',
+  'wav': 'audio/wav',
+  'flac': 'audio/flac',
+  'm4a': 'audio/mp4',
+  'ogg': 'audio/ogg',
+  'oga': 'audio/ogg',
+  'opus': 'audio/ogg',
+  'aac': 'audio/mp4',
+  'wma': 'audio/x-ms-wma',
+  'aiff': 'audio/aiff',
+  'alac': 'audio/mp4',
+};
+
+/// Concrete MIME types for supported video extensions.
+const Map<String, String> videoMimeTypes = {
+  'mp4': 'video/mp4',
+  'mkv': 'video/x-matroska',
+  'mov': 'video/quicktime',
+  'avi': 'video/x-msvideo',
+  'webm': 'video/webm',
+  'flv': 'video/x-flv',
+  'wmv': 'video/x-ms-wmv',
+  'm4v': 'video/mp4',
+  '3gp': 'video/3gpp',
+  'ts': 'video/mp2t',
+  'mpeg': 'video/mpeg',
+  'mpg': 'video/mpeg',
+};
+
+/// Resolves a concrete audio/video MIME type from [filename], or null.
+String? mediaMimeTypeForFilename(String filename) {
+  final ext = p.extension(filename).toLowerCase().replaceFirst('.', '');
+  return audioMimeTypes[ext] ?? videoMimeTypes[ext];
+}
+
 /// Document extensions routed to the documents download folder and category filter.
 const Set<String> documentFileExtensions = {
   'pdf',

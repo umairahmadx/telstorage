@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Showed a retryable error state in the device media picker instead of an infinite spinner when permission, album listing, or album loading fails.
 - Deferred audio progress-bar seeking to tap-up so touching down before a drag no longer jumps playback or emits a stray seek.
 - Classified device picker thumbnails and icons with the shared video, audio, image, and archive extension sets so formats like `.m4v`, `.wmv`, `.wma`, and `.aiff` display correctly.
 - Ignored stale directory listings in the device file picker when the user navigates back or to another folder before a slow load completes.

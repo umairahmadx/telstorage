@@ -186,7 +186,8 @@ class ChunkMetadataParser {
       chunkMap[chunk.index] = chunk;
     }
 
-    final isZeroBased = !chunkMap.containsKey(1) && chunkMap.containsKey(0);
+    final isZeroBased =
+        chunkMap.containsKey(0) && !chunkMap.containsKey(chunkMap.length);
     final expectedCount = chunkCount > 0 ? chunkCount : rawChunks.length;
     final startIndex = isZeroBased ? 0 : 1;
     final endIndex = isZeroBased ? expectedCount - 1 : expectedCount;

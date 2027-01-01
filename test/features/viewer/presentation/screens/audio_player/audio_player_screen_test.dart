@@ -66,6 +66,22 @@ void main() {
 
       expect(AudioPlayerScreen.isAudioRecord(videoFile), isFalse);
     });
+
+    test('TC-APS-01b: recognizes additional audio extensions without MIME', () {
+      for (final ext in ['wma', 'aiff', 'alac']) {
+        final file = FileRecord(
+          fileId: 'aud_ext_$ext',
+          name: 'track.$ext',
+          metadataMessageId: 205,
+          sizeMb: 3.0,
+          mimeType: 'application/octet-stream',
+          uploadedAt: DateTime.now(),
+          chunkCount: 1,
+          sha256Hash: 'hash_$ext',
+        );
+        expect(AudioPlayerScreen.isAudioRecord(file), isTrue);
+      }
+    });
   });
 
   group('AudioPlayerScreen Widget Tests', () {

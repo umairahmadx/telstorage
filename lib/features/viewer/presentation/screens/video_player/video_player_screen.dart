@@ -11,6 +11,7 @@ import '../../../../../../core/models/file_record.dart';
 import '../../../../../../core/services/device_hardware_service.dart';
 import '../../../../../../core/services/service_locator.dart';
 import '../../../../../../core/theme/app_theme.dart';
+import '../../../../../../core/utils/file_category_helper.dart';
 import '../../../../../../shared/widgets/dialogs/app_dialogs.dart';
 import '../../../../../../shared/widgets/thumbnail_widget.dart';
 import '../../utils/viewer_file_actions.dart';
@@ -75,13 +76,9 @@ class VideoPlayerScreen extends StatefulWidget {
     final mime = file.mimeType.toLowerCase();
     if (mime.startsWith('video/')) return true;
     final name = file.name.toLowerCase();
-    return name.endsWith('.mp4') ||
-        name.endsWith('.mkv') ||
-        name.endsWith('.webm') ||
-        name.endsWith('.mov') ||
-        name.endsWith('.avi') ||
-        name.endsWith('.3gp') ||
-        name.endsWith('.flv');
+    final dot = name.lastIndexOf('.');
+    if (dot < 0) return false;
+    return videoFileExtensions.contains(name.substring(dot + 1));
   }
 
   @override

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fixed media picker Select All state to check actual asset selection in the current album so selections carried across album switches are handled correctly.
 - Showed a retryable error state in the device media picker instead of an infinite spinner when permission, album listing, or album loading fails.
 - Deferred audio progress-bar seeking to tap-up so touching down before a drag no longer jumps playback or emits a stray seek.
 - Classified device picker thumbnails and icons with the shared video, audio, image, and archive extension sets so formats like `.m4v`, `.wmv`, `.wma`, and `.aiff` display correctly.

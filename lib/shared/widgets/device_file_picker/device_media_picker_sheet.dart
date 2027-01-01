@@ -194,14 +194,17 @@ class _DeviceMediaPickerSheetState extends State<DeviceMediaPickerSheet> {
     });
   }
 
+  bool get _allCurrentSelected =>
+      _assets.isNotEmpty && _assets.every(_selectedAssets.contains);
+
   void _toggleSelectAll() {
     HapticFeedback.lightImpact();
     setState(() {
-      if (_selectedAssets.length == _assets.length) {
-        _selectedAssets.clear();
+      if (_allCurrentSelected) {
+        _selectedAssets.removeWhere(_assets.contains);
       } else {
-        _selectedAssets.clear();
-        _selectedAssets.addAll(_assets);
+        _selectedAssets
+            .addAll(_assets.where((a) => !_selectedAssets.contains(a)));
       }
     });
   }
@@ -298,8 +301,7 @@ class _DeviceMediaPickerSheetState extends State<DeviceMediaPickerSheet> {
           // Batch Action Bottom Bar
           DevicePickerBottomBar(
             selectedCount: _selectedAssets.length,
-            isAllSelected:
-                _assets.isNotEmpty && _selectedAssets.length == _assets.length,
+            isAllSelected: _allCurrentSelected,
             onToggleSelectAll: _toggleSelectAll,
             onSubmit: () => Navigator.pop(context, _selectedAssets),
           ),

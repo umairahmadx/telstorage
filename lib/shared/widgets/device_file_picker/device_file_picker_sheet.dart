@@ -250,150 +250,154 @@ class _DeviceFilePickerSheetState extends State<DeviceFilePickerSheet> {
         if (didPop) return;
         _handleBack();
       },
-      child: Container(
-        height: sheetHeight,
-        decoration: BoxDecoration(
-          color: colors?.bgPrimary ?? Colors.black,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        child: Column(
-          children: [
-            // Drag handle
-            Container(
-              margin: const EdgeInsets.only(top: 10, bottom: 4),
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: colors?.borderSubtle ?? Colors.white24,
-                borderRadius: BorderRadius.circular(2),
+      child: Material(
+        color: colors?.bgPrimary ?? Colors.black,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          height: sheetHeight,
+          child: Column(
+            children: [
+              // Drag handle
+              Container(
+                margin: const EdgeInsets.only(top: 10, bottom: 4),
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: colors?.borderSubtle ?? Colors.white24,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-            // Header Bar
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                children: [
-                  Material(
-                    color: Colors.transparent,
-                    shape: const CircleBorder(),
-                    clipBehavior: Clip.antiAlias,
-                    child: IconButton(
-                      icon: Icon(
-                        AppIcons.back,
-                        color: _canGoBack
-                            ? (colors?.textPrimary ?? Colors.white)
-                            : (colors?.textTertiary ?? Colors.white38),
-                        size: 20,
+              // Header Bar
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Row(
+                  children: [
+                    Material(
+                      color: Colors.transparent,
+                      shape: const CircleBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      child: IconButton(
+                        icon: Icon(
+                          AppIcons.back,
+                          color: _canGoBack
+                              ? (colors?.textPrimary ?? Colors.white)
+                              : (colors?.textTertiary ?? Colors.white38),
+                          size: 20,
+                        ),
+                        tooltip: 'Previous',
+                        onPressed: _handleBack,
                       ),
-                      tooltip: 'Previous',
-                      onPressed: _handleBack,
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Container(
-                      height: 38,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: colors?.bgSurfaceInset ?? Colors.white10,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            AppIcons.search,
-                            size: 16,
-                            color: colors?.textSecondary ?? Colors.white54,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              controller: _searchController,
-                              style: TextStyle(
-                                color: colors?.textPrimary ?? Colors.white,
-                                fontSize: 13,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: 'Search files in folder...',
-                                hintStyle: TextStyle(
-                                  color: colors?.textTertiary ?? Colors.white38,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Container(
+                        height: 38,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: colors?.bgSurfaceInset ?? Colors.white10,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              AppIcons.search,
+                              size: 16,
+                              color: colors?.textSecondary ?? Colors.white54,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: _searchController,
+                                style: TextStyle(
+                                  color: colors?.textPrimary ?? Colors.white,
                                   fontSize: 13,
                                 ),
-                                border: InputBorder.none,
-                                isDense: true,
-                                contentPadding: EdgeInsets.zero,
-                              ),
-                              onChanged: (val) {
-                                setState(() => _searchQuery = val);
-                              },
-                            ),
-                          ),
-                          if (_searchQuery.isNotEmpty)
-                            GestureDetector(
-                              onTap: () {
-                                _searchController.clear();
-                                setState(() => _searchQuery = '');
-                              },
-                              child: Icon(
-                                AppIcons.close,
-                                size: 14,
-                                color: colors?.textSecondary,
+                                decoration: InputDecoration(
+                                  hintText: 'Search files in folder...',
+                                  hintStyle: TextStyle(
+                                    color:
+                                        colors?.textTertiary ?? Colors.white38,
+                                    fontSize: 13,
+                                  ),
+                                  border: InputBorder.none,
+                                  isDense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                ),
+                                onChanged: (val) {
+                                  setState(() => _searchQuery = val);
+                                },
                               ),
                             ),
-                        ],
+                            if (_searchQuery.isNotEmpty)
+                              GestureDetector(
+                                onTap: () {
+                                  _searchController.clear();
+                                  setState(() => _searchQuery = '');
+                                },
+                                child: Icon(
+                                  AppIcons.close,
+                                  size: 14,
+                                  color: colors?.textSecondary,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Material(
-                    color: Colors.transparent,
-                    shape: const CircleBorder(),
-                    clipBehavior: Clip.antiAlias,
-                    child: IconButton(
-                      icon: Icon(AppIcons.close, color: colors?.textSecondary),
-                      onPressed: () => Navigator.pop(context),
+                    const SizedBox(width: 8),
+                    Material(
+                      color: Colors.transparent,
+                      shape: const CircleBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      child: IconButton(
+                        icon:
+                            Icon(AppIcons.close, color: colors?.textSecondary),
+                        onPressed: () => Navigator.pop(context),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            // Breadcrumb Navigation
-            DeviceFileBreadcrumbs(
-              currentPath: _currentDir.path,
-              rootPath: _rootDirectory,
-              onNavigate: (path) => _navigateTo(Directory(path)),
-            ),
-            const SizedBox(height: 6),
-            // Category Filter Tabs
-            DeviceFileFilterTabs(
-              activeFilter: _activeFilter,
-              onFilterChanged: (filter) {
-                setState(() => _activeFilter = filter);
-              },
-            ),
-            const SizedBox(height: 6),
-            const Divider(height: 1, thickness: 1),
-            // File & Directory List
-            Expanded(
-              child: _buildEntityList(visibleEntities, colors),
-            ),
-            // Batch Action Bottom Bar
-            DevicePickerBottomBar(
-              selectedCount: _selectedFilePaths.length,
-              totalBytes: _calculateSelectedBytes(),
-              isAllSelected: visibleFiles.isNotEmpty &&
-                  visibleFiles
-                      .every((f) => _selectedFilePaths.contains(f.path)),
-              onToggleSelectAll: () => _toggleSelectAll(visibleFiles),
-              onSubmit: () {
-                final selectedFiles = _selectedFilePaths
-                    .map((p) => File(p))
-                    .where((f) => f.existsSync())
-                    .toList();
-                Navigator.pop(context, selectedFiles);
-              },
-            ),
-          ],
+              // Breadcrumb Navigation
+              DeviceFileBreadcrumbs(
+                currentPath: _currentDir.path,
+                rootPath: _rootDirectory,
+                onNavigate: (path) => _navigateTo(Directory(path)),
+              ),
+              const SizedBox(height: 6),
+              // Category Filter Tabs
+              DeviceFileFilterTabs(
+                activeFilter: _activeFilter,
+                onFilterChanged: (filter) {
+                  setState(() => _activeFilter = filter);
+                },
+              ),
+              const SizedBox(height: 6),
+              const Divider(height: 1, thickness: 1),
+              // File & Directory List
+              Expanded(
+                child: _buildEntityList(visibleEntities, colors),
+              ),
+              // Batch Action Bottom Bar
+              DevicePickerBottomBar(
+                selectedCount: _selectedFilePaths.length,
+                totalBytes: _calculateSelectedBytes(),
+                isAllSelected: visibleFiles.isNotEmpty &&
+                    visibleFiles
+                        .every((f) => _selectedFilePaths.contains(f.path)),
+                onToggleSelectAll: () => _toggleSelectAll(visibleFiles),
+                onSubmit: () {
+                  final selectedFiles = _selectedFilePaths
+                      .map((p) => File(p))
+                      .where((f) => f.existsSync())
+                      .toList();
+                  Navigator.pop(context, selectedFiles);
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );

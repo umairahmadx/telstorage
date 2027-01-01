@@ -26,6 +26,12 @@ import 'widgets/video_player_top_bar.dart';
 import 'widgets/video_progress_bar.dart';
 import 'widgets/video_speed_dialog.dart';
 
+/// Portrait orientations the rest of the app locks to outside playback.
+const _appPortraitOrientations = [
+  DeviceOrientation.portraitUp,
+  DeviceOrientation.portraitDown,
+];
+
 /// Fullscreen video player screen supporting on-demand streaming and fast seeking.
 class VideoPlayerScreen extends StatefulWidget {
   final List<FileRecord> videos;
@@ -130,12 +136,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   @override
   void dispose() {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    SystemChrome.setPreferredOrientations([
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.portraitDown,
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
+    SystemChrome.setPreferredOrientations(_appPortraitOrientations);
     if (ServiceLocator.instance.isInitialized) {
       ServiceLocator.instance.thumbnailRepository.resumeDownloads();
     }
@@ -224,7 +225,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       file: _videos[_currentIndex],
     );
     if (!mounted || !deleted) return;
-    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    SystemChrome.setPreferredOrientations(_appPortraitOrientations);
     Navigator.of(context).pop();
   }
 
@@ -236,12 +237,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     return PopScope(
       canPop: true,
       onPopInvokedWithResult: (didPop, _) {
-        SystemChrome.setPreferredOrientations([
-          DeviceOrientation.portraitUp,
-          DeviceOrientation.portraitDown,
-          DeviceOrientation.landscapeLeft,
-          DeviceOrientation.landscapeRight,
-        ]);
+        SystemChrome.setPreferredOrientations(_appPortraitOrientations);
       },
       child: Scaffold(
         backgroundColor: Colors.black,
@@ -279,12 +275,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   totalCount: _videos.length,
                   isVisible: _viewModel.areControlsVisible,
                   onBack: () {
-                    SystemChrome.setPreferredOrientations([
-                      DeviceOrientation.portraitUp,
-                      DeviceOrientation.portraitDown,
-                      DeviceOrientation.landscapeLeft,
-                      DeviceOrientation.landscapeRight,
-                    ]);
+                    SystemChrome.setPreferredOrientations(
+                        _appPortraitOrientations);
                     Navigator.of(context).pop();
                   },
                   onSave: _handleSave,

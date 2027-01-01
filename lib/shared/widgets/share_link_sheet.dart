@@ -49,6 +49,7 @@ class ShareLinkSheet extends StatefulWidget {
 class _ShareLinkSheetState extends State<ShareLinkSheet> {
   bool _setPassword = false;
   int _expiryDays = 7;
+  int? _activeExpiryDays = 7;
   int? _maxDownloads;
   final _passCtrl = TextEditingController();
   final _slugCtrl = TextEditingController();
@@ -68,12 +69,7 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
   }
 
   void _checkExistingShare() {
-    if (widget.shareUrl != null && widget.shareUrl!.isNotEmpty) {
-      _effectiveShareUrl = widget.shareUrl;
-      _hasActiveShare = true;
-      return;
-    }
-
+    final providedUrl = widget.shareUrl;
     try {
       if (ServiceLocator.instance.isInitialized) {
         final existing = ServiceLocator.instance.webShareQueue
@@ -84,21 +80,30 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
               existing.shareUrl!.isNotEmpty) {
             _effectiveShareUrl = existing.shareUrl;
             _hasActiveShare = true;
-            _expiryDays = existing.expiryDays ?? 7;
+            _activeExpiryDays = existing.expiryDays;
+            _expiryDays = existing.expiryDays ?? _expiryDays;
             _maxDownloads = existing.maxDownloads;
-          } else if (existing.isUploading ||
-              existing.isDownloading ||
-              existing.isQueued) {
+            return;
+          } else if ((providedUrl == null || providedUrl.isEmpty) &&
+              (existing.isUploading ||
+                  existing.isDownloading ||
+                  existing.isQueued)) {
             _isInProgress = true;
             _progress = existing.progress;
             _currentStage = existing.status == 'uploading'
                 ? 'Streaming to storage.to…'
                 : 'Preparing file…';
             _startProgressPolling();
+            return;
           }
         }
       }
     } catch (_) {}
+    if (providedUrl != null && providedUrl.isNotEmpty) {
+      _effectiveShareUrl = providedUrl;
+      _hasActiveShare = true;
+      _activeExpiryDays = null;
+    }
   }
 
   void _startProgressPolling() {
@@ -130,6 +135,7 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
             _isInProgress = false;
             _hasActiveShare = true;
             _effectiveShareUrl = job.shareUrl;
+            _activeExpiryDays = job.expiryDays;
             _expiryDays = job.expiryDays ?? _expiryDays;
             _maxDownloads = job.maxDownloads ?? _maxDownloads;
           });
@@ -423,7 +429,7 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
               ShareLinkActiveActions(
                 shareUrl: _effectiveShareUrl!,
                 title: widget.file.name,
-                expiryDays: _expiryDays,
+                expiryDays: _activeExpiryDays,
                 maxDownloads: _maxDownloads,
                 onCopy: () => _handleCopyExistingLink(context, colors),
                 onShare: _handleNativeShare,

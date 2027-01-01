@@ -324,5 +324,48 @@ void main() {
       await tester.pump();
       expect(capturedMaxDownloads, isNull);
     });
+
+    testWidgets(
+        'TC-08: hydrates active share metadata even when shareUrl is provided',
+        (tester) async {
+      final job = WebShareJob(
+        fileId: testFile.fileId,
+        name: testFile.name,
+        mimeType: testFile.mimeType,
+        sizeMb: testFile.sizeMb,
+        progress: 1.0,
+        status: 'completed',
+        shareUrl: 'https://storage.to/v/existing-link',
+        maxDownloads: 5,
+        completedAt: DateTime.now(),
+        addedAt: DateTime.now(),
+      );
+      final queue = _FakeWebShareQueue()..job = job;
+      ServiceLocator.instance.setWebShareQueueForTesting(queue);
+      ServiceLocator.instance.setInitializedForTesting(true);
+      addTearDown(
+        () => ServiceLocator.instance.setInitializedForTesting(false),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: ShareLinkSheet(
+              file: testFile,
+              shareUrl: job.shareUrl,
+              onGenerateLink: (_, __, ___, ____) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Active for 7 days'), findsNothing);
+      expect(find.textContaining('Active for'), findsNothing);
+      expect(find.text('Max: 5 downloads'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 100));
+    });
   });
 }

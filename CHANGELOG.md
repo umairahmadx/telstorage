@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Restored active share expiry and download-limit metadata in the share sheet when an existing share URL is supplied.
 - Preserved stale local folders while they still contain files with pending sync actions, preventing orphaned files pointing at deleted folders.
 - Resolved accurate streaming and web media MIME types for every categorized audio and video extension so browsers and loopback playback receive the right content type.
 - Prevented stale device-file video thumbnail loads from overwriting the thumbnail displayed for a newly recycled file row.

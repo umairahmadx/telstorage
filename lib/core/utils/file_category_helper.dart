@@ -1,63 +1,83 @@
 /*
  * File: file_category_helper.dart
- * Description: Component and logic definition for file_category_helper.dart in TelStorage.
+ * Description: Shared extension sets and download-folder category resolution for TelStorage files.
  */
 
 import 'package:path/path.dart' as p;
 
 import 'app_mime_helper.dart';
 
+/// Video extensions routed to the video download folder and category filter.
+const Set<String> videoFileExtensions = {
+  'mp4',
+  'mkv',
+  'mov',
+  'avi',
+  'webm',
+  'flv',
+  'wmv',
+  'm4v',
+  '3gp',
+  'ts',
+  'mpeg',
+  'mpg',
+};
+
+/// Archive extensions routed to the zip download folder and category filter.
+const Set<String> archiveFileExtensions = {
+  'zip',
+  'rar',
+  '7z',
+  'tar',
+  'gz',
+  'bz2',
+  'xz',
+  'iso',
+  'tgz',
+  '001',
+};
+
+/// Audio extensions routed to the audio download folder and category filter.
+const Set<String> audioFileExtensions = {
+  'mp3',
+  'wav',
+  'flac',
+  'm4a',
+  'ogg',
+  'oga',
+  'opus',
+  'aac',
+  'wma',
+  'aiff',
+  'alac',
+};
+
+/// Document extensions routed to the documents download folder and category filter.
+const Set<String> documentFileExtensions = {
+  'pdf',
+  'doc',
+  'docx',
+  'xls',
+  'xlsx',
+  'ppt',
+  'pptx',
+  'txt',
+  'csv',
+  'epub',
+  'rtf',
+  'odt',
+  'ods',
+  'odp',
+  'md',
+};
+
 /// Determines the TelStorage subfolder category name based on file extension.
 String getSubfolderForExtension(String filename) {
   if (AppMimeHelper.isImageExtension(filename)) return 'photo';
   final ext = p.extension(filename).toLowerCase().replaceFirst('.', '');
-  switch (ext) {
-    // Videos
-    case 'mp4':
-    case 'mkv':
-    case 'mov':
-    case 'avi':
-    case 'webm':
-    case 'flv':
-    case 'm4v':
-    case '3gp':
-      return 'video';
-
-    // Zips / Archives
-    case 'zip':
-    case 'rar':
-    case '7z':
-    case 'tar':
-    case 'gz':
-    case 'bz2':
-    case 'xz':
-      return 'zip';
-
-    // Audios / Music
-    case 'mp3':
-    case 'wav':
-    case 'flac':
-    case 'm4a':
-    case 'ogg':
-    case 'oga':
-    case 'opus':
-    case 'aac':
-      return 'audio';
-
-    // Documents
-    case 'pdf':
-    case 'doc':
-    case 'docx':
-    case 'xls':
-    case 'xlsx':
-    case 'ppt':
-    case 'pptx':
-    case 'txt':
-    case 'csv':
-    case 'epub':
-      return 'documents';
-
-    default:
-      return 'others';
-  }
+  if (videoFileExtensions.contains(ext)) return 'video';
+  if (archiveFileExtensions.contains(ext)) return 'zip';
+  if (audioFileExtensions.contains(ext)) return 'audio';
+  if (documentFileExtensions.contains(ext)) return 'documents';
+  return 'others';
 }

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Shared the video, audio, document, and archive extension sets between download folder routing, browser category filtering, and device picker filters, so files such as `.wmv`, `.wma`, `.rtf`, `.odt`, `.iso`, and `.001` archives land in the right TelStorage folder instead of `others` and stay visible under the matching filter.
 - Classified legacy Office files (`.doc`, `.xls`, `.ppt`), RTF, and EPUB consistently as documents in remote metadata categories and browser filtering, instead of counting them under "others" or "archives"; metadata sync and storage reconciliation now share the same category helper.
 - Disposed the rasterized `ui.Image`, scaled picture, and vector picture after rendering SVG thumbnails, including when rendering fails, so repeatedly browsing SVG media no longer leaks native image memory.
 - Detected zero-based chunk metadata by the absence of an index equal to the chunk count instead of requiring index 1 to be missing, so multi-chunk videos with 0-based metadata stream instead of failing validation with a missing chunk error.

@@ -6,6 +6,7 @@
 import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/models/folder_record.dart';
 import 'package:telstorage/core/utils/app_mime_helper.dart';
+import 'package:telstorage/core/utils/file_category_helper.dart';
 import 'package:telstorage/features/storage/domain/repositories/storage_repository_contract.dart';
 import 'package:telstorage/features/storage/data/repositories/storage_repository.dart';
 import 'browser_event.dart';
@@ -120,33 +121,11 @@ abstract final class BrowserFilterHelper {
     final isImg = mime.startsWith('image/') ||
         AppMimeHelper.allImageExtensions.contains(ext);
 
-    final isVid = mime.startsWith('video/') ||
-        const [
-          'mp4',
-          'mkv',
-          'mov',
-          'avi',
-          'webm',
-          'flv',
-          'wmv',
-          'm4v',
-          '3gp',
-          'ts',
-        ].contains(ext);
+    final isVid =
+        mime.startsWith('video/') || videoFileExtensions.contains(ext);
 
-    final isAud = mime.startsWith('audio/') ||
-        const [
-          'mp3',
-          'wav',
-          'ogg',
-          'm4a',
-          'flac',
-          'aac',
-          'opus',
-          'wma',
-          'aiff',
-          'alac',
-        ].contains(ext);
+    final isAud =
+        mime.startsWith('audio/') || audioFileExtensions.contains(ext);
 
     final isDoc = mime == 'application/pdf' ||
         mime.contains('document') ||
@@ -158,23 +137,7 @@ abstract final class BrowserFilterHelper {
         mime.contains('epub') ||
         mime.startsWith('text/') ||
         mime == 'application/rtf' ||
-        const [
-          'pdf',
-          'doc',
-          'docx',
-          'txt',
-          'rtf',
-          'xls',
-          'xlsx',
-          'ppt',
-          'pptx',
-          'csv',
-          'odt',
-          'ods',
-          'odp',
-          'md',
-          'epub',
-        ].contains(ext);
+        documentFileExtensions.contains(ext);
 
     final isArc = !isDoc &&
         (mime.contains('zip') ||
@@ -187,17 +150,7 @@ abstract final class BrowserFilterHelper {
             mime == 'application/x-rar-compressed' ||
             mime == 'application/x-bzip2' ||
             mime == 'application/x-gzip' ||
-            const [
-              'zip',
-              'rar',
-              '7z',
-              'tar',
-              'gz',
-              'bz2',
-              'xz',
-              'iso',
-              'tgz',
-            ].contains(ext));
+            archiveFileExtensions.contains(ext));
 
     return switch (category.toLowerCase()) {
       'image' || 'images' => isImg,

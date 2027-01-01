@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Ignored stale paginated media responses after switching albums in the device media picker, so an older album's page can no longer append its thumbnails into the newly selected album's grid or overwrite its paging state.
 - Controlled the Error & Diagnostic Logs search field with a text controller so tapping its clear button actually empties the visible input alongside resetting the log filter.
 - Shared the video, audio, document, and archive extension sets between download folder routing, browser category filtering, and device picker filters, so files such as `.wmv`, `.wma`, `.rtf`, `.odt`, `.iso`, and `.001` archives land in the right TelStorage folder instead of `others` and stay visible under the matching filter.
 - Classified legacy Office files (`.doc`, `.xls`, `.ppt`), RTF, and EPUB consistently as documents in remote metadata categories and browser filtering, instead of counting them under "others" or "archives"; metadata sync and storage reconciliation now share the same category helper.

@@ -45,6 +45,7 @@ class _DeviceMediaPickerSheetState extends State<DeviceMediaPickerSheet> {
   bool _isLoadingMore = false;
   int _currentPage = 0;
   bool _hasMore = true;
+  int _albumLoadGeneration = 0;
   static const int _pageSize = 60;
 
   @override
@@ -95,22 +96,30 @@ class _DeviceMediaPickerSheetState extends State<DeviceMediaPickerSheet> {
   }
 
   Future<void> _loadAlbumPage(int page, {bool isInitial = false}) async {
-    if (_currentAlbum == null) return;
+    final album = _currentAlbum;
+    if (album == null) return;
+    final generation =
+        isInitial ? ++_albumLoadGeneration : _albumLoadGeneration;
     if (isInitial) {
       setState(() {
         _isLoading = true;
+        _isLoadingMore = false;
         _currentPage = 0;
         _assets.clear();
       });
     }
 
     final newAssets = await DeviceMediaScanner.loadAlbumMedia(
-      _currentAlbum!,
+      album,
       page: page,
       pageSize: _pageSize,
     );
 
-    if (!mounted) return;
+    if (!mounted ||
+        generation != _albumLoadGeneration ||
+        _currentAlbum?.id != album.id) {
+      return;
+    }
 
     setState(() {
       _assets.addAll(newAssets);

@@ -160,7 +160,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   void _toggleOrientation() {
-    _isLandscape = !_isLandscape;
+    setState(() {
+      _isLandscape = !_isLandscape;
+    });
     if (_isLandscape) {
       SystemChrome.setPreferredOrientations([
         DeviceOrientation.landscapeLeft,

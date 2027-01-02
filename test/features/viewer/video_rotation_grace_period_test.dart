@@ -155,5 +155,36 @@ void main() {
         ],
       );
     });
+
+    testWidgets('Tapping Rotate updates the rotate button icon state',
+        (tester) async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        return null;
+      });
+
+      final viewModel = VideoPlayerViewModel();
+      await tester.pumpWidget(
+        wrapWithTheme(
+          VideoPlayerScreen(
+            videos: [testFile],
+            initialIndex: 0,
+            viewModel: viewModel,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byIcon(Icons.fullscreen_rounded), findsOneWidget);
+      await tester.tap(find.byTooltip('Rotate orientation'));
+      await tester.pump();
+      expect(find.byIcon(Icons.fullscreen_exit_rounded), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Rotate orientation'));
+      await tester.pump();
+      expect(find.byIcon(Icons.fullscreen_rounded), findsOneWidget);
+
+      await tester.pumpWidget(wrapWithTheme(const SizedBox.shrink()));
+    });
   });
 }

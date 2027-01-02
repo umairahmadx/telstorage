@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Rebuilt the video player after rotating orientation so the rotate button icon reflects the active fullscreen state.
 - Ignored stale online subtitle search results when the user changes the language or starts a newer search before an earlier request finishes.
 - Handled PDF table-of-contents loading failures gracefully with snackbar feedback instead of an unhandled async exception.
 - Ensured device PDF thumbnails always close their page and document handles, including when rendering fails, so failed previews cannot leak file handles.

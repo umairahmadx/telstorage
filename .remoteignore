@@ -1,0 +1,2 @@
+# Environment example template is safe to sync; real .env files stay local.
+!.env.example

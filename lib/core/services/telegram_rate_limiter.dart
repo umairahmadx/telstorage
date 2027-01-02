@@ -42,6 +42,8 @@ class TelegramRateLimiter {
 
   final List<_QueuedRequest> _queue = [];
   bool _isProcessing = false;
+  int _generation = 0;
+  _QueuedRequest? _activeRequest;
 
   /// Whether an HTTP 429 rate limit backoff is currently active.
   bool get isPaused => DateTime.now().isBefore(_pauseUntil);
@@ -110,43 +112,56 @@ class TelegramRateLimiter {
         if (wait <= Duration.zero) break;
         await Future.delayed(wait);
       }
+      // Hold the send gate until the slot is actually acquired so a busy
+      // rate-limiter queue cannot compress the spacing between real sends.
+      await acquire(priority);
       _lastSendTime = DateTime.now();
     });
     _sendGate = slot;
-    return slot.then((_) => acquire(priority));
+    return slot;
   }
 
   Future<void> _processQueue() async {
     if (_isProcessing) return;
     _isProcessing = true;
+    final generation = _generation;
 
-    while (_queue.isNotEmpty) {
-      final req = _queue.removeAt(0);
+    try {
+      while (_queue.isNotEmpty && generation == _generation) {
+        final req = _queue.removeAt(0);
+        _activeRequest = req;
 
-      final now = DateTime.now();
-      // Check if dynamic 429 retry_after pause is active
-      if (now.isBefore(_pauseUntil)) {
-        final waitMs = _pauseUntil.difference(now).inMilliseconds;
-        AppLogger.w(
-          'TelegramRateLimiter: HTTP 429 active — pausing outbound calls for ${waitMs}ms',
-          tag: 'RateLimiter',
-        );
-        await Future.delayed(Duration(milliseconds: waitMs));
+        final now = DateTime.now();
+        // Check if dynamic 429 retry_after pause is active
+        if (now.isBefore(_pauseUntil)) {
+          final waitMs = _pauseUntil.difference(now).inMilliseconds;
+          AppLogger.w(
+            'TelegramRateLimiter: HTTP 429 active — pausing outbound calls for ${waitMs}ms',
+            tag: 'RateLimiter',
+          );
+          await Future.delayed(Duration(milliseconds: waitMs));
+          if (generation != _generation) return;
+        }
+
+        final elapsed = DateTime.now().difference(_lastRequestTime);
+        if (elapsed < _minInterval) {
+          final delay = _minInterval - elapsed;
+          await Future.delayed(delay);
+          if (generation != _generation) return;
+        }
+        _lastRequestTime = DateTime.now();
+        _activeRequest = null;
+
+        if (!req.completer.isCompleted) {
+          req.completer.complete();
+        }
       }
-
-      final elapsed = DateTime.now().difference(_lastRequestTime);
-      if (elapsed < _minInterval) {
-        final delay = _minInterval - elapsed;
-        await Future.delayed(delay);
-      }
-      _lastRequestTime = DateTime.now();
-
-      if (!req.completer.isCompleted) {
-        req.completer.complete();
+    } finally {
+      if (generation == _generation) {
+        _activeRequest = null;
+        _isProcessing = false;
       }
     }
-
-    _isProcessing = false;
   }
 
   /// Inform limiter of an HTTP 429 response with retry_after seconds.
@@ -160,10 +175,16 @@ class TelegramRateLimiter {
 
   /// Reset rate limiter state on logout or test cleanup.
   void reset() {
+    _generation++;
     _lastRequestTime = DateTime.fromMillisecondsSinceEpoch(0);
     _pauseUntil = DateTime.fromMillisecondsSinceEpoch(0);
     _lastSendTime = DateTime.fromMillisecondsSinceEpoch(0);
     _sendGate = Future.value();
+    final active = _activeRequest;
+    _activeRequest = null;
+    if (active != null && !active.completer.isCompleted) {
+      active.completer.complete();
+    }
     for (final req in _queue) {
       if (!req.completer.isCompleted) req.completer.complete();
     }

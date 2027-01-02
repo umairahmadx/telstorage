@@ -32,6 +32,42 @@ Future<void> evictLedgerIfNeeded(
   }
 }
 
+/// Persists one completed upload row and prunes the superseded cloud copy row.
+///
+/// When [replacedDestFileId] is provided, any ledger row pointing at the
+/// deleted cloud copy is removed so a renamed asset does not leave a stale row.
+Future<void> recordUploadedAsset(
+  Box<BackupLedgerEntry> ledger, {
+  required BackupUploadItem upload,
+  required String destFileId,
+  required String? destFolderId,
+  required String? replacedDestFileId,
+  required DateTime now,
+}) async {
+  if (replacedDestFileId != null) {
+    final staleIds = ledger.values
+        .where((row) =>
+            row.assetId != upload.asset.assetId &&
+            row.destFileId == replacedDestFileId)
+        .map((row) => row.assetId)
+        .toList();
+    for (final id in staleIds) {
+      await ledger.delete(id);
+    }
+  }
+  await ledger.put(
+    upload.asset.assetId,
+    BackupLedgerEntry(
+      assetId: upload.asset.assetId,
+      fingerprint: upload.asset.fingerprint,
+      lastKnownPath: upload.asset.containerPath,
+      destFileId: destFileId,
+      destFolderId: destFolderId,
+      uploadedAt: now,
+    ),
+  );
+}
+
 /// Persists B1/A7 adoptions, migrating renamed MediaStore ids.
 ///
 /// Writes one ledger row per adoption, deletes replaced keys when the

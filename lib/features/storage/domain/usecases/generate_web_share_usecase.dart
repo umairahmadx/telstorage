@@ -29,14 +29,13 @@ class GenerateWebShareUseCase {
 
   Future<Result<void>> call(GenerateWebShareParams params) async {
     try {
-      await _repository.enqueueWebShare(
+      return await _repository.enqueueWebShare(
         params.file,
         password: params.password,
         expiryDays: params.expiryDays,
         vanitySlug: params.vanitySlug,
         maxDownloads: params.maxDownloads,
       );
-      return const Success(null);
     } catch (e) {
       return Failure(UnknownFailure(e.toString(), e));
     }

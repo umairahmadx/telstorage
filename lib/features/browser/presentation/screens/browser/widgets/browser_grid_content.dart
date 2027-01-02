@@ -4,6 +4,7 @@
  */
 
 import 'package:flutter/material.dart';
+import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/services/document_viewer_cache_service.dart';
 import 'package:telstorage/core/services/image_viewer_cache_service.dart';
 import 'package:telstorage/features/viewer/presentation/screens/audio_player/audio_player_screen.dart';
@@ -28,12 +29,16 @@ class BrowserGridContent extends StatelessWidget {
   /// Folder opening navigation callback.
   final void Function(String folderId) onOpenFolder;
 
+  /// Optional file inspection callback (defaults to modal detail sheet).
+  final ValueChanged<FileRecord>? onInspectFile;
+
   /// Constructs BrowserGridContent.
   const BrowserGridContent({
     super.key,
     required this.state,
     required this.onToggleSelection,
     required this.onOpenFolder,
+    this.onInspectFile,
   });
 
   @override
@@ -57,8 +62,8 @@ class BrowserGridContent extends StatelessWidget {
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             sliver: SliverGrid(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 260,
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
                 childAspectRatio: 1.12,
@@ -110,8 +115,8 @@ class BrowserGridContent extends StatelessWidget {
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 80),
             sliver: SliverGrid(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 250,
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
                 childAspectRatio: 0.95,
@@ -170,7 +175,10 @@ class BrowserGridContent extends StatelessWidget {
                           file)) {
                         DocumentViewerScreen.open(context, file: file);
                       } else {
-                        BrowserDialogs.showFileDetail(context, file);
+                        (onInspectFile ??
+                            (f) => BrowserDialogs.showFileDetail(context, f))(
+                          file,
+                        );
                       }
                     },
                     onLongPress: () {
@@ -178,8 +186,8 @@ class BrowserGridContent extends StatelessWidget {
                         onToggleSelection(file.fileId, isFolder: false);
                       }
                     },
-                    onActionTap: () =>
-                        BrowserDialogs.showFileDetail(context, file),
+                    onActionTap: () => (onInspectFile ??
+                        (f) => BrowserDialogs.showFileDetail(context, f))(file),
                   );
                   if (isCut) {
                     return Opacity(opacity: 0.45, child: tile);

@@ -5,9 +5,12 @@
  * scanning, so only one backup pass proceeds at a time.
  */
 
+import 'dart:async';
+
 import 'package:hive/hive.dart';
 
 import 'package:telstorage/core/constants/app_constants.dart';
+import 'package:telstorage/core/utils/app_logger.dart';
 
 /// Owner identifier for a run started from the app's main isolate.
 const String foregroundRunOwner = 'foreground';
@@ -38,6 +41,7 @@ class BackupRunLease {
 
   /// The claim timestamp, or null when no lease is held.
   DateTime? get claimedAt {
+    if (holder == null) return null;
     final ms = int.tryParse(_box.get(AppConstants.backupRunLeaseAtKey) ?? '');
     return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
   }
@@ -48,7 +52,9 @@ class BackupRunLease {
     if (current == null || current == owner) return true;
     final at = claimedAt;
     if (at == null) return true;
-    return now.difference(at).abs() > staleAfter;
+    // A timestamp in the future (clock moved backwards) is still an active
+    // lease; only a claim older than [staleAfter] may be reclaimed.
+    return now.difference(at) > staleAfter;
   }
 
   /// Attempts to claim the lease for [owner] at [now].
@@ -70,19 +76,45 @@ class BackupRunLease {
     await _write(owner, now);
   }
 
+  /// Starts a periodic heartbeat that refreshes [owner]'s lease timestamp.
+  ///
+  /// The heartbeat runs every third of [staleAfter] by default so a long run
+  /// does not appear stale to another isolate. Cancel the returned timer when
+  /// the run finishes.
+  Timer startHeartbeat(
+    String owner, {
+    DateTime Function()? now,
+    Duration? interval,
+  }) {
+    var every =
+        interval ?? Duration(milliseconds: staleAfter.inMilliseconds ~/ 3);
+    if (every <= Duration.zero) every = const Duration(seconds: 1);
+    final clock = now ?? DateTime.now;
+    return Timer.periodic(every, (_) {
+      if (holder != owner) return;
+      unawaited(refresh(owner, clock()).catchError((Object e) {
+        AppLogger.w('Backup lease heartbeat failed: $e', tag: 'BackupLease');
+      }));
+    });
+  }
+
   /// Releases the lease only when [owner] is the current holder.
+  ///
+  /// Only the owner key is cleared; a stale timestamp is ignored while no
+  /// owner is recorded, and deleting it after yielding could erase a new
+  /// owner's timestamp written during the release.
   Future<void> release(String owner) async {
     if (holder != owner) return;
     await _box.delete(AppConstants.backupRunLeaseOwnerKey);
-    await _box.delete(AppConstants.backupRunLeaseAtKey);
   }
 
-  /// Writes the owner and timestamp together.
+  /// Writes the timestamp before the owner so another isolate never observes a
+  /// freshly claimed owner paired with an old, apparently-stale timestamp.
   Future<void> _write(String owner, DateTime now) async {
-    await _box.put(AppConstants.backupRunLeaseOwnerKey, owner);
     await _box.put(
       AppConstants.backupRunLeaseAtKey,
       '${now.millisecondsSinceEpoch}',
     );
+    await _box.put(AppConstants.backupRunLeaseOwnerKey, owner);
   }
 }

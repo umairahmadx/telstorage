@@ -11,8 +11,10 @@ import '../../../../../../core/models/file_record.dart';
 import '../../../../../../core/services/device_hardware_service.dart';
 import '../../../../../../core/services/service_locator.dart';
 import '../../../../../../core/theme/app_theme.dart';
+import '../../../../../../core/utils/file_category_helper.dart';
 import '../../../../../../shared/widgets/dialogs/app_dialogs.dart';
 import '../../../../../../shared/widgets/thumbnail_widget.dart';
+import '../../utils/viewer_file_actions.dart';
 import 'models/video_aspect_ratio_mode.dart';
 import 'viewmodel/video_player_view_model.dart';
 import 'widgets/video_audio_subtitle_sheet.dart';
@@ -24,6 +26,12 @@ import 'widgets/video_player_controls_overlay.dart';
 import 'widgets/video_player_top_bar.dart';
 import 'widgets/video_progress_bar.dart';
 import 'widgets/video_speed_dialog.dart';
+
+/// Portrait orientations the rest of the app locks to outside playback.
+const _appPortraitOrientations = [
+  DeviceOrientation.portraitUp,
+  DeviceOrientation.portraitDown,
+];
 
 /// Fullscreen video player screen supporting on-demand streaming and fast seeking.
 class VideoPlayerScreen extends StatefulWidget {
@@ -68,13 +76,9 @@ class VideoPlayerScreen extends StatefulWidget {
     final mime = file.mimeType.toLowerCase();
     if (mime.startsWith('video/')) return true;
     final name = file.name.toLowerCase();
-    return name.endsWith('.mp4') ||
-        name.endsWith('.mkv') ||
-        name.endsWith('.webm') ||
-        name.endsWith('.mov') ||
-        name.endsWith('.avi') ||
-        name.endsWith('.3gp') ||
-        name.endsWith('.flv');
+    final dot = name.lastIndexOf('.');
+    if (dot < 0) return false;
+    return videoFileExtensions.contains(name.substring(dot + 1));
   }
 
   @override
@@ -83,6 +87,7 @@ class VideoPlayerScreen extends StatefulWidget {
 
 class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   late final VideoPlayerViewModel _viewModel;
+  late List<FileRecord> _videos;
   late int _currentIndex;
   bool _isLandscape = false;
   VideoAspectRatioMode _aspectRatioMode = VideoAspectRatioMode.fit;
@@ -110,6 +115,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     if (ServiceLocator.instance.isInitialized) {
       ServiceLocator.instance.thumbnailRepository.pauseDownloads();
     }
+    _videos = List<FileRecord>.of(widget.videos);
     _currentIndex = widget.initialIndex;
     _viewModel = widget.viewModel ?? VideoPlayerViewModel();
     DeviceHardwareService.instance.init();
@@ -118,20 +124,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     }
   }
 
-  void _loadCurrentVideo() {
-    final file = widget.videos[_currentIndex];
-    _viewModel.initialize(file);
+  void _loadCurrentVideo({bool preserveSoftwareDecoding = false}) {
+    final file = _videos[_currentIndex];
+    _viewModel.initialize(file,
+        preserveSoftwareDecoding: preserveSoftwareDecoding);
   }
 
   @override
   void dispose() {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    SystemChrome.setPreferredOrientations([
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.portraitDown,
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
+    SystemChrome.setPreferredOrientations(_appPortraitOrientations);
     if (ServiceLocator.instance.isInitialized) {
       ServiceLocator.instance.thumbnailRepository.resumeDownloads();
     }
@@ -142,18 +144,25 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     super.dispose();
   }
 
-  void _handleSave() {
-    final file = widget.videos[_currentIndex];
-    if (ServiceLocator.instance.isInitialized) {
-      ServiceLocator.instance.downloadFileUseCase(file);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Download started for ${file.name}')),
-      );
-    }
+  Future<void> _handleSave() async {
+    final file = _videos[_currentIndex];
+    if (!ServiceLocator.instance.isInitialized) return;
+    final result = await ServiceLocator.instance.downloadFileUseCase(file);
+    if (!mounted) return;
+    final failure = result.failureOrNull;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(failure == null
+            ? 'Download started for ${file.name}'
+            : 'Failed to start download: ${failure.message}'),
+      ),
+    );
   }
 
   void _toggleOrientation() {
-    _isLandscape = !_isLandscape;
+    setState(() {
+      _isLandscape = !_isLandscape;
+    });
     if (_isLandscape) {
       SystemChrome.setPreferredOrientations([
         DeviceOrientation.landscapeLeft,
@@ -167,7 +176,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   void _handleShare() {
-    final currentFile = widget.videos[_currentIndex];
+    final currentFile = _videos[_currentIndex];
     SharePlus.instance.share(
       ShareParams(
         text: 'Sharing ${currentFile.name} from TelStorage',
@@ -176,37 +185,58 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   void _handleMoreOptions() {
-    final currentFile = widget.videos[_currentIndex];
+    final currentFile = _videos[_currentIndex];
     AppDialogs.showFileDetail(
       context,
       file: currentFile,
       onShare: _handleShare,
       onDownload: _handleSave,
-      onRename: () {},
+      onRename: () {
+        Navigator.of(context).pop();
+        _handleRename();
+      },
       onDelete: () {
         Navigator.of(context).pop();
-        SystemChrome.setPreferredOrientations([
-          DeviceOrientation.portraitUp,
-        ]);
-        Navigator.of(context).pop();
+        _handleDelete();
       },
     );
+  }
+
+  Future<void> _handleRename() async {
+    final updated = await ViewerFileActions.renameWithPrompt(
+      context: context,
+      repository: ServiceLocator.instance.isInitialized
+          ? ServiceLocator.instance.storageRepository
+          : null,
+      file: _videos[_currentIndex],
+    );
+    if (!mounted || updated == null) return;
+    final index = _videos.indexWhere((item) => item.fileId == updated.fileId);
+    if (index >= 0) setState(() => _videos[index] = updated);
+  }
+
+  Future<void> _handleDelete() async {
+    final deleted = await ViewerFileActions.deleteWithPrompt(
+      context: context,
+      repository: ServiceLocator.instance.isInitialized
+          ? ServiceLocator.instance.storageRepository
+          : null,
+      file: _videos[_currentIndex],
+    );
+    if (!mounted || !deleted) return;
+    SystemChrome.setPreferredOrientations(_appPortraitOrientations);
+    Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColorsExtension>()!;
-    final currentFile = widget.videos[_currentIndex];
+    final currentFile = _videos[_currentIndex];
 
     return PopScope(
       canPop: true,
       onPopInvokedWithResult: (didPop, _) {
-        SystemChrome.setPreferredOrientations([
-          DeviceOrientation.portraitUp,
-          DeviceOrientation.portraitDown,
-          DeviceOrientation.landscapeLeft,
-          DeviceOrientation.landscapeRight,
-        ]);
+        SystemChrome.setPreferredOrientations(_appPortraitOrientations);
       },
       child: Scaffold(
         backgroundColor: Colors.black,
@@ -241,15 +271,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                 VideoPlayerTopBar(
                   file: currentFile,
                   currentIndex: _currentIndex,
-                  totalCount: widget.videos.length,
+                  totalCount: _videos.length,
                   isVisible: _viewModel.areControlsVisible,
                   onBack: () {
-                    SystemChrome.setPreferredOrientations([
-                      DeviceOrientation.portraitUp,
-                      DeviceOrientation.portraitDown,
-                      DeviceOrientation.landscapeLeft,
-                      DeviceOrientation.landscapeRight,
-                    ]);
+                    SystemChrome.setPreferredOrientations(
+                        _appPortraitOrientations);
                     Navigator.of(context).pop();
                   },
                   onSave: _handleSave,
@@ -295,7 +321,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
             ),
             const SizedBox(height: 16),
             FilledButton.icon(
-              onPressed: _loadCurrentVideo,
+              onPressed: () => _loadCurrentVideo(
+                  preserveSoftwareDecoding: _viewModel.isSoftwareDecoding),
               icon: const Icon(Icons.refresh_rounded),
               label: const Text('Retry'),
             ),
@@ -341,7 +368,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   Widget _buildBottomBar(AppColorsExtension colors) {
-    final currentFile = widget.videos[_currentIndex];
+    final currentFile = _videos[_currentIndex];
     return AnimatedPositioned(
       duration: const Duration(milliseconds: 250),
       curve: Curves.easeInOut,

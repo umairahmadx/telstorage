@@ -15,6 +15,8 @@ import 'device_media_preview_dialog.dart';
 import 'package:telstorage/core/services/device_media_scanner.dart';
 import 'device_picker_bottom_bar.dart';
 
+part 'device_media_picker_error_view.dart';
+
 /// Bottom sheet dialog presenting device photos and videos in a 1:1 square grid.
 class DeviceMediaPickerSheet extends StatefulWidget {
   /// Constructs DeviceMediaPickerSheet.
@@ -43,8 +45,10 @@ class _DeviceMediaPickerSheetState extends State<DeviceMediaPickerSheet> {
 
   bool _isLoading = true;
   bool _isLoadingMore = false;
+  String? _errorMessage;
   int _currentPage = 0;
   bool _hasMore = true;
+  int _albumLoadGeneration = 0;
   static const int _pageSize = 60;
 
   @override
@@ -70,47 +74,90 @@ class _DeviceMediaPickerSheetState extends State<DeviceMediaPickerSheet> {
   }
 
   Future<void> _initPicker() async {
-    final granted = await DeviceMediaScanner.requestPermission();
-    if (!granted) {
-      if (mounted) {
-        setState(() => _isLoading = false);
+    try {
+      final granted = await DeviceMediaScanner.requestPermission();
+      if (!granted) {
+        if (mounted) {
+          setState(() => _isLoading = false);
+        }
+        return;
       }
-      return;
-    }
 
-    final albums = await DeviceMediaScanner.loadAlbums();
-    if (!mounted) return;
+      final albums = await DeviceMediaScanner.loadAlbums();
+      if (!mounted) return;
 
-    if (albums.isEmpty) {
+      if (albums.isEmpty) {
+        setState(() {
+          _albums = [];
+          _isLoading = false;
+        });
+        return;
+      }
+
+      _albums = albums;
+      _currentAlbum = albums.first;
+      await _loadAlbumPage(0, isInitial: true);
+    } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _albums = [];
         _isLoading = false;
+        _errorMessage = 'Could not load media: $e';
       });
-      return;
     }
+  }
 
-    _albums = albums;
-    _currentAlbum = albums.first;
-    await _loadAlbumPage(0, isInitial: true);
+  void _retry() {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+      _assets.clear();
+    });
+    _initPicker();
   }
 
   Future<void> _loadAlbumPage(int page, {bool isInitial = false}) async {
-    if (_currentAlbum == null) return;
+    final album = _currentAlbum;
+    if (album == null) return;
+    final generation =
+        isInitial ? ++_albumLoadGeneration : _albumLoadGeneration;
     if (isInitial) {
       setState(() {
         _isLoading = true;
+        _isLoadingMore = false;
         _currentPage = 0;
         _assets.clear();
       });
     }
 
-    final newAssets = await DeviceMediaScanner.loadAlbumMedia(
-      _currentAlbum!,
-      page: page,
-      pageSize: _pageSize,
-    );
+    final List<AssetEntity> newAssets;
+    try {
+      newAssets = await DeviceMediaScanner.loadAlbumMedia(
+        album,
+        page: page,
+        pageSize: _pageSize,
+      );
+    } catch (e) {
+      if (!mounted ||
+          generation != _albumLoadGeneration ||
+          _currentAlbum?.id != album.id) {
+        return;
+      }
+      setState(() {
+        _isLoading = false;
+        _isLoadingMore = false;
+        _hasMore = false;
+        if (isInitial || _assets.isEmpty) {
+          _errorMessage = 'Could not load media: $e';
+        }
+      });
+      return;
+    }
 
-    if (!mounted) return;
+    if (!mounted ||
+        generation != _albumLoadGeneration ||
+        _currentAlbum?.id != album.id) {
+      return;
+    }
 
     setState(() {
       _assets.addAll(newAssets);
@@ -118,6 +165,7 @@ class _DeviceMediaPickerSheetState extends State<DeviceMediaPickerSheet> {
       _hasMore = newAssets.length >= _pageSize;
       _isLoading = false;
       _isLoadingMore = false;
+      _errorMessage = null;
     });
   }
 
@@ -146,14 +194,17 @@ class _DeviceMediaPickerSheetState extends State<DeviceMediaPickerSheet> {
     });
   }
 
+  bool get _allCurrentSelected =>
+      _assets.isNotEmpty && _assets.every(_selectedAssets.contains);
+
   void _toggleSelectAll() {
     HapticFeedback.lightImpact();
     setState(() {
-      if (_selectedAssets.length == _assets.length) {
-        _selectedAssets.clear();
+      if (_allCurrentSelected) {
+        _selectedAssets.removeWhere(_assets.contains);
       } else {
-        _selectedAssets.clear();
-        _selectedAssets.addAll(_assets);
+        _selectedAssets
+            .addAll(_assets.where((a) => !_selectedAssets.contains(a)));
       }
     });
   }
@@ -250,8 +301,7 @@ class _DeviceMediaPickerSheetState extends State<DeviceMediaPickerSheet> {
           // Batch Action Bottom Bar
           DevicePickerBottomBar(
             selectedCount: _selectedAssets.length,
-            isAllSelected:
-                _assets.isNotEmpty && _selectedAssets.length == _assets.length,
+            isAllSelected: _allCurrentSelected,
             onToggleSelectAll: _toggleSelectAll,
             onSubmit: () => Navigator.pop(context, _selectedAssets),
           ),
@@ -266,6 +316,8 @@ class _DeviceMediaPickerSheetState extends State<DeviceMediaPickerSheet> {
         child: CircularProgressIndicator(color: colors?.brandPrimary),
       );
     }
+
+    if (_errorMessage != null) return _buildMediaError(colors);
 
     if (_assets.isEmpty) {
       return Center(

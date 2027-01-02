@@ -9,6 +9,7 @@ import '../../../../../../core/models/file_record.dart';
 import '../../../../../../core/services/service_locator.dart';
 import '../../../../../../core/theme/app_icons.dart';
 import '../../../../../../core/theme/app_theme.dart';
+import '../../../../../../core/utils/file_category_helper.dart';
 import '../../../../../../shared/widgets/thumbnail_widget.dart';
 import 'viewmodel/audio_player_view_model.dart';
 import 'widgets/audio_lyrics_view.dart';
@@ -70,8 +71,7 @@ class AudioPlayerScreen extends StatefulWidget {
     if (file.isAudio) return true;
     final ext =
         file.name.contains('.') ? file.name.split('.').last.toLowerCase() : '';
-    return const {'mp3', 'm4a', 'aac', 'flac', 'ogg', 'oga', 'opus', 'wav'}
-        .contains(ext);
+    return audioFileExtensions.contains(ext);
   }
 
   @override

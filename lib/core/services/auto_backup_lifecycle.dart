@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import 'auto_backup_scheduler.dart';
+import '../utils/app_logger.dart';
 
 /// Runs a pending auto-backup callback when the application resumes.
 class AutoBackupLifecycleObserver with WidgetsBindingObserver {
@@ -34,8 +35,24 @@ class AutoBackupLifecycleObserver with WidgetsBindingObserver {
   Future<void> _consumePendingBackup() async {
     _resumeInProgress = true;
     try {
-      await AutoBackupScheduler.instance.scheduleIosRefresh();
+      try {
+        await AutoBackupScheduler.instance.scheduleIosRefresh();
+      } catch (e, st) {
+        AppLogger.w(
+          'Could not re-arm iOS backup schedule on resume: $e',
+          tag: 'AutoBackupLifecycle',
+          error: e,
+          stackTrace: st,
+        );
+      }
       await onResume();
+    } catch (e, st) {
+      AppLogger.w(
+        'Resume backup check failed: $e',
+        tag: 'AutoBackupLifecycle',
+        error: e,
+        stackTrace: st,
+      );
     } finally {
       _resumeInProgress = false;
     }

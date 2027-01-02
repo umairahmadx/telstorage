@@ -27,6 +27,7 @@ class TransferConcurrencyCoordinator {
   }
 
   int _activeCount = 0;
+  int _generation = 0;
 
   /// Current number of actively executing transfers holding permits.
   int get activeCount => _activeCount;
@@ -36,11 +37,12 @@ class TransferConcurrencyCoordinator {
   /// Executes [operation] within a guarded permit lease.
   /// Automatically releases the slot upon completion or error.
   Future<T> runGuarded<T>(Future<T> Function() operation) async {
+    final generation = _generation;
     await acquire();
     try {
       return await operation();
     } finally {
-      release();
+      if (generation == _generation) release();
     }
   }
 
@@ -69,6 +71,7 @@ class TransferConcurrencyCoordinator {
 
   /// Resets coordinator state and cancels any pending waiters.
   void reset() {
+    _generation++;
     _activeCount = 0;
     for (final waiter in _waiters) {
       if (!waiter.isCompleted) {

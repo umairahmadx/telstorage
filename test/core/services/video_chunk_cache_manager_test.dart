@@ -6,6 +6,7 @@
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:telstorage/core/services/video_chunk_cache_manager.dart';
 
 void main() {
@@ -67,6 +68,29 @@ void main() {
 
       final totalBytes = await manager.getTotalVideoCacheBytes();
       expect(totalBytes, equals(100 + 250 + 100));
+    });
+
+    test('TC-VCM-06: failed chunk promotion removes staging temp file',
+        () async {
+      const fileId = 'vid_blocked';
+      final dir = await manager.getChunkDir(fileId);
+      await Directory(p.join(dir.path, 'chunk_0.part')).create();
+
+      await expectLater(
+        manager.saveChunk(fileId, 0, Uint8List.fromList([1, 2, 3])),
+        throwsA(isA<FileSystemException>()),
+      );
+
+      final tempLeftovers = dir
+          .listSync()
+          .whereType<File>()
+          .where((entry) => entry.path.endsWith('.tmp'))
+          .toList();
+      expect(
+        tempLeftovers,
+        isEmpty,
+        reason: 'failed chunk writes must not leave .tmp staging files',
+      );
     });
 
     test('TC-VCM-03: clears specific file chunks or all video cache', () async {
@@ -171,6 +195,51 @@ void main() {
 
       final cachedIndices = await manager.getCachedChunkIndices(fileId);
       expect(cachedIndices, equals({0, 2}));
+    });
+
+    test('TC-VCM-08: zero-byte cached chunk is discarded and replaced',
+        () async {
+      const fileId = 'vid_zero_chunk';
+      final dir = await manager.getChunkDir(fileId);
+      final zeroChunk = File(p.join(dir.path, 'chunk_0.part'));
+      await zeroChunk.writeAsBytes(const []);
+      final zeroChunk1 = File(p.join(dir.path, 'chunk_1.part'));
+      await zeroChunk1.writeAsBytes(const []);
+
+      expect(await manager.getCachedChunk(fileId, 0), isNull);
+      expect(zeroChunk.existsSync(), isFalse);
+      expect(await manager.getCachedChunkIndices(fileId), isEmpty);
+
+      final data = Uint8List.fromList([1, 2, 3, 4]);
+      final saved = await manager.saveChunk(fileId, 0, data);
+      expect(await saved.readAsBytes(), equals(data));
+
+      await zeroChunk.writeAsBytes(const []);
+      expect(await manager.getCachedChunkIndices(fileId), isEmpty);
+      final replaced = await manager.saveChunk(fileId, 0, data);
+      expect(await replaced.readAsBytes(), equals(data));
+      expect(await manager.getCachedChunkIndices(fileId), equals({0}));
+    });
+
+    test('TC-VCM-07: sanitizes traversal and Windows reserved fileIds safely',
+        () async {
+      expect(VideoChunkCacheManager.sanitizeFileId('.'), equals('unknown'));
+      expect(VideoChunkCacheManager.sanitizeFileId('..'), equals('unknown'));
+      expect(VideoChunkCacheManager.sanitizeFileId('CON'), equals('file_CON'));
+      expect(
+        VideoChunkCacheManager.sanitizeFileId('com1.part'),
+        equals('file_com1.part'),
+      );
+      expect(
+        VideoChunkCacheManager.sanitizeFileId('..\\..\\etc'),
+        isNot(contains('..')),
+      );
+
+      final saved = await manager.saveChunk('..', 0, Uint8List(8));
+      final base = await manager.getBaseDir();
+      expect(p.isWithin(base.path, saved.path), isTrue);
+      expect(saved.parent.path, equals(p.join(base.path, 'unknown')));
+      expect(saved.path.endsWith('chunk_0.part'), isTrue);
     });
   });
 }

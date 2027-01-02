@@ -6,6 +6,24 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 
+/// Returns whether [interfaceName] looks like a Wi-Fi or Ethernet adapter.
+///
+/// Interface names differ per platform: Android/Linux use `wlan*`/`wl*`/
+/// `eth*`/`en*`, while Windows uses friendly names such as `Wi-Fi`,
+/// `Wireless Network Connection`, and `Ethernet`.
+@visibleForTesting
+bool isUnmeteredInterfaceName(String interfaceName) {
+  final name = interfaceName.trim().toLowerCase();
+  if (name.isEmpty) return false;
+  return name.startsWith('wi-fi') ||
+      name.startsWith('wifi') ||
+      name.startsWith('wireless') ||
+      name.startsWith('wlan') ||
+      name.startsWith('wl') ||
+      name.startsWith('eth') ||
+      name.startsWith('en');
+}
+
 /// Lightweight connectivity check for native platforms.
 class Connectivity {
   /// Test override hook for deterministic connectivity simulation.
@@ -32,10 +50,10 @@ class Connectivity {
 
   /// Whether the active network is unmetered (Wi-Fi/Ethernet).
   ///
-  /// Uses interface names as a heuristic: `wlan*`/`eth*` count as unmetered,
-  /// cellular (`rmnet*`, `ccmni*`, `pdp*`) and VPN (`tun*`) do not. This is a
-  /// best-effort check — tethered hotspots and VPN-over-Wi-Fi may be
-  /// misclassified, so callers must treat a `true` result as advisory.
+  /// Uses interface names as a heuristic via [isUnmeteredInterfaceName];
+  /// cellular (`rmnet*`, `ccmni*`, `pdp*`, `wwan*`) and VPN (`tun*`) do not
+  /// count. This is a best-effort check — tethered hotspots and VPN-over-Wi-Fi
+  /// may be misclassified, so callers must treat a `true` result as advisory.
   static Future<bool> isUnmetered() async {
     if (mockUnmeteredStatus != null) {
       return mockUnmeteredStatus!;
@@ -46,10 +64,8 @@ class Connectivity {
         type: InternetAddressType.any,
       );
       for (final interface in interfaces) {
-        final name = interface.name.toLowerCase();
-        final isWifi = name.startsWith('wlan') || name.startsWith('wl');
-        final isEthernet = name.startsWith('eth') || name.startsWith('en');
-        if ((isWifi || isEthernet) && interface.addresses.isNotEmpty) {
+        if (isUnmeteredInterfaceName(interface.name) &&
+            interface.addresses.isNotEmpty) {
           return true;
         }
       }

@@ -219,6 +219,12 @@ void main() {
     testWidgets(
         'Tapping bottom bar Files tab while inside a folder resets to root folder',
         (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
       final fakeRepo = _FakeStorageRepo();
       ServiceLocator.instance.setStorageRepositoryForTesting(fakeRepo);
       final browserBloc = BrowserBloc(fakeRepo);

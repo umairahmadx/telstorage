@@ -68,45 +68,10 @@ abstract final class BrowserBatchHelper {
       allFiles: allFiles,
     );
 
-    final downloadQueue = ServiceLocator.instance.downloadQueue;
-    DownloadConflictPolicy? batchPolicy;
-    var enqueuedCount = 0;
-
-    for (final item in items) {
-      var policy = batchPolicy ?? DownloadConflictPolicy.overwrite;
-      final subpath = item.subpath.isNotEmpty ? item.subpath : null;
-
-      if (batchPolicy == null && conflictResolver != null) {
-        final hasConflict = await downloadQueue.checkFileConflict(
-          item.file,
-          subpath: subpath,
-        );
-        if (hasConflict) {
-          final decision = await conflictResolver(item.file.name);
-          if (decision == null) {
-            // Cancel entire remaining batch
-            break;
-          }
-          if (decision.applyToAll) {
-            batchPolicy = decision.policy;
-          }
-          policy = decision.policy;
-        }
-      }
-
-      if (policy == DownloadConflictPolicy.skip) {
-        continue;
-      }
-
-      await downloadQueue.enqueueDownload(
-        item.file,
-        subpath: subpath,
-        policy: policy,
-      );
-      enqueuedCount++;
-    }
-
-    return enqueuedCount;
+    return _enqueueDownloadItems(
+      items: items,
+      conflictResolver: conflictResolver,
+    );
   }
 
   /// Recursively enqueues an entire folder structure for download.
@@ -130,6 +95,21 @@ abstract final class BrowserBatchHelper {
       allFiles: allFiles,
     );
 
+    return _enqueueDownloadItems(
+      items: items,
+      conflictResolver: conflictResolver,
+    );
+  }
+
+  /// Enqueues [items] applying batch conflict decisions to each item.
+  ///
+  /// An apply-to-all skip only applies to future items that actually conflict;
+  /// non-conflicting items continue to download normally.
+  static Future<int> _enqueueDownloadItems({
+    required List<FolderFileItem> items,
+    required Future<FileConflictDecision?> Function(String fileName)?
+        conflictResolver,
+  }) async {
     final downloadQueue = ServiceLocator.instance.downloadQueue;
     DownloadConflictPolicy? batchPolicy;
     var enqueuedCount = 0;
@@ -138,28 +118,24 @@ abstract final class BrowserBatchHelper {
       var policy = batchPolicy ?? DownloadConflictPolicy.overwrite;
       final subpath = item.subpath.isNotEmpty ? item.subpath : null;
 
-      if (batchPolicy == null && conflictResolver != null) {
+      if (conflictResolver != null &&
+          (batchPolicy == null || batchPolicy == DownloadConflictPolicy.skip)) {
         final hasConflict = await downloadQueue.checkFileConflict(
           item.file,
           subpath: subpath,
         );
         if (hasConflict) {
+          if (batchPolicy == DownloadConflictPolicy.skip) continue;
           final decision = await conflictResolver(item.file.name);
-          if (decision == null) {
-            // Cancel entire remaining batch
-            break;
-          }
-          if (decision.applyToAll) {
-            batchPolicy = decision.policy;
-          }
+          if (decision == null) break;
+          if (decision.applyToAll) batchPolicy = decision.policy;
           policy = decision.policy;
+        } else if (batchPolicy == DownloadConflictPolicy.skip) {
+          policy = DownloadConflictPolicy.overwrite;
         }
       }
 
-      if (policy == DownloadConflictPolicy.skip) {
-        continue;
-      }
-
+      if (policy == DownloadConflictPolicy.skip) continue;
       await downloadQueue.enqueueDownload(
         item.file,
         subpath: subpath,
@@ -167,7 +143,6 @@ abstract final class BrowserBatchHelper {
       );
       enqueuedCount++;
     }
-
     return enqueuedCount;
   }
 
@@ -205,10 +180,12 @@ abstract final class BrowserBatchHelper {
     required StorageRepositoryContract repository,
   }) async {
     for (final folderId in List.from(folderIds)) {
-      await repository.deleteFolder(folderId);
+      final result = await repository.deleteFolder(folderId);
+      result.fold((_) {}, (failure) => throw Exception(failure.message));
     }
     for (final fileId in List.from(fileIds)) {
-      await repository.deleteFile(fileId);
+      final result = await repository.deleteFile(fileId);
+      result.fold((_) {}, (failure) => throw Exception(failure.message));
     }
     ServiceLocator.instance.syncQueue.processQueue();
   }
@@ -239,7 +216,8 @@ abstract final class BrowserBatchHelper {
       await repository.copyFolder(folderId, targetFolderId);
     }
     for (final fileId in List.from(fileIds)) {
-      await repository.copyFile(fileId, targetFolderId);
+      final result = await repository.copyFile(fileId, targetFolderId);
+      result.fold((_) {}, (failure) => throw Exception(failure.message));
     }
   }
 

@@ -11,9 +11,11 @@ import '../../../../../../core/models/file_record.dart';
 import '../../../../../../core/models/lyric_line.dart';
 import '../../../../../../core/services/lyrics_service.dart';
 import '../../../../../../core/services/video_chunk_cache_manager.dart';
+import '../../../../../../core/services/media_source_helper.dart';
 import '../../../../../../core/services/video_stream_server.dart';
 import '../../../../../../core/utils/app_logger.dart';
 
+part 'audio_player_view_model_lifecycle.dart';
 part 'audio_player_view_model_test_helpers.dart';
 
 /// Repeat modes for audio playlist playback.
@@ -30,16 +32,12 @@ class AudioPlayerViewModel extends ChangeNotifier {
   int _currentIndex = 0;
   Player? _player;
 
-  bool _isInitialized = false;
-  bool _isPlaying = false;
-  bool _isBuffering = false;
-  Duration _position = Duration.zero;
-  Duration _duration = Duration.zero;
-  List<DurationRange> _buffered = const [];
+  bool _isInitialized = false, _isPlaying = false;
+  bool _isBuffering = false, _disposed = false;
+  Duration _position = Duration.zero, _duration = Duration.zero;
+  List<DurationRange> _buffered = const [], _mergedBuffered = const [];
   Set<int> _cachedChunks = const {};
-  List<DurationRange> _mergedBuffered = const [];
-  double _volume = 1.0;
-  double _playbackSpeed = 1.0;
+  double _volume = 1.0, _playbackSpeed = 1.0;
   AudioRepeatMode _repeatMode = AudioRepeatMode.off;
   String? _errorMessage;
 
@@ -85,7 +83,7 @@ class AudioPlayerViewModel extends ChangeNotifier {
     _currentIndex =
         initialIndex.clamp(0, playlist.isEmpty ? 0 : playlist.length - 1);
     if (_playlist.isEmpty) {
-      _isInitialized = false;
+      _stopPlayback();
       notifyListeners();
       return;
     }
@@ -102,54 +100,47 @@ class AudioPlayerViewModel extends ChangeNotifier {
     _currentIndex = index;
     final track = _playlist[index];
 
-    _errorMessage = null;
-    _isInitialized = false;
-    _isPlaying = false;
-    _cachedChunks = const {};
-    _mergedBuffered = const [];
-    _lyrics = const [];
-    _currentLyricIndex = -1;
-    _lyricsOffset = Duration.zero;
-    _isLoadingLyrics = true;
+    _resetTrackState();
     unawaited(_refreshCachedChunks(track.fileId));
     unawaited(loadLyricsForCurrentTrack());
     notifyListeners();
 
     try {
-      await VideoStreamServer.instance.start();
-      if (gen != _initGeneration) return;
-
-      final reg = VideoStreamServer.instance.registerFile(track);
+      _isBuffering = true;
+      notifyListeners();
+      final source =
+          await (_mediaSourceLoaderOverride ?? createPlayableMediaSource)(
+        track,
+        onProgress: (_, __) {
+          if (gen != _initGeneration) return;
+          _isBuffering = true;
+          notifyListeners();
+        },
+      );
       if (gen != _initGeneration) {
-        reg.dispose();
+        source.registration?.dispose();
         return;
       }
-      _registration = reg;
-
-      final streamUrl =
-          VideoStreamServer.instance.getStreamUrl(track.fileId, track.name);
-      AppLogger.i('Initializing audio stream: $streamUrl',
+      _registration = source.registration;
+      AppLogger.i('Initializing audio playback for ${track.name}',
           tag: 'AudioPlayerViewModel');
 
       _cleanupPlayer();
 
-      final p = Player(
-        configuration: const PlayerConfiguration(
-          osc: false,
-          logLevel: MPVLogLevel.warn,
-        ),
-      );
+      final p = (_playerFactoryOverride ?? _createDefaultPlayer)();
       _player = p;
 
       _attachPlayerListeners();
 
+      await p.setVolume(_volume * 100.0);
       await p.setRate(_playbackSpeed);
-      await p.open(Media(streamUrl), play: true);
+      await p.open(source.media, play: true);
       if (gen != _initGeneration) {
-        _cleanupPlayer();
+        _cleanupStalePlayer(p);
         return;
       }
 
+      _isBuffering = false;
       _isInitialized = true;
       _isPlaying = true;
       unawaited(WakelockPlus.enable().catchError((_) {}));
@@ -158,8 +149,10 @@ class AudioPlayerViewModel extends ChangeNotifier {
       if (gen != _initGeneration) return;
       AppLogger.e('Failed to initialize audio track: $e',
           tag: 'AudioPlayerViewModel');
+      _isBuffering = false;
       _registration?.dispose();
       _registration = null;
+      _cleanupPlayer();
       _errorMessage = 'Could not load audio: $e';
       notifyListeners();
     }
@@ -218,6 +211,7 @@ class AudioPlayerViewModel extends ChangeNotifier {
       nextTrack();
     } else {
       _isPlaying = false;
+      notifyListeners();
       unawaited(WakelockPlus.disable().catchError((_) {}));
     }
   }
@@ -252,7 +246,6 @@ class AudioPlayerViewModel extends ChangeNotifier {
     var clamped = target;
     if (clamped < Duration.zero) clamped = Duration.zero;
     if (_duration > Duration.zero && clamped > _duration) clamped = _duration;
-
     _position = clamped;
     _player?.seek(clamped);
     notifyListeners();
@@ -310,7 +303,7 @@ class AudioPlayerViewModel extends ChangeNotifier {
   Future<void> setSpeed(double speed) async {
     _playbackSpeed = speed;
     await _player?.setRate(speed);
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   /// Cycles through repeat modes: off -> all -> one -> off.
@@ -327,6 +320,7 @@ class AudioPlayerViewModel extends ChangeNotifier {
     try {
       final cached =
           await VideoChunkCacheManager.instance.getCachedChunkIndices(fileId);
+      if (_disposed || currentTrack?.fileId != fileId) return;
       _cachedChunks = cached;
       _computeMergedBuffered();
       notifyListeners();
@@ -405,14 +399,14 @@ class AudioPlayerViewModel extends ChangeNotifier {
         duration: _duration,
         fileId: track.fileId,
       );
-      if (currentTrack?.fileId == track.fileId) {
+      if (!_disposed && currentTrack?.fileId == track.fileId) {
         _lyrics = lines;
         _isLoadingLyrics = false;
         _updateCurrentLyric();
         notifyListeners();
       }
     } catch (_) {
-      if (currentTrack?.fileId == track.fileId) {
+      if (!_disposed && currentTrack?.fileId == track.fileId) {
         _isLoadingLyrics = false;
         notifyListeners();
       }
@@ -455,9 +449,8 @@ class AudioPlayerViewModel extends ChangeNotifier {
     final lines = await LyricsService.instance.pickLocalLyricsFile(
       cacheKey: track?.fileId,
     );
-    if (lines != null && lines.isNotEmpty) {
-      setLyrics(lines);
-    }
+    if (_disposed || currentTrack?.fileId != track?.fileId) return;
+    if (lines != null && lines.isNotEmpty) setLyrics(lines);
   }
 
   void _updateCurrentLyric() {
@@ -482,6 +475,8 @@ class AudioPlayerViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _initGeneration++;
     _registration?.dispose();
     _registration = null;
     _cleanupPlayer();

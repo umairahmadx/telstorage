@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:telstorage/core/services/document_viewer_cache_service.dart';
 import 'package:telstorage/core/theme/app_colors.dart';
 import 'package:telstorage/core/theme/app_colors_extension.dart';
+
 import '../viewmodel/document_viewer_viewmodel.dart';
 
 /// Top App Bar for DocumentViewerScreen.
@@ -40,8 +41,9 @@ class DocumentTopBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColorsExtension>();
     final isPdf = DocumentViewerCacheService.isPdfRecord(viewModel.currentFile);
-    final isText =
-        DocumentViewerCacheService.isTextRecord(viewModel.currentFile);
+    final isText = DocumentViewerCacheService.isTextRecord(
+      viewModel.currentFile,
+    );
 
     return Container(
       color: (colors?.bgSurface ?? AppColors.grey900).withValues(alpha: 0.92),
@@ -85,7 +87,9 @@ class DocumentTopBar extends StatelessWidget implements PreferredSizeWidget {
                           const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 1),
+                              horizontal: 6,
+                              vertical: 1,
+                            ),
                             decoration: BoxDecoration(
                               color: AppColors.primary.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(4),
@@ -155,11 +159,28 @@ class DocumentTopBar extends StatelessWidget implements PreferredSizeWidget {
                 tooltip: 'Share',
                 onPressed: () {
                   final path = viewModel.localFile?.path;
+                  final bytes = viewModel.documentBytes;
                   if (path != null) {
                     SharePlus.instance.share(
                       ShareParams(
                         files: [XFile(path)],
                         text: viewModel.currentFile.name,
+                      ),
+                    );
+                  } else if (bytes != null) {
+                    SharePlus.instance.share(
+                      ShareParams(
+                        files: [
+                          XFile.fromData(
+                            bytes,
+                            name: viewModel.currentFile.name,
+                            mimeType: viewModel.currentFile.mimeType.isEmpty
+                                ? null
+                                : viewModel.currentFile.mimeType,
+                          ),
+                        ],
+                        text: viewModel.currentFile.name,
+                        downloadFallbackEnabled: true,
                       ),
                     );
                   }

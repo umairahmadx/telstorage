@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:media_kit/media_kit.dart';
 import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/services/service_locator.dart';
 import 'package:telstorage/core/services/telegram_rate_limiter.dart';
@@ -257,6 +258,46 @@ void main() {
         await res.drain();
       } finally {
         client.close();
+        viewModel.dispose();
+      }
+    });
+
+    test(
+        'TC-VSS-C04b: initialize clears stale playback state before loading a video',
+        () async {
+      final failingRecord = FileRecord(
+        fileId: 'stream_vid_stale_vm_1',
+        name: 'fail.mp4',
+        metadataMessageId: 98,
+        sizeMb: 0.1,
+        mimeType: 'video/mp4',
+        uploadedAt: DateTime(2026, 1, 1),
+        chunkCount: 1,
+        sha256Hash: 'dummy_stale',
+      );
+
+      final viewModel = VideoPlayerViewModel();
+      try {
+        viewModel.setMockDurationForTesting(const Duration(minutes: 5));
+        viewModel.setMockPositionForTesting(const Duration(minutes: 2));
+        viewModel.setMockDimensionsForTesting(1920, 1080);
+        await viewModel.setAudioTrack(AudioTrack.no());
+        await viewModel.setSubtitleTrack(SubtitleTrack.no());
+        await viewModel.adjustSubtitleDelay(const Duration(milliseconds: 500));
+
+        await viewModel.initialize(failingRecord);
+
+        expect(viewModel.errorMessage, isNotNull);
+        expect(viewModel.position, equals(Duration.zero));
+        expect(viewModel.duration, equals(Duration.zero));
+        expect(viewModel.videoWidth, isNull);
+        expect(viewModel.videoHeight, isNull);
+        expect(viewModel.audioTracks, isEmpty);
+        expect(viewModel.selectedAudioTrack, isNull);
+        expect(viewModel.subtitleTracks, isEmpty);
+        expect(viewModel.selectedSubtitleTrack, isNull);
+        expect(viewModel.subtitleDelay, equals(Duration.zero));
+      } finally {
         viewModel.dispose();
       }
     });

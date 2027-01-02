@@ -101,7 +101,7 @@ void main() {
         backfillDone: true,
         createdAt: DateTime(2025, 6, 1),
         windowStartMinutes: 0,
-        windowEndMinutes: 1439,
+        windowEndMinutes: 1440,
       );
 
   MediaAlbum cameraAlbum() => const MediaAlbum(
@@ -169,7 +169,7 @@ void main() {
 
       rule
         ..windowStartMinutes = 0
-        ..windowEndMinutes = 1439;
+        ..windowEndMinutes = 1440;
       final metered = await service.isEligibleNow(
         rule,
         now: DateTime(2026, 1, 1, 3, 0),
@@ -300,6 +300,117 @@ void main() {
       expect(collected.plan.skippedKnown, 1);
     });
 
+    test('ledger row from another album does not skip upload', () async {
+      final asset = _FakeAsset(
+        id: 'cross-a1',
+        title: 'IMG_CROSS.jpg',
+        modifiedDateSecond: 1749000000,
+        fileSize: 1024,
+      );
+      final service = AutoBackupService(
+        ledgerBox: ledgerBox,
+        requestPermission: () async => true,
+        loadAlbums: () async => [cameraAlbum()],
+        loadPage: (album, page, pageSize) async => page == 0 ? [asset] : [],
+      );
+      const dto = BackupAsset(
+        assetId: 'cross-a1',
+        title: 'IMG_CROSS.jpg',
+        modifiedMs: 1749000000000,
+        sizeBytes: 1024,
+        isVideo: false,
+      );
+      await ledgerBox.put(
+        'cross-a1',
+        BackupLedgerEntry(
+          assetId: 'cross-a1',
+          fingerprint: dto.fingerprint,
+          destFileId: 'cloud-cross',
+          destFolderId: 'other-album-folder',
+          uploadedAt: DateTime(2025, 7, 1),
+        ),
+      );
+      await HiveService.instance.saveFile(FileRecord(
+        fileId: 'cloud-cross',
+        name: 'IMG_CROSS.jpg',
+        folderId: 'other-album-folder',
+        metadataMessageId: 1,
+        sizeMb: 0.001,
+        mimeType: 'image/jpeg',
+        uploadedAt: DateTime(2025, 7, 1),
+        chunkCount: 1,
+        sha256Hash: 'h',
+      ));
+      final rule = BackupRule(
+        id: 'camera',
+        albumName: 'Camera',
+        enabled: true,
+        backfillDone: true,
+        albumFolderId: 'camera-folder',
+        createdAt: DateTime(2025, 6, 1),
+        windowStartMinutes: 0,
+        windowEndMinutes: 1440,
+      );
+
+      final result = await service.collectDueAssets(rule);
+
+      expect(result.isSuccess, isTrue);
+      final collected = result.dataOrNull!;
+      expect(collected.plan.skippedKnown, 0);
+      expect(collected.uploads.map((u) => u.asset.assetId), ['cross-a1']);
+    });
+
+    test('folder-scoped ledger row does not skip on unresolved album rule',
+        () async {
+      final asset = _FakeAsset(
+        id: 'cross-first',
+        title: 'IMG_FIRST.jpg',
+        modifiedDateSecond: 1749000000,
+        fileSize: 1024,
+      );
+      final service = AutoBackupService(
+        ledgerBox: ledgerBox,
+        requestPermission: () async => true,
+        loadAlbums: () async => [cameraAlbum()],
+        loadPage: (album, page, pageSize) async => page == 0 ? [asset] : [],
+      );
+      const dto = BackupAsset(
+        assetId: 'cross-first',
+        title: 'IMG_FIRST.jpg',
+        modifiedMs: 1749000000000,
+        sizeBytes: 1024,
+        isVideo: false,
+      );
+      await ledgerBox.put(
+        'cross-first',
+        BackupLedgerEntry(
+          assetId: 'cross-first',
+          fingerprint: dto.fingerprint,
+          destFileId: 'cloud-first',
+          destFolderId: 'other-album-folder',
+          uploadedAt: DateTime(2025, 7, 1),
+        ),
+      );
+      await HiveService.instance.saveFile(FileRecord(
+        fileId: 'cloud-first',
+        name: 'IMG_FIRST.jpg',
+        folderId: 'other-album-folder',
+        metadataMessageId: 1,
+        sizeMb: 0.001,
+        mimeType: 'image/jpeg',
+        uploadedAt: DateTime(2025, 7, 1),
+        chunkCount: 1,
+        sha256Hash: 'h',
+      ));
+
+      final result = await service.collectDueAssets(cameraRule());
+
+      expect(result.isSuccess, isTrue);
+      final collected = result.dataOrNull!;
+      expect(collected.plan.skippedKnown, 0);
+      expect(collected.uploads.map((u) => u.asset.assetId), ['cross-first']);
+    });
+
     test('ledger hit whose cloud copy is gone is re-queued (A6)', () async {
       final gone = _FakeAsset(
         id: 'a1',
@@ -405,6 +516,54 @@ void main() {
       expect(b.asset.relativePath, 'sub/');
       expect(b.asset.isVideo, isTrue);
       expect(a.asset.assetId, p.join(root.path, 'a.txt'));
+    });
+
+    test('directory ledger matches forward-slash rule path and backslash ids',
+        () async {
+      final root = Directory(p.join(tempDir.path, 'WinDocs'))..createSync();
+      final file = File(p.join(root.path, 'a.txt'))..writeAsStringSync('abc');
+      final stat = file.statSync();
+      final rule = BackupRule(
+        id: 'dir:${root.path.replaceAll('\\', '/')}',
+        albumName: 'WinDocs',
+        enabled: true,
+        backfillDone: true,
+        createdAt: DateTime(2025, 6, 1),
+        kind: 'directory',
+        sourcePath: root.path.replaceAll('\\', '/'),
+      );
+      final legacyAssetId = '${root.path.replaceAll('/', '\\')}\\a.txt';
+      await ledgerBox.put(
+        legacyAssetId,
+        BackupLedgerEntry(
+          assetId: legacyAssetId,
+          fingerprint: BackupLedgerEntry.fingerprintFor(
+            modifiedMs: stat.modified.millisecondsSinceEpoch,
+            sizeBytes: stat.size,
+          ),
+          lastKnownPath: 'a.txt',
+          destFileId: 'cloud-win-a',
+        ),
+      );
+      await HiveService.instance.saveFile(FileRecord(
+        fileId: 'cloud-win-a',
+        name: 'a.txt',
+        folderId: 'album-folder',
+        metadataMessageId: 1,
+        sizeMb: 0.001,
+        mimeType: 'text/plain',
+        uploadedAt: DateTime(2025, 7, 1),
+        chunkCount: 1,
+        sha256Hash: 'h',
+      ));
+
+      final result =
+          await AutoBackupService(ledgerBox: ledgerBox).collectDueAssets(rule);
+
+      expect(result.isSuccess, isTrue);
+      final collected = result.dataOrNull!;
+      expect(collected.uploads, isEmpty);
+      expect(collected.plan.skippedKnown, 1);
     });
 
     test('directory rule without subfolders stays flat', () async {
@@ -603,6 +762,56 @@ void main() {
       );
       expect(partialRule.lastResult, 'partial');
       expect(partialRule.lastFailedUploads, 1);
+    });
+
+    test('watermark prunes replaced cloud copy ledger row', () async {
+      await ledgerBox.put(
+        'old-id',
+        BackupLedgerEntry(
+          assetId: 'old-id',
+          fingerprint: 'old-fingerprint',
+          lastKnownPath: '/Camera/IMG_A.jpg',
+          destFileId: 'old-cloud',
+          destFolderId: 'album-folder',
+          uploadedAt: DateTime(2025, 6, 1),
+        ),
+      );
+      final telegram = TelegramService();
+      final files = _RecordingFileManager(
+        MetadataService(telegram),
+        telegram,
+        HiveService.instance,
+      );
+      final service = AutoBackupService(
+        ledgerBox: ledgerBox,
+        fileManager: files,
+      );
+      final rule = cameraRule();
+      const asset = BackupAsset(
+        assetId: 'new-id',
+        title: 'IMG_A.jpg',
+        modifiedMs: 1749000000000,
+        sizeBytes: 1024,
+        isVideo: false,
+      );
+
+      final result = await service.advanceWatermark(
+        rule: rule,
+        uploads: [
+          const BackupUploadItem(
+            asset: asset,
+            destinationName: 'IMG_A.jpg',
+            replacesFileId: 'old-cloud',
+          ),
+        ],
+        destFileIdsByAssetId: const {'new-id': 'new-cloud'},
+        destFolderId: 'album-folder',
+      );
+
+      expect(result.isSuccess, isTrue);
+      expect(files.deletedFiles, equals(['old-cloud']));
+      expect(ledgerBox.get('new-id')!.destFileId, 'new-cloud');
+      expect(ledgerBox.get('old-id'), isNull);
     });
 
     test('watermark stores per-asset destination folders for trees', () async {

@@ -88,21 +88,9 @@ class ThumbnailImageDecoder {
 
     // 6. Hardware-accelerated Skia downsampling (JPG, PNG, WebP, GIF, BMP, ICO, AVIF)
     try {
-      final ui.Codec codec = await ui.instantiateImageCodec(
-        bytes,
-        targetWidth: maxDimension,
-      );
-      final ui.FrameInfo fi = await codec.getNextFrame();
-      final ByteData? byteData = await fi.image.toByteData(
-        format: ui.ImageByteFormat.png,
-      );
-      if (byteData != null) {
-        final decoded = img.decodeImage(byteData.buffer.asUint8List());
-        if (decoded != null) {
-          final encoded =
-              Uint8List.fromList(img.encodeJpg(decoded, quality: quality));
-          return ThumbnailGenerator.compressUnder50KB(encoded);
-        }
+      final decoded = await _decodeWithSkia(bytes);
+      if (decoded != null) {
+        return _resizeAndEncode(decoded);
       }
     } catch (e) {
       AppLogger.d('Native image codec decode failed/skipped: $e',
@@ -127,51 +115,56 @@ class ThumbnailImageDecoder {
       final rawSvg = utf8.decode(bytes, allowMalformed: true);
       final PictureInfo pictureInfo =
           await vg.loadPicture(SvgStringLoader(rawSvg), null);
+      ui.Picture? scaledPicture;
+      ui.Image? rendered;
+      try {
+        final size = pictureInfo.size;
+        final double targetDim = maxDimension.toDouble();
 
-      final size = pictureInfo.size;
-      final double targetDim = maxDimension.toDouble();
+        final double originalW = size.width > 0 ? size.width : targetDim;
+        final double originalH = size.height > 0 ? size.height : targetDim;
 
-      final double originalW = size.width > 0 ? size.width : targetDim;
-      final double originalH = size.height > 0 ? size.height : targetDim;
+        // Calculate scale to fit inside 400x400 box preserving aspect ratio
+        final double scaleX = targetDim / originalW;
+        final double scaleY = targetDim / originalH;
+        final double scale = scaleX < scaleY ? scaleX : scaleY;
 
-      // Calculate scale to fit inside 400x400 box preserving aspect ratio
-      final double scaleX = targetDim / originalW;
-      final double scaleY = targetDim / originalH;
-      final double scale = scaleX < scaleY ? scaleX : scaleY;
+        final int targetW = (originalW * scale).round().clamp(1, maxDimension);
+        final int targetH = (originalH * scale).round().clamp(1, maxDimension);
 
-      final int targetW = (originalW * scale).round().clamp(1, maxDimension);
-      final int targetH = (originalH * scale).round().clamp(1, maxDimension);
+        final recorder = ui.PictureRecorder();
+        final canvas = ui.Canvas(recorder);
 
-      final recorder = ui.PictureRecorder();
-      final canvas = ui.Canvas(recorder);
+        // Dark neutral surface (AppColors.navy800) prevents harsh white boxes on dark theme
+        final bgPaint = ui.Paint()..color = AppColors.navy800;
+        canvas.drawRect(
+          ui.Rect.fromLTWH(0, 0, targetW.toDouble(), targetH.toDouble()),
+          bgPaint,
+        );
 
-      // Dark neutral surface (AppColors.navy800) prevents harsh white boxes on dark theme
-      final bgPaint = ui.Paint()..color = AppColors.navy800;
-      canvas.drawRect(
-        ui.Rect.fromLTWH(0, 0, targetW.toDouble(), targetH.toDouble()),
-        bgPaint,
-      );
+        final double dx = (targetW - (originalW * scale)) / 2;
+        final double dy = (targetH - (originalH * scale)) / 2;
+        canvas.translate(dx, dy);
+        canvas.scale(scale, scale);
+        canvas.drawPicture(pictureInfo.picture);
 
-      final double dx = (targetW - (originalW * scale)) / 2;
-      final double dy = (targetH - (originalH * scale)) / 2;
-      canvas.translate(dx, dy);
-      canvas.scale(scale, scale);
-      canvas.drawPicture(pictureInfo.picture);
+        scaledPicture = recorder.endRecording();
+        rendered = await scaledPicture.toImage(targetW, targetH);
 
-      final scaledPicture = recorder.endRecording();
-      final ui.Image rendered = await scaledPicture.toImage(targetW, targetH);
-      scaledPicture.dispose();
-      pictureInfo.picture.dispose();
-
-      final ByteData? byteData =
-          await rendered.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData != null) {
-        final decoded = img.decodeImage(byteData.buffer.asUint8List());
-        if (decoded != null) {
-          final encoded =
-              Uint8List.fromList(img.encodeJpg(decoded, quality: quality));
-          return ThumbnailGenerator.compressUnder50KB(encoded);
+        final ByteData? byteData =
+            await rendered.toByteData(format: ui.ImageByteFormat.png);
+        if (byteData != null) {
+          final decoded = img.decodeImage(byteData.buffer.asUint8List());
+          if (decoded != null) {
+            final encoded =
+                Uint8List.fromList(img.encodeJpg(decoded, quality: quality));
+            return ThumbnailGenerator.compressUnder50KB(encoded);
+          }
         }
+      } finally {
+        rendered?.dispose();
+        scaledPicture?.dispose();
+        pictureInfo.picture.dispose();
       }
     } catch (e) {
       AppLogger.d('SVG thumbnail rendering failed: $e',
@@ -183,27 +176,64 @@ class ThumbnailImageDecoder {
   /// Downsamples an image buffer to 400px and compresses to <= 50KB.
   static Future<Uint8List?> _downsampleAndCompress(Uint8List candidate) async {
     try {
-      final ui.Codec codec = await ui.instantiateImageCodec(
-        candidate,
-        targetWidth: maxDimension,
-      );
-      final ui.FrameInfo fi = await codec.getNextFrame();
-      final ByteData? byteData = await fi.image.toByteData(
-        format: ui.ImageByteFormat.png,
-      );
-      if (byteData != null) {
-        final decoded = img.decodeImage(byteData.buffer.asUint8List());
-        if (decoded != null) {
-          final encoded =
-              Uint8List.fromList(img.encodeJpg(decoded, quality: quality));
-          return ThumbnailGenerator.compressUnder50KB(encoded);
-        }
-      }
-    } catch (_) {
+      final decoded = await _decodeWithSkia(candidate);
+      if (decoded != null) return _resizeAndEncode(decoded);
+    } catch (_) {}
+    try {
       final isolateResult = await compute(_isolateProcessImage, candidate);
       if (isolateResult != null) return isolateResult;
-    }
+    } catch (_) {}
     return null;
+  }
+
+  /// Decodes using the platform codec within the 400px box, preserving aspect
+  /// ratio without upscaling, then resizes to the bounded thumbnail box.
+  static Future<img.Image?> _decodeWithSkia(Uint8List bytes) async {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    ui.ImageDescriptor? descriptor;
+    try {
+      descriptor = await ui.ImageDescriptor.encoded(buffer);
+      final size = boundedDecodeSize(descriptor.width, descriptor.height);
+      final ui.Codec codec = await descriptor.instantiateCodec(
+        targetWidth: size.width,
+        targetHeight: size.height,
+      );
+      try {
+        final ui.FrameInfo fi = await codec.getNextFrame();
+        try {
+          final ByteData? byteData = await fi.image.toByteData(
+            format: ui.ImageByteFormat.png,
+          );
+          if (byteData == null) return null;
+          return img.decodeImage(byteData.buffer.asUint8List());
+        } finally {
+          fi.image.dispose();
+        }
+      } finally {
+        codec.dispose();
+      }
+    } finally {
+      descriptor?.dispose();
+      buffer.dispose();
+    }
+  }
+
+  /// Computes decode dimensions that fit inside [maxDimension] while
+  /// preserving aspect ratio and never upscaling either axis.
+  @visibleForTesting
+  static ({int width, int height}) boundedDecodeSize(int width, int height) {
+    if (width <= 0 || height <= 0) {
+      return (width: maxDimension, height: maxDimension);
+    }
+    if (width <= maxDimension && height <= maxDimension) {
+      return (width: width, height: height);
+    }
+    if (width >= height) {
+      final targetH = (height * maxDimension / width).round();
+      return (width: maxDimension, height: targetH.clamp(1, maxDimension));
+    }
+    final targetW = (width * maxDimension / height).round();
+    return (width: targetW.clamp(1, maxDimension), height: maxDimension);
   }
 
   /// Resizes [img.Image] and encodes to compressed JPEG.
@@ -219,6 +249,8 @@ class ThumbnailImageDecoder {
         targetH = maxDimension;
       }
     }
+    targetW = targetW.clamp(1, maxDimension);
+    targetH = targetH.clamp(1, maxDimension);
     final resized = img.copyResize(decoded, width: targetW, height: targetH);
     final encoded =
         Uint8List.fromList(img.encodeJpg(resized, quality: quality));

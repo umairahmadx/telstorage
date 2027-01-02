@@ -55,6 +55,7 @@ class _SyncScreenState extends State<SyncScreen> {
   Future<void> _handleSyncNow(SyncQueueService syncQueue) async {
     if (_isSyncing) return;
     await _checkConnection();
+    if (!mounted) return;
     if (!_isDeviceOnline) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -83,6 +84,7 @@ class _SyncScreenState extends State<SyncScreen> {
           _syncStatus = 'Processing pending actions…';
         });
         await syncQueue.processQueue(force: true);
+        if (!mounted) return;
       }
 
       // Step 2: Pull cloud updates from Telegram

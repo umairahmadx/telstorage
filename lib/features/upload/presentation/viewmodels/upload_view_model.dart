@@ -22,6 +22,7 @@ import '../../../../core/utils/file_reader_stub.dart'
 
 import 'upload_task.dart';
 import 'upload_event.dart';
+import 'upload_failure_helper.dart';
 import 'upload_state.dart';
 
 export 'upload_task.dart';
@@ -53,6 +54,13 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
   /// Flag indicating if background pre-processing loop is running.
   bool _isPreProcessing = false;
 
+  /// Flag ensuring only one network retry poller is active at a time.
+  bool _isRetryLoopActive = false;
+
+  /// Delay between online recovery polls.
+  final Duration _retryDelay;
+
+  UploadSingleError? _lastFailure; // Last non-cancelled batch failure.
   /// Maximum concurrent upload workers.
   static const int _maxConcurrentWorkers = 3;
 
@@ -70,7 +78,9 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
   }
 
   /// Constructs UploadBloc and registers event handlers.
-  UploadBloc() : super(UploadIdle()) {
+  UploadBloc({Duration retryDelay = const Duration(seconds: 5)})
+      : _retryDelay = retryDelay,
+        super(UploadIdle()) {
     on<StartUpload>(_onStartUpload);
     on<AddUploads>(_onAddUploads);
     on<CancelUploadTask>(_onCancelUploadTask);
@@ -95,6 +105,7 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
 
   /// Handles adding multiple tasks to queue.
   void _onAddUploads(AddUploads event, Emitter<UploadState> emit) {
+    if (_totalCount == 0) _lastFailure = null;
     _queue.addAll(event.tasks);
     _totalCount += event.tasks.length;
 
@@ -219,9 +230,13 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
     if (index >= 0) {
       final removed = _queue.removeAt(index);
       await removed.cleanupCacheFile();
+      if (_totalCount > 0) _totalCount--;
     }
     TransferQueueService.instance.cancelTask(event.taskId);
-    if (_totalCount > 0) _totalCount--;
+    if (_isWaitingForNetwork && _queue.isEmpty && _activeWorkers == 0) {
+      _isWaitingForNetwork = false;
+      _safeAdd(ProcessNextUpload());
+    }
   }
 
   /// Worker execution handler processing individual upload tasks.
@@ -239,7 +254,11 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
       _completedCount = 0;
       _isWaitingForNetwork = false;
       await NotificationService.instance.stopTransferSession();
-      emit(UploadSuccess("All files"));
+      if (_lastFailure == null) {
+        emit(UploadSuccess("All files"));
+      } else if (state is! UploadSingleError) {
+        emit(UploadError(_lastFailure!.message));
+      }
       return;
     }
 
@@ -251,20 +270,24 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
       return;
     }
 
+    final isOnline = await Connectivity.hasConnection();
+    if (!isOnline) {
+      _isWaitingForNetwork = true;
+      if (_queue.isNotEmpty) {
+        emit(UploadWaitingForNetwork(_queue.first.name));
+      }
+      _retryWhenOnline();
+      return;
+    }
+
+    if (_queue.isEmpty) return;
+    if (_activeWorkers >= _maxConcurrentWorkers) return;
+
     final task = _queue.removeAt(0);
 
     if (TransferQueueService.instance.isCancelled(task.id)) {
       await task.cleanupCacheFile();
       _safeAdd(ProcessNextUpload());
-      return;
-    }
-
-    final isOnline = await Connectivity.hasConnection();
-    if (!isOnline) {
-      _queue.insert(0, task);
-      _isWaitingForNetwork = true;
-      emit(UploadWaitingForNetwork(task.name));
-      _retryWhenOnline();
       return;
     }
 
@@ -290,7 +313,7 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
           error: 'File inaccessible: ${task.name}',
         );
         _safeAdd(UploadFailed('File inaccessible: ${task.name}',
-            fileName: task.name));
+            fileName: task.name, taskId: task.id));
         return;
       }
       bytes = null;
@@ -307,7 +330,7 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
           error: 'Failed to read bytes for ${task.name}: $e',
         );
         _safeAdd(UploadFailed('File inaccessible: ${task.name}',
-            fileName: task.name));
+            fileName: task.name, taskId: task.id));
         return;
       }
     }
@@ -343,6 +366,16 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
         await task.cleanupCacheFile();
         _safeAdd(UploadCompleted());
       case Failure(:final failure):
+        if (failure is CancelledFailure ||
+            TransferQueueService.instance.isCancelled(task.id)) {
+          await task.cleanupCacheFile();
+          TransferQueueService.instance.updateTask(
+            task.id,
+            status: TransferStatus.cancelled,
+          );
+          _safeAdd(UploadCompleted());
+          return;
+        }
         if (_completedBatchMeta.isNotEmpty) {
           try {
             await ServiceLocator.instance.uploadService
@@ -373,7 +406,8 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
             status: TransferStatus.failed,
             error: failure.message,
           );
-          _safeAdd(UploadFailed(failure.message, fileName: task.name));
+          _safeAdd(UploadFailed(failure.message,
+              fileName: task.name, taskId: task.id));
         }
     }
   }
@@ -404,20 +438,17 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
   void _onUploadFailed(UploadFailed event, Emitter<UploadState> emit) {
     _completedCount++;
     _activeWorkers--;
-    final queue = TransferQueueService.instance;
-    for (final task in queue.tasks) {
-      if (task.name == event.fileName &&
-          task.status != TransferStatus.completed &&
-          task.status != TransferStatus.cancelled &&
-          task.status != TransferStatus.failed) {
-        queue.updateTask(
-          task.id,
-          status: TransferStatus.failed,
-          error: event.message,
-        );
-      }
-    }
-    emit(UploadSingleError(fileName: event.fileName, message: event.message));
+    markFailedUploadTask(
+      TransferQueueService.instance,
+      fileName: event.fileName,
+      message: event.message,
+      taskId: event.taskId,
+    );
+    _lastFailure = UploadSingleError(
+      fileName: event.fileName,
+      message: event.message,
+    );
+    emit(_lastFailure!);
     _safeAdd(ProcessNextUpload());
   }
 
@@ -435,24 +466,32 @@ class UploadBloc extends Bloc<UploadEvent, UploadState> {
     _completedCount = 0;
     _activeWorkers = 0;
     _isWaitingForNetwork = false;
+    _lastFailure = null;
     NotificationService.instance.stopTransferSession();
     emit(UploadIdle());
   }
 
   /// Polling loop that resumes paused uploads upon network reconnection.
   Future<void> _retryWhenOnline() async {
-    while (true) {
-      await Future.delayed(const Duration(seconds: 5));
-      if (isClosed) return;
-      if (await Connectivity.hasConnection()) {
-        _isWaitingForNetwork = false;
-        for (int i = _activeWorkers;
-            i < _maxConcurrentWorkers && _queue.isNotEmpty;
-            i++) {
-          _safeAdd(ProcessNextUpload());
+    if (_isRetryLoopActive) return;
+    _isRetryLoopActive = true;
+    try {
+      while (!isClosed && _isWaitingForNetwork) {
+        await Future.delayed(_retryDelay);
+        if (isClosed) return;
+        if (await Connectivity.hasConnection()) {
+          if (isClosed) return;
+          _isWaitingForNetwork = false;
+          final available = _maxConcurrentWorkers - _activeWorkers;
+          final toSpawn = available < _queue.length ? available : _queue.length;
+          for (int i = 0; i < toSpawn; i++) {
+            _safeAdd(ProcessNextUpload());
+          }
+          break;
         }
-        break;
       }
+    } finally {
+      _isRetryLoopActive = false;
     }
   }
 }

@@ -3,6 +3,7 @@
  * Description: Unit tests validating SmartBadgeInfo extension resolution, special filename detection, and zero-extension fallbacks.
  */
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
@@ -112,6 +113,37 @@ void main() {
           SmartBadgeInfo.resolve('sticker.webp', 'image/webp', darkColors);
       expect(webpBadge.label, 'WEBP');
       expect(webpBadge.iconColor, darkColors.accentPrimary);
+    });
+
+    testWidgets(
+        'TC-19: shared categorized extensions receive matching badge icons',
+        (tester) async {
+      final darkColors = AppTheme.dark().extension<AppColorsExtension>()!;
+
+      final videoBadge = SmartBadgeInfo.resolve(
+          'clip.wmv', 'application/octet-stream', darkColors);
+      expect(videoBadge.label, 'WMV');
+      expect(videoBadge.iconColor, darkColors.fileVideo);
+
+      final archiveBadge = SmartBadgeInfo.resolve(
+          'bundle.tgz', 'application/octet-stream', darkColors);
+      expect(archiveBadge.label, 'TGZ');
+      expect(archiveBadge.iconColor, darkColors.fileZip);
+
+      final audioBadge = SmartBadgeInfo.resolve(
+          'track.wma', 'application/octet-stream', darkColors);
+      expect(audioBadge.label, 'WMA');
+      expect(audioBadge.icon, Icons.music_note_rounded);
+
+      final imageBadge = SmartBadgeInfo.resolve(
+          'scan.tiff', 'application/octet-stream', darkColors);
+      expect(imageBadge.label, 'TIFF');
+      expect(imageBadge.iconColor, darkColors.accentPrimary);
+
+      final docBadge = SmartBadgeInfo.resolve(
+          'book.epub', 'application/octet-stream', darkColors);
+      expect(docBadge.label, 'EPUB');
+      expect(docBadge.icon, Icons.description_outlined);
     });
   });
 }

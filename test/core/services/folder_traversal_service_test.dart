@@ -108,6 +108,31 @@ void main() {
       expect(items.length, equals(3));
       final fileIds = items.map((i) => i.file.fileId).toSet();
       expect(fileIds, containsAll({'doc1', 'doc2', 'img1'}));
+      final notes = items.firstWhere((i) => i.file.fileId == 'doc2');
+      expect(notes.relativePath, equals('Documents/notes.txt'));
+      expect(notes.subpath, equals('Documents'));
+      final image = items.firstWhere((i) => i.file.fileId == 'img1');
+      expect(image.relativePath, equals('vacation.jpg'));
+      expect(image.subpath, isEmpty);
+    });
+
+    test(
+        'TC-03b: Nested folder selections keep the selected ancestor path regardless of set order',
+        () {
+      final items = FolderTraversalService.resolveMultiSelection(
+        folderIds: {'f2', 'f1'},
+        fileIds: {'doc2'},
+        allFolders: allFolders,
+        allFiles: allFiles,
+      );
+
+      expect(items.length, equals(2));
+      final invoice = items.firstWhere((i) => i.file.fileId == 'doc1');
+      expect(invoice.relativePath, equals('Documents/Work/invoice.pdf'));
+      expect(invoice.subpath, equals('Documents/Work'));
+      final notes = items.firstWhere((i) => i.file.fileId == 'doc2');
+      expect(notes.relativePath, equals('Documents/notes.txt'));
+      expect(notes.subpath, equals('Documents'));
     });
   });
 

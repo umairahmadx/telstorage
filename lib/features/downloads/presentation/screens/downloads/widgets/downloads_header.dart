@@ -1,19 +1,22 @@
 /*
  * File: downloads_header.dart
- * Description: Header app bar and segmented control for switching between Downloads, Uploads, and Shared Links.
+ * Description: Adaptive header for Transfers displaying inline tabs/search on desktop and AppBar + segmented control on mobile.
  */
 
 import 'package:flutter/material.dart';
-import '../../../../../../shared/widgets/app_search_field.dart';
-import '../../../../../../shared/widgets/app_segmented_control.dart';
-import '../../../../../../shared/widgets/mobile_shell.dart';
+import 'package:telstorage/core/theme/app_theme.dart';
+import 'package:telstorage/shared/widgets/adaptive/app_breakpoints.dart';
+import 'package:telstorage/shared/widgets/adaptive/desktop_page_header.dart';
+import 'package:telstorage/shared/widgets/app_search_field.dart';
+import 'package:telstorage/shared/widgets/app_segmented_control.dart';
+import 'package:telstorage/shared/widgets/mobile_shell.dart';
 
-/// Preferred-size app bar header containing navigation title and segmented tab switch.
+/// Preferred-size header containing navigation title, search, and segmented tab switch.
 class DownloadsHeader extends StatelessWidget implements PreferredSizeWidget {
   /// Currently selected tab index.
   final int activeTab;
 
-  /// Whether search field is displayed.
+  /// Whether search field is displayed (mobile mode).
   final bool isSearching;
 
   /// Search input text controller.
@@ -22,7 +25,7 @@ class DownloadsHeader extends StatelessWidget implements PreferredSizeWidget {
   /// Callback when tab selection changes.
   final ValueChanged<int> onTabChanged;
 
-  /// Callback to toggle search mode.
+  /// Callback to toggle search mode on mobile.
   final VoidCallback onToggleSearch;
 
   /// Callback on search query changes.
@@ -48,6 +51,56 @@ class DownloadsHeader extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.isDesktopChrome) {
+      final colors = Theme.of(context).extension<AppColorsExtension>()!;
+      return DesktopPageHeader(
+        title: 'Transfers',
+        center: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: AppSegmentedControl<int>(
+            segments: const [
+              AppSegment(value: 0, label: 'Downloads'),
+              AppSegment(value: 1, label: 'Uploads'),
+              AppSegment(value: 2, label: 'Shared Links'),
+            ],
+            value: activeTab,
+            onChanged: onTabChanged,
+          ),
+        ),
+        actions: [
+          SizedBox(
+            width: 240,
+            child: AppSearchField(
+              hintText: 'Search transfers…',
+              controller: searchCtrl,
+              margin: EdgeInsets.zero,
+              height: 40,
+              onChanged: onSearchQueryChanged,
+            ),
+          ),
+          if (activeTab == 0) ...[
+            const SizedBox(width: 10),
+            OutlinedButton.icon(
+              onPressed: onClearCompleted,
+              icon: const Icon(Icons.delete_sweep_rounded, size: 18),
+              label: const Text('Clear'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: colors.textPrimary,
+                side: BorderSide(color: colors.borderSubtle),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ],
+        ],
+      );
+    }
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

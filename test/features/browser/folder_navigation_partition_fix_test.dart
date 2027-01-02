@@ -161,6 +161,45 @@ void main() {
       await bloc.close();
     });
 
+    test('folder navigation clears selection from the previous directory',
+        () async {
+      final bloc = BrowserBloc(repo);
+
+      bloc.add(LoadDirectory());
+      await pumpEventQueue();
+      bloc.add(ToggleItemSelection('root-file-1', isFolder: false));
+      bloc.add(ToggleItemSelection('folder-root-1', isFolder: true));
+      await pumpEventQueue();
+      expect(bloc.state.selectedFileIds, {'root-file-1'});
+      expect(bloc.state.selectedFolderIds, {'folder-root-1'});
+
+      bloc.add(LoadDirectory(folderId: 'folder-root-1'));
+      await pumpEventQueue();
+
+      expect(bloc.state.selectedFileIds, isEmpty);
+      expect(bloc.state.selectedFolderIds, isEmpty);
+
+      await bloc.close();
+    });
+
+    test('category change clears selection from the previous view', () async {
+      final bloc = BrowserBloc(repo);
+
+      bloc.add(LoadDirectory());
+      await pumpEventQueue();
+      bloc.add(ToggleItemSelection('root-file-1', isFolder: false));
+      await pumpEventQueue();
+      expect(bloc.state.selectedFileIds, {'root-file-1'});
+
+      bloc.add(LoadDirectory(category: 'image'));
+      await pumpEventQueue();
+
+      expect(bloc.state.selectedFileIds, isEmpty);
+      expect(bloc.state.selectedFolderIds, isEmpty);
+
+      await bloc.close();
+    });
+
     test('Folder and FolderRecord preserve itemCount correctly', () {
       final folder = Folder(
         id: 'f-1',

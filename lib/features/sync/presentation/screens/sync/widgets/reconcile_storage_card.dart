@@ -67,7 +67,8 @@ class _ReconcileStorageCardState extends State<ReconcileStorageCard> {
     if (confirmed != true || !mounted) return;
 
     final isOnline = await Connectivity.hasConnection();
-    if (!isOnline && mounted) {
+    if (!mounted) return;
+    if (!isOnline) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Cannot reconcile: device is offline.')),
       );

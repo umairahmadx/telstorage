@@ -3,6 +3,8 @@
  * Description: Tests verifying the resilience and edge-case improvements across BrowserBloc, MetadataService, and FileManagerService.
  */
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:telstorage/core/models/app_metadata.dart';
 import 'package:telstorage/core/models/file_record.dart';
@@ -28,6 +30,12 @@ class _FakeMetadataService implements MetadataService {
 
   @override
   Future<AppMetadata> fetch() async => _meta;
+
+  @override
+  Future<void> updateMetadataAtomically(
+      FutureOr<void> Function(AppMetadata meta) mutate) async {
+    await mutate(_meta);
+  }
 }
 
 class _FakeHiveService implements HiveService {

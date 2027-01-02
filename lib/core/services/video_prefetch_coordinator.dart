@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier;
 import '../models/chunk_info.dart';
 import '../models/file_record.dart';
 import '../utils/app_logger.dart';
+import 'app_cache_manager.dart';
 import 'in_flight_chunk_registry.dart';
 import 'prefetch_session.dart';
 import 'service_locator.dart';
@@ -231,6 +232,12 @@ class VideoPrefetchCoordinator {
         try {
           await inFlight.completionFuture;
         } catch (_) {}
+        if (session.isCancelled) break;
+        final available = await VideoChunkCacheManager.instance
+            .getCachedChunk(fileId, chunkIdx);
+        if (available == null || !available.existsSync()) {
+          session.inFlightOrCompleted.remove(chunkIdx);
+        }
         continue;
       }
 
@@ -268,8 +275,12 @@ class VideoPrefetchCoordinator {
 
     if (_downloaderForTesting != null) {
       final bytes = await _downloaderForTesting!(record, chunkIdx, priority);
+      if (session.isCancelled) return bytes;
       final savedFile = await VideoChunkCacheManager.instance
           .saveChunk(record.fileId, chunkIdx, bytes);
+      await AppCacheManager.instance
+          .enforceCacheLimitForActiveFile(record.fileId);
+      AppCacheManager.instance.notifyCacheChanged();
       InFlightChunkRegistry.instance
           .get(record.fileId, chunkIdx)
           ?.complete(savedFile);
@@ -330,12 +341,19 @@ class VideoPrefetchCoordinator {
           onReceiveProgress: onProgress,
           cancelToken: cancelToken,
         );
+        if (session.isCancelled) {
+          task.complete(null);
+          return result;
+        }
         AppLogger.i(
           '[DOWNLOAD_CHUNK_OK] Chunk $chunkIdx for ${record.fileId} finished in ${sw.elapsedMilliseconds}ms (${result.length} bytes)',
           tag: 'VideoPrefetchCoordinator',
         );
         final savedFile = await VideoChunkCacheManager.instance
             .saveChunk(record.fileId, chunkIdx, result);
+        await AppCacheManager.instance
+            .enforceCacheLimitForActiveFile(record.fileId);
+        AppCacheManager.instance.notifyCacheChanged();
         task.complete(savedFile);
         return result;
       } catch (e, st) {

@@ -107,5 +107,84 @@ void main() {
         contains('DeviceOrientation.portraitUp'),
       );
     });
+
+    testWidgets(
+        'Closing the video player restores the app portrait orientation lock',
+        (tester) async {
+      final orientationCalls = <List<String>>[];
+
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'SystemChrome.setPreferredOrientations') {
+          orientationCalls.add((call.arguments as List).cast<String>());
+        }
+        return null;
+      });
+
+      final viewModel = VideoPlayerViewModel();
+      await tester.pumpWidget(
+        wrapWithTheme(
+          VideoPlayerScreen(
+            videos: [testFile],
+            initialIndex: 0,
+            viewModel: viewModel,
+          ),
+        ),
+      );
+      await tester.pump();
+      orientationCalls.clear();
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pump();
+      expect(
+        orientationCalls.last,
+        [
+          'DeviceOrientation.portraitUp',
+          'DeviceOrientation.portraitDown',
+        ],
+        reason: 'Leaving playback must not unlock landscape app rotation',
+      );
+
+      orientationCalls.clear();
+      await tester.pumpWidget(wrapWithTheme(const SizedBox.shrink()));
+      expect(
+        orientationCalls.last,
+        [
+          'DeviceOrientation.portraitUp',
+          'DeviceOrientation.portraitDown',
+        ],
+      );
+    });
+
+    testWidgets('Tapping Rotate updates the rotate button icon state',
+        (tester) async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        return null;
+      });
+
+      final viewModel = VideoPlayerViewModel();
+      await tester.pumpWidget(
+        wrapWithTheme(
+          VideoPlayerScreen(
+            videos: [testFile],
+            initialIndex: 0,
+            viewModel: viewModel,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byIcon(Icons.fullscreen_rounded), findsOneWidget);
+      await tester.tap(find.byTooltip('Rotate orientation'));
+      await tester.pump();
+      expect(find.byIcon(Icons.fullscreen_exit_rounded), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Rotate orientation'));
+      await tester.pump();
+      expect(find.byIcon(Icons.fullscreen_rounded), findsOneWidget);
+
+      await tester.pumpWidget(wrapWithTheme(const SizedBox.shrink()));
+    });
   });
 }

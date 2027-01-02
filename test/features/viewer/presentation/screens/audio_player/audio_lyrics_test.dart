@@ -3,10 +3,13 @@
  * Description: Widget and integration tests for audio player synced lyrics view, active line highlighting, tap-to-seek, and timing adjustments.
  */
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/models/lyric_line.dart';
+import 'package:telstorage/core/services/lyrics_service.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
 import 'package:telstorage/features/viewer/presentation/screens/audio_player/audio_player_screen.dart';
 import 'package:telstorage/features/viewer/presentation/screens/audio_player/viewmodel/audio_player_view_model.dart';
@@ -32,6 +35,46 @@ void main() {
   }
 
   group('AudioLyricsView Widget Tests', () {
+    test('picked lyrics are ignored after switching tracks', () async {
+      final secondTrack = FileRecord(
+        fileId: 'audio_test_2',
+        name: 'Other Artist - Other Song.mp3',
+        metadataMessageId: 11,
+        sizeMb: 4.0,
+        mimeType: 'audio/mpeg',
+        uploadedAt: DateTime(2026, 1, 1),
+        chunkCount: 1,
+        sha256Hash: 'dummy2',
+      );
+      final gate = Completer<List<LyricLine>?>();
+      String? requestedKey;
+      LyricsService.instance.setLocalLyricsPickerForTesting(
+        ({cacheKey}) {
+          requestedKey = cacheKey;
+          return gate.future;
+        },
+      );
+      addTearDown(
+        () => LyricsService.instance.setLocalLyricsPickerForTesting(null),
+      );
+      final vm = AudioPlayerViewModel();
+      vm.setMockPlaylistForTesting([testTrack, secondTrack], 0);
+
+      final picking = vm.pickLocalLyrics();
+      await Future<void>.delayed(Duration.zero);
+      expect(requestedKey, equals(testTrack.fileId));
+
+      vm.setMockPlaylistForTesting([testTrack, secondTrack], 1);
+      gate.complete([
+        const LyricLine(timestamp: Duration.zero, text: 'Old track line'),
+      ]);
+      await picking;
+
+      expect(vm.currentTrack?.fileId, equals(secondTrack.fileId));
+      expect(vm.lyrics, isEmpty);
+      vm.dispose();
+    });
+
     testWidgets('renders empty state when no lyrics are available',
         (tester) async {
       final vm = AudioPlayerViewModel();

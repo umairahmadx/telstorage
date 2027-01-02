@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=TelStorage
+Comment=Telegram as Ultimate Storage
+Exec=/usr/lib/telstorage/telstorage
+Icon=com.umair.telstorage
+Terminal=false
+Categories=Utility;FileManager;Network;
+StartupWMClass=com.umair.telstorage

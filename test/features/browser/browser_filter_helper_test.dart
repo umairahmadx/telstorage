@@ -86,6 +86,17 @@ void main() {
     sha256Hash: 'hash5',
   );
 
+  final epubFile = FileRecord(
+    fileId: 'doc_epub',
+    name: 'book.epub',
+    metadataMessageId: 6,
+    sizeMb: 0.8,
+    mimeType: 'application/epub+zip',
+    uploadedAt: DateTime.now(),
+    chunkCount: 1,
+    sha256Hash: 'hash6',
+  );
+
   group('BrowserFilterHelper.matchesCategory Unit Tests', () {
     test('Image file matches image and images category filter', () {
       expect(
@@ -159,6 +170,18 @@ void main() {
           isFalse);
     });
 
+    test('EPUB matches document category and not archive category', () {
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              epubFile, AppConstants.categoryDocuments),
+          isTrue);
+      expect(
+          BrowserFilterHelper.matchesCategory(
+              epubFile, AppConstants.categoryArchives),
+          isFalse);
+      expect(BrowserFilterHelper.matchesCategory(epubFile, 'docs'), isTrue);
+    });
+
     test('Archive file matches archive and archives category filter', () {
       expect(
           BrowserFilterHelper.matchesCategory(
@@ -174,6 +197,38 @@ void main() {
           BrowserFilterHelper.matchesCategory(
               archiveFile, AppConstants.categoryAudio),
           isFalse);
+    });
+  });
+
+  group('BrowserFilterHelper shared extension categories', () {
+    FileRecord record(String name) => FileRecord(
+          fileId: name,
+          name: name,
+          metadataMessageId: 7,
+          sizeMb: 1.0,
+          mimeType: 'application/octet-stream',
+          uploadedAt: DateTime.now(),
+          chunkCount: 1,
+          sha256Hash: 'hash',
+        );
+
+    test('matches shared video, audio, document, and archive extensions', () {
+      expect(
+        BrowserFilterHelper.matchesCategory(record('clip.wmv'), 'videos'),
+        isTrue,
+      );
+      expect(
+        BrowserFilterHelper.matchesCategory(record('song.alac'), 'audio'),
+        isTrue,
+      );
+      expect(
+        BrowserFilterHelper.matchesCategory(record('notes.odt'), 'documents'),
+        isTrue,
+      );
+      expect(
+        BrowserFilterHelper.matchesCategory(record('disk.iso'), 'archives'),
+        isTrue,
+      );
     });
   });
 

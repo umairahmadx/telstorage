@@ -11,6 +11,8 @@ import '../../core/models/file_record.dart';
 import '../../core/services/service_locator.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/utils/app_mime_helper.dart';
+import '../../core/utils/file_category_helper.dart';
 import '../../core/utils/thumbnail_helper_native.dart'
     if (dart.library.js_interop) '../../core/utils/thumbnail_helper_web.dart';
 
@@ -38,9 +40,11 @@ class SmartBadgeInfo {
     Color iconBg = colors.bgSurfaceInset;
 
     // 1. Extract file extension from filename if present
+    var ext = '';
     if (filename.contains('.')) {
       final parts = filename.split('.');
       final rawExt = parts.last.toUpperCase();
+      ext = rawExt.toLowerCase();
       if (rawExt.isNotEmpty && rawExt.length <= 6) {
         badgeLabel = rawExt;
       }
@@ -92,32 +96,28 @@ class SmartBadgeInfo {
         iconData = AppIcons.filePdf;
         iconColor = colors.filePdf;
         iconBg = colors.filePdfBg;
-      } else if ({'MP4', 'MKV', 'MOV', 'AVI', 'WEBM', 'FLV', '3GP', 'M4V'}
-          .contains(badgeLabel)) {
+      } else if (videoFileExtensions.contains(ext)) {
         iconData = AppIcons.fileVideo;
         iconColor = colors.fileVideo;
         iconBg = colors.fileVideoBg;
-      } else if ({'PNG', 'JPG', 'JPEG', 'WEBP', 'GIF', 'SVG', 'BMP', 'HEIC'}
-          .contains(badgeLabel)) {
+      } else if (AppMimeHelper.isImageExtension(filename)) {
         iconData = AppIcons.fileImage;
         iconColor = colors.accentPrimary;
         iconBg = colors.bgSurfaceInset;
-      } else if ({'ZIP', 'RAR', '7Z', 'TAR', 'GZ', 'BZ2', 'XZ'}
-          .contains(badgeLabel)) {
+      } else if (archiveFileExtensions.contains(ext)) {
         iconData = AppIcons.fileArchive;
         iconColor = colors.fileZip;
         iconBg = colors.bgSurfaceInset;
-      } else if ({'MP3', 'FLAC', 'WAV', 'AAC', 'M4A', 'OGG', 'OPUS'}
-          .contains(badgeLabel)) {
+      } else if (audioFileExtensions.contains(ext)) {
         iconData = Icons.music_note_rounded;
         iconColor = colors.fileVideo;
         iconBg = colors.bgSurfaceInset;
-      } else if ({'APK', 'AAB', 'EXE', 'DMG', 'DEB', 'RPM', 'MSI'}
+      } else if (const {'APK', 'AAB', 'EXE', 'DMG', 'DEB', 'RPM', 'MSI'}
           .contains(badgeLabel)) {
         iconData = Icons.android_rounded;
         iconColor = colors.success;
         iconBg = colors.bgSurfaceInset;
-      } else if ({
+      } else if (const {
         'DART',
         'JS',
         'TS',
@@ -135,8 +135,7 @@ class SmartBadgeInfo {
         iconData = Icons.code_rounded;
         iconColor = colors.accentPrimary;
         iconBg = colors.bgSurfaceInset;
-      } else if ({'DOCX', 'DOC', 'XLSX', 'XLS', 'PPTX', 'PPT', 'CSV'}
-          .contains(badgeLabel)) {
+      } else if (documentFileExtensions.contains(ext)) {
         iconData = Icons.description_outlined;
         iconColor = colors.textPrimary;
         iconBg = colors.bgSurfaceInset;

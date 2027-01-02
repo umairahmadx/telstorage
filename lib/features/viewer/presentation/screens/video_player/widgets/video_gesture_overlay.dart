@@ -28,7 +28,7 @@ class VideoGestureOverlay extends StatefulWidget {
 
 /// Exposed state allowing parent to display custom HUD banners (e.g. aspect ratio change).
 class VideoGestureOverlayState extends State<VideoGestureOverlay> {
-  double _brightness = 0.5;
+  double _brightness = 1.0;
   bool _showBrightnessHud = false;
   Timer? _brightnessTimer;
 

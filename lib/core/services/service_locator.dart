@@ -120,6 +120,11 @@ class ServiceLocator {
     _downloadService = service;
   }
 
+  /// Injects web share queue service instance for test isolation.
+  void setWebShareQueueForTesting(WebShareQueueService service) {
+    _webShareQueue = service;
+  }
+
   /// Injects upload service instance for test isolation.
   void setUploadServiceForTesting(UploadService service) {
     _uploadService = service;
@@ -133,6 +138,11 @@ class ServiceLocator {
   /// Sets initialization flag for testing isolation.
   void setInitializedForTesting(bool val) {
     _initialized = val;
+  }
+
+  /// Injects download-file use case instance for test isolation.
+  void setDownloadFileUseCaseForTesting(DownloadFileUseCase useCase) {
+    _downloadFileUseCase = useCase;
   }
 
   /// Injects sync service instance for test isolation.
@@ -247,7 +257,10 @@ class ServiceLocator {
       await NotificationService.instance.init();
       await NotificationService.instance.requestPermissions();
 
-      _transferQueue.loadFromPersistence();
+      _transferQueue.loadFromPersistence(
+        downloads: _downloadQueue.activeJobs,
+        shares: _webShareQueue.allShares,
+      );
       unawaited(_downloadQueue.resumePendingDownloads());
       unawaited(_webShareQueue.resumePendingShares());
 
@@ -270,21 +283,39 @@ class ServiceLocator {
   /// Call on logout to clear all service state.
   Future<void> reset() async {
     AppLogger.i('Resetting ServiceLocator', tag: 'ServiceLocator');
+    final wasInitialized = _initialized;
+    if (wasInitialized) {
+      // Stop old-session timers before any async cleanup yields, so a logged-out
+      // sync queue or metadata flush can never run against the next account.
+      _syncQueue.dispose();
+      _metadataSyncCoordinator.dispose();
+    }
     LruFolderCacheService.instance.clear();
     TelegramRateLimiter.instance.reset();
     TransferConcurrencyCoordinator.instance.reset();
-    TransferQueueService.instance.clear();
-    // A12: cancel the periodic auto-backup task and clear the due flag so a
-    // new account never inherits the previous account's Backup/ folder ids.
-    await AutoBackupScheduler.instance.teardown();
-    // Clear backup rules, ledger, and state boxes so a new account never
-    // inherits the previous account's backup state.
-    await _hive.clearAll();
-    await VideoStreamServer.instance.stop();
-    if (_initialized) {
-      _thumbnailRepository.clearMemoryCache();
+    TransferQueueService.instance.clearForAccountReset();
+    try {
+      if (wasInitialized) {
+        // Clear backup rules, ledger, and state boxes so a new account never
+        // inherits the previous account's backup state.
+        await _hive.clearAll();
+      }
+    } finally {
+      try {
+        // A12: cancel the periodic auto-backup task and clear the due flag so a
+        // new account never inherits the previous account's Backup/ folder ids.
+        await AutoBackupScheduler.instance.teardown();
+      } finally {
+        try {
+          await VideoStreamServer.instance.stop();
+        } finally {
+          if (wasInitialized) {
+            _thumbnailRepository.clearForCacheReset();
+          }
+          _initialized = false;
+          _initFuture = null;
+        }
+      }
     }
-    _initialized = false;
-    _initFuture = null;
   }
 }

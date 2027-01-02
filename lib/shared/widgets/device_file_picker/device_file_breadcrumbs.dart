@@ -105,11 +105,17 @@ class DeviceFileBreadcrumbs extends StatelessWidget {
     }
 
     final relative = currentPath.substring(rootPath.length);
-    final parts = relative.split('/').where((p) => p.isNotEmpty).toList();
+    final separator = relative.contains('\\') ? '\\' : '/';
+    final parts =
+        relative.split(RegExp(r'[\\/]')).where((p) => p.isNotEmpty).toList();
 
     var accumulated = rootPath;
     for (final part in parts) {
-      accumulated = '$accumulated/$part';
+      final hasTrailingSeparator =
+          accumulated.endsWith('/') || accumulated.endsWith('\\');
+      accumulated = hasTrailingSeparator
+          ? '$accumulated$part'
+          : '$accumulated$separator$part';
       segments.add(_BreadcrumbSegment(name: part, path: accumulated));
     }
 

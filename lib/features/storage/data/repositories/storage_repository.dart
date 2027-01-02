@@ -18,8 +18,7 @@ import '../../../../core/services/auth_service.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/services/sync_queue_service.dart';
 import '../../../../core/services/service_locator.dart';
-import '../../../../core/services/chunk_resume_service.dart';
-import '../../../../core/services/image_viewer_cache_service.dart';
+import '../../../../core/services/deleted_file_cache_cleanup.dart';
 import '../../../../core/models/download_conflict_policy.dart';
 import '../../../../core/models/web_share_job.dart';
 import 'package:hive/hive.dart';
@@ -31,11 +30,7 @@ class StorageRepository implements StorageRepositoryContract {
   final FileManagerService fileManager;
   final MetadataService _metadataService;
 
-  StorageRepository(
-    this._hive,
-    this.fileManager,
-    this._metadataService,
-  );
+  StorageRepository(this._hive, this.fileManager, this._metadataService);
 
   Box<PendingAction> get _pendingBox =>
       Hive.box<PendingAction>(AppConstants.pendingActionsBox);
@@ -50,12 +45,10 @@ class StorageRepository implements StorageRepositoryContract {
   int getTotalFiles() => _hive.totalFiles;
   Future<String?> getUserEmail() => AuthService.instance.getEmail();
   int getTotalShares() =>
-      ServiceLocator.instance.webShareQueue.allShares.length;
+      ServiceLocator.instance.webShareQueue.activeCompleteShares.length;
 
   WebShareJob? getWebShareJob(String fileId) =>
-      ServiceLocator.instance.webShareQueue.allShares
-          .where((s) => s.fileId == fileId)
-          .firstOrNull;
+      ServiceLocator.instance.webShareQueue.getActiveShare(fileId);
 
   int getTotalCompletedDownloads() =>
       ServiceLocator.instance.downloadQueue.allJobs
@@ -244,6 +237,7 @@ class StorageRepository implements StorageRepositoryContract {
                     'sizeMb': file.sizeMb,
                     'mimeType': file.mimeType,
                     'folderId': file.folderId,
+                    'sha256': file.sha256Hash,
                   })
               .toList(),
         },
@@ -253,15 +247,10 @@ class StorageRepository implements StorageRepositoryContract {
       // Optimistic local deletion includes every descendant file and folder.
       for (final file in files) {
         await _hive.deleteFile(file.fileId);
-        try {
-          ServiceLocator.instance.thumbnailRepository.evict(file.fileId);
-          await ChunkResumeService.instance.clearFileCache(file.sha256Hash);
-          await ImageViewerCacheService.instance.evict(file.fileId);
-          if (ServiceLocator.instance.isInitialized) {
-            await ServiceLocator.instance.downloadQueue
-                .deleteJobAndLocalFile(file.fileId);
-          }
-        } catch (_) {}
+        await cleanupDeletedFileLocalState(
+          file.fileId,
+          sha256Hash: file.sha256Hash,
+        );
       }
       for (final id in folderIds) {
         await _hive.deleteFolder(id);
@@ -318,11 +307,12 @@ class StorageRepository implements StorageRepositoryContract {
       renameRoot ? '${folder.name}_copy' : folder.name,
       parentId: targetParentId,
     );
-    final newFolderId = createRes.dataOrNull;
-    if (newFolderId == null) return null;
+    final newFolderId = createRes.fold<String>(
+        (id) => id, (failure) => throw Exception(failure.message));
 
     for (final file in _hive.filesInFolder(folderId)) {
-      await copyFile(file.fileId, newFolderId);
+      final result = await copyFile(file.fileId, newFolderId);
+      result.fold((_) {}, (failure) => throw Exception(failure.message));
     }
 
     for (final child in _hive.subfolders(folderId)) {
@@ -407,14 +397,10 @@ class StorageRepository implements StorageRepositoryContract {
       }
 
       final newFileId = const Uuid().v4();
-      final nameParts = original.name.split('.');
-      String newName;
-      if (nameParts.length > 1 && original.name.contains('.')) {
-        final ext = nameParts.removeLast();
-        newName = '${nameParts.join('.')}_copy.$ext';
-      } else {
-        newName = '${original.name}_copy';
-      }
+      final dot = original.name.lastIndexOf('.');
+      final newName = dot > 0
+          ? '${original.name.substring(0, dot)}_copy${original.name.substring(dot)}'
+          : '${original.name}_copy';
 
       final copyRecord = FileRecord(
         fileId: newFileId,
@@ -473,15 +459,10 @@ class StorageRepository implements StorageRepositoryContract {
 
       await _hive.deleteFile(fileId);
       await _adjustFolderCount(record.folderId, -1);
-      try {
-        ServiceLocator.instance.thumbnailRepository.evict(fileId);
-        await ChunkResumeService.instance.clearFileCache(record.sha256Hash);
-        await ImageViewerCacheService.instance.evict(fileId);
-        if (ServiceLocator.instance.isInitialized) {
-          await ServiceLocator.instance.downloadQueue
-              .deleteJobAndLocalFile(fileId);
-        }
-      } catch (_) {}
+      await cleanupDeletedFileLocalState(
+        fileId,
+        sha256Hash: record.sha256Hash,
+      );
 
       final pending = PendingAction(
         id: const Uuid().v4(),

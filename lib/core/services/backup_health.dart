@@ -78,7 +78,10 @@ class BackupHealth {
 
   /// Whether the last run left something the user should notice.
   bool get hasIssues =>
-      (lastResult == 'failed' || lastResult == 'partial') || failedUploads > 0;
+      (lastResult == 'failed' ||
+          lastResult == 'partial' ||
+          lastResult == 'error') ||
+      failedUploads > 0;
 
   /// Human-readable result label.
   String get resultLabel {
@@ -154,10 +157,15 @@ BackupHealth backupHealthSummary({
 /// Whether a ledger row is attributed to [rule]'s source.
 bool _ledgerRowBelongsTo(BackupLedgerEntry entry, BackupRule rule) {
   if (rule.isDirectory) {
-    final sourcePath = rule.sourcePath;
-    if (sourcePath == null) return false;
-    return entry.assetId.startsWith('$sourcePath/') ||
-        entry.assetId == sourcePath;
+    final rawSourcePath = rule.sourcePath?.trim();
+    if (rawSourcePath == null || rawSourcePath.isEmpty) return false;
+    final normalizedSourcePath = rawSourcePath.replaceAll('\\', '/');
+    final sourcePath = normalizedSourcePath.endsWith('/')
+        ? normalizedSourcePath.substring(0, normalizedSourcePath.length - 1)
+        : normalizedSourcePath;
+    if (sourcePath.isEmpty) return false;
+    final assetId = entry.assetId.replaceAll('\\', '/');
+    return assetId.startsWith('$sourcePath/') || assetId == sourcePath;
   }
   final albumFolderId = rule.albumFolderId;
   // Without a resolved destination there is nothing to scope by; report zero

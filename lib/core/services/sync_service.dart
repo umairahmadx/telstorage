@@ -162,6 +162,19 @@ class SyncService {
                 tag: 'SyncService');
             continue;
           }
+          final files = _hive.filesInFolder(local.id);
+          if (files.any((file) =>
+              pendingProtectedFileIds.contains(file.fileId) ||
+              pendingDeletedFileIds.contains(file.fileId))) {
+            AppLogger.d(
+                'Preserving stale folder with pending files: ${local.name}',
+                tag: 'SyncService');
+            continue;
+          }
+          for (final file in files) {
+            await _hive.deleteFile(file.fileId);
+            removed++;
+          }
           await _hive.deleteFolder(local.id);
           await _hive.removeFolderPartitionMessageId(local.id);
           removed++;
@@ -176,21 +189,23 @@ class SyncService {
       for (final ref in appMeta.recentFiles) {
         if (pendingDeletedFileIds.contains(ref.fileId)) continue;
         final existing = _hive.getFile(ref.fileId);
-        final name = pendingRenamedOrMovedFileIds.contains(ref.fileId) &&
-                existing != null
-            ? existing.name
-            : ref.name;
-        final folderId = pendingRenamedOrMovedFileIds.contains(ref.fileId) &&
-                existing != null
-            ? existing.folderId
-            : ref.folderId;
+        final isLocalNewer = existing != null &&
+            existing.metadataMessageId > (ref.metadataMessageId ?? 0);
+        final preserveLocal = isLocalNewer ||
+            (pendingRenamedOrMovedFileIds.contains(ref.fileId) &&
+                existing != null);
+        final name = preserveLocal ? existing.name : ref.name;
+        final folderId = preserveLocal ? existing.folderId : ref.folderId;
 
         recentRecords.add(FileRecord(
           fileId: ref.fileId,
           name: name,
           folderId: folderId,
-          metadataMessageId: ref.metadataMessageId ?? 0,
-          metadataFileId: ref.metaFileId,
+          metadataMessageId: isLocalNewer
+              ? existing.metadataMessageId
+              : (ref.metadataMessageId ?? 0),
+          metadataFileId:
+              isLocalNewer ? existing.metadataFileId : ref.metaFileId,
           sizeMb: ref.sizeMb ?? 0.0,
           mimeType: ref.mimeType ?? 'application/octet-stream',
           uploadedAt: ref.uploadedAt != null
@@ -281,9 +296,9 @@ class SyncService {
 
     final partition = await _metadata.fetchFolderPartition(folderId);
     if (partition == null) {
-      // Partition fetch returned null; preserve local state without cleaning.
-      await _hive.setFolderPartitionMessageId(folderId, cloudMessageId);
-      return true;
+      // Partition fetch failed; preserve local state and leave ETag unset so
+      // the next sync retries instead of treating the folder as cached.
+      return false;
     }
 
     final List<FileRecord> records = [];
@@ -353,15 +368,17 @@ class SyncService {
   Future<void> ensureFolderTreeSynced(String folderId) async {
     final folderIds = _collectDescendantFolderIds(folderId);
     folderIds.add(folderId);
-
-    for (final fId in folderIds) {
-      final isCached = _hive.getFolderPartitionMessageId(fId) != null;
-      if (!isCached) {
-        if (!await Connectivity.hasConnection()) {
-          throw OfflineException('No internet connection');
-        }
-        await syncFolderPartition(fId);
+    if (!await Connectivity.hasConnection()) {
+      final hasUncached = folderIds
+          .any((fId) => _hive.getFolderPartitionMessageId(fId) == null);
+      if (hasUncached) {
+        throw OfflineException('No internet connection');
       }
+      return;
+    }
+    final meta = await _metadata.fetch();
+    for (final fId in folderIds) {
+      await syncFolderPartition(fId, meta: meta);
     }
   }
 
@@ -419,6 +436,14 @@ class SyncService {
           if (actionType == AppConstants.actionDeleteFile &&
               p['fileId'] != null) {
             pendingDeletedFileIds.add(p['fileId'].toString());
+          } else if (actionType == AppConstants.actionDeleteFolder) {
+            if (p['fileSnapshots'] is List) {
+              for (final snap in p['fileSnapshots'] as List) {
+                if (snap is Map && snap['fileId'] != null) {
+                  pendingDeletedFileIds.add(snap['fileId'].toString());
+                }
+              }
+            }
           } else if (actionType == AppConstants.actionRenameFile ||
               actionType == AppConstants.actionMoveFile) {
             if (p['fileId'] != null) {

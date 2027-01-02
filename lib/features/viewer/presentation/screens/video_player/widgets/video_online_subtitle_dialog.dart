@@ -13,10 +13,18 @@ class VideoOnlineSubtitleDialog extends StatefulWidget {
   final String videoTitle;
   final ValueChanged<String> onSubtitleDownloaded;
 
+  /// Optional subtitle search override used by tests.
+  final Future<List<SubtitleSearchResult>> Function({
+    required String query,
+    String? language,
+    String? apiKey,
+  })? searchSubtitlesOverride;
+
   const VideoOnlineSubtitleDialog({
     super.key,
     required this.videoTitle,
     required this.onSubtitleDownloaded,
+    this.searchSubtitlesOverride,
   });
 
   static Future<void> show(
@@ -46,6 +54,7 @@ class _VideoOnlineSubtitleDialogState extends State<VideoOnlineSubtitleDialog> {
   String? _downloadingId;
   String? _errorMessage;
   bool _isIspBlocked = false;
+  int _searchGeneration = 0;
 
   static const Map<String, String> _languages = {
     'all': 'All Languages',
@@ -78,6 +87,9 @@ class _VideoOnlineSubtitleDialogState extends State<VideoOnlineSubtitleDialog> {
   }
 
   Future<void> _performSearch() async {
+    final generation = ++_searchGeneration;
+    final query = _queryController.text;
+    final language = _selectedLanguage;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -85,24 +97,23 @@ class _VideoOnlineSubtitleDialogState extends State<VideoOnlineSubtitleDialog> {
     });
 
     try {
-      final results = await SubtitleService.instance.searchSubtitles(
-        query: _queryController.text,
-        language: _selectedLanguage,
-      );
-      if (!mounted) return;
+      final search = widget.searchSubtitlesOverride ??
+          SubtitleService.instance.searchSubtitles;
+      final results = await search(query: query, language: language);
+      if (!mounted || generation != _searchGeneration) return;
       setState(() {
         _results = results;
         _isLoading = false;
       });
     } on SubtitleIspBlockedException catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _searchGeneration) return;
       setState(() {
         _isLoading = false;
         _isIspBlocked = true;
         _errorMessage = e.message;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _searchGeneration) return;
       setState(() {
         _isLoading = false;
         _errorMessage = 'Search error: $e';

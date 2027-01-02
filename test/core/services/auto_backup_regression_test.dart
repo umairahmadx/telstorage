@@ -80,7 +80,7 @@ void main() {
         backfillDone: true,
         createdAt: createdAt ?? DateTime(2025, 6, 1),
         windowStartMinutes: 0,
-        windowEndMinutes: 1439,
+        windowEndMinutes: 1440,
       );
 
   // ── (1) Dependency wiring ──────────────────────────────────

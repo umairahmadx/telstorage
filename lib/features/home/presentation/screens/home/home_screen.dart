@@ -1,26 +1,31 @@
 /*
  * File: home_screen.dart
- * Description: Home dashboard view displaying storage statistics, greeting, and recent files.
+ * Description: Adaptive Home dashboard displaying greeting, storage statistics, quick actions, and recent files.
  */
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../../../../../core/models/file_record.dart';
-import '../../../../../core/navigation/navigation_intent.dart';
-import '../../../../../core/services/image_viewer_cache_service.dart';
-import '../../../../../core/services/service_locator.dart';
-import '../../../../../core/theme/app_theme.dart';
-import '../../../../../shared/widgets/dialogs/app_dialogs.dart';
-import '../../../../../shared/widgets/mobile_shell.dart';
-import '../../../../../shared/widgets/share_link_sheet.dart';
+import 'package:telstorage/core/models/file_record.dart';
+import 'package:telstorage/core/navigation/navigation_intent.dart';
 import 'package:telstorage/core/services/document_viewer_cache_service.dart';
+import 'package:telstorage/core/services/image_viewer_cache_service.dart';
+import 'package:telstorage/core/services/service_locator.dart';
+import 'package:telstorage/core/theme/app_theme.dart';
 import 'package:telstorage/features/viewer/presentation/screens/audio_player/audio_player_screen.dart';
 import 'package:telstorage/features/viewer/presentation/screens/document_viewer/document_viewer_screen.dart';
 import 'package:telstorage/features/viewer/presentation/screens/image_viewer/image_viewer_screen.dart';
 import 'package:telstorage/features/viewer/presentation/screens/video_player/video_player_screen.dart';
+import 'package:telstorage/shared/widgets/adaptive/adaptive_modal.dart';
+import 'package:telstorage/shared/widgets/adaptive/app_breakpoints.dart';
+import 'package:telstorage/shared/widgets/adaptive/desktop_page_header.dart';
+import 'package:telstorage/shared/widgets/dialogs/app_dialogs.dart';
+import 'package:telstorage/shared/widgets/mobile_shell.dart';
+import 'package:telstorage/shared/widgets/share_link_sheet.dart';
+import 'package:telstorage/shared/widgets/user/app_user_avatar.dart';
 import 'viewmodel/home_view_model.dart';
+import 'widgets/home_desktop_quick_actions.dart';
 import 'widgets/home_greeting_card.dart';
 import 'widgets/recent_files_section.dart';
 import 'widgets/storage_overview_card.dart';
@@ -42,7 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
     context.read<HomeCubit>().initialize();
   }
 
-  /// Displays file detail actions modal bottom sheet with full action parity.
+  /// Displays file detail actions modal adaptively.
   void _showFileDetail(FileRecord file) {
     AppDialogs.showFileDetail(
       context,
@@ -82,6 +87,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// Opens the appropriate viewer or detail modal for a recent file.
   void _handleFileTap(FileRecord file, List<FileRecord> recentFiles) {
     if (ImageViewerCacheService.isImageRecord(file)) {
       final images =
@@ -122,14 +128,12 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  /// Displays web share link configuration bottom sheet.
+  /// Displays web share link configuration modal adaptively.
   void _showShareSheet(FileRecord file) {
     final existing = context.read<HomeCubit>().getShareJob(file.fileId);
 
-    showModalBottomSheet(
+    showAdaptiveModal(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (ctx) => ShareLinkSheet(
         file: file,
         shareUrl: existing?.shareUrl,
@@ -165,13 +169,15 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     if (!mounted) return;
-    await context.read<HomeCubit>().downloadFile(file, policy: policy);
+    final cubit = context.read<HomeCubit>();
+    await cubit.downloadFile(file, policy: policy);
     if (mounted) {
+      final error = cubit.state.errorMessage;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Downloading ${file.name}…'),
+          content: Text(error ?? 'Downloading ${file.name}…'),
           behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 2),
+          duration: Duration(seconds: error == null ? 2 : 4),
         ),
       );
     }
@@ -180,65 +186,183 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColorsExtension>()!;
+    final isDesktopChrome = context.isDesktopChrome;
+    final isExpanded = context.isExpandedLayout;
 
     return BlocBuilder<HomeCubit, HomeState>(
       builder: (context, state) {
         return Scaffold(
-          appBar: AppBar(
-            leading: IconButton(
-              icon: const Icon(Icons.menu_rounded),
-              onPressed: () => MobileShell.of(context)?.openDrawer(),
-            ),
-            title: const Text('Home'),
-            actions: [
-              if (state.isSyncing)
-                Padding(
-                  padding: const EdgeInsets.only(right: 16),
-                  child: Center(
-                    child: SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        value:
-                            state.syncProgress > 0 ? state.syncProgress : null,
-                        color: colors.accentPrimary,
+          appBar: isDesktopChrome
+              ? null
+              : AppBar(
+                  leading: IconButton(
+                    icon: const Icon(Icons.menu_rounded),
+                    onPressed: () => MobileShell.of(context)?.openDrawer(),
+                  ),
+                  title: const Text('Home'),
+                  actions: [
+                    if (state.isSyncing)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 16),
+                        child: Center(
+                          child: SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              value: state.syncProgress > 0
+                                  ? state.syncProgress
+                                  : null,
+                              color: colors.accentPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    IconButton(
+                      icon: const Icon(Icons.download_rounded),
+                      onPressed: () => ServiceLocator.instance.navigation
+                          .navigateTo(AppDestination.transferDownloads),
+                    ),
+                  ],
+                ),
+          body: Column(
+            children: [
+              if (isDesktopChrome)
+                DesktopPageHeader(
+                  title: 'Home',
+                  actions: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.bgSurface,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: colors.borderSubtle),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: state.isSyncing
+                                  ? colors.brandPrimary
+                                  : colors.success,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            state.isSyncing ? 'Syncing…' : 'Synced',
+                            style: TextStyle(
+                              color: colors.textSecondary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: 'Sync now',
+                      icon: Icon(
+                        Icons.refresh_rounded,
+                        color: colors.textPrimary,
+                      ),
+                      onPressed: state.isSyncing
+                          ? null
+                          : () => context
+                              .read<HomeCubit>()
+                              .sync(userInitiated: true),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: 'Downloads',
+                      icon: Icon(
+                        Icons.download_rounded,
+                        color: colors.textPrimary,
+                      ),
+                      onPressed: () => ServiceLocator.instance.navigation
+                          .navigateTo(AppDestination.transferDownloads),
+                    ),
+                    const SizedBox(width: 8),
+                    AppUserAvatar(
+                      name: state.userName ?? 'User',
+                      size: 32,
+                    ),
+                  ],
+                ),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: () =>
+                      context.read<HomeCubit>().sync(userInitiated: true),
+                  color: colors.accentPrimary,
+                  backgroundColor: colors.bgSurface,
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isDesktopChrome ? 28 : 20,
+                    ),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: AppBreakpoints.maxContentWidth,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SizedBox(height: 20),
+                            if (isExpanded)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    flex: 3,
+                                    child: Column(
+                                      children: [
+                                        HomeGreetingCard(state: state),
+                                        const SizedBox(height: 16),
+                                        StorageOverviewCard(state: state),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 20),
+                                  Expanded(
+                                    flex: 2,
+                                    child: HomeDesktopQuickActions(
+                                      state: state,
+                                      onNavigate: (destination) =>
+                                          ServiceLocator.instance.navigation
+                                              .navigateTo(destination),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else ...[
+                              HomeGreetingCard(state: state),
+                              const SizedBox(height: 24),
+                              StorageOverviewCard(state: state),
+                            ],
+                            const SizedBox(height: 32),
+                            RecentFilesSection(
+                              files: state.recentFiles,
+                              onMore: _showFileDetail,
+                              onFileTap: (f) =>
+                                  _handleFileTap(f, state.recentFiles),
+                            ),
+                            const SizedBox(height: 40),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              IconButton(
-                icon: const Icon(Icons.download_rounded),
-                onPressed: () => ServiceLocator.instance.navigation
-                    .navigateTo(AppDestination.transferDownloads),
               ),
             ],
-          ),
-          body: RefreshIndicator(
-            onRefresh: () =>
-                context.read<HomeCubit>().sync(userInitiated: true),
-            color: colors.accentPrimary,
-            backgroundColor: colors.bgSurface,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              physics: const AlwaysScrollableScrollPhysics(),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 16),
-                  HomeGreetingCard(state: state),
-                  const SizedBox(height: 24),
-                  StorageOverviewCard(state: state),
-                  const SizedBox(height: 32),
-                  RecentFilesSection(
-                    files: state.recentFiles,
-                    onMore: _showFileDetail,
-                    onFileTap: (f) => _handleFileTap(f, state.recentFiles),
-                  ),
-                  const SizedBox(height: 40),
-                ],
-              ),
-            ),
           ),
         );
       },

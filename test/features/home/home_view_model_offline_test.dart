@@ -106,5 +106,16 @@ void main() {
 
       await cubit.close();
     });
+
+    test('closing cubit during connectivity check does not emit after close',
+        () async {
+      Connectivity.mockConnectionStatus = true;
+      final cubit = HomeCubit();
+
+      final syncFuture = cubit.sync();
+      await cubit.close();
+
+      await expectLater(syncFuture, completes);
+    });
   });
 }

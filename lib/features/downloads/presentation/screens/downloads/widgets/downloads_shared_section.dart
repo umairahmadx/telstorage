@@ -9,6 +9,7 @@ import '../../../../../../core/models/file_record.dart';
 import '../../../../../../core/models/web_share_job.dart';
 import '../../../../../../core/theme/app_icons.dart';
 import '../../../../../../core/theme/app_theme.dart';
+import '../../../../../../shared/widgets/adaptive/adaptive_modal.dart';
 import '../../../../../../shared/widgets/app_surface_card.dart';
 import '../../../../../../shared/widgets/share_link_sheet.dart';
 import '../../../../../../shared/widgets/thumbnail_widget.dart';
@@ -44,10 +45,8 @@ class DownloadsSharedSection extends StatelessWidget {
           sha256Hash: '',
         );
 
-    showModalBottomSheet(
+    showAdaptiveModal(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (ctx) => ShareLinkSheet(
         file: syntheticFile,
         shareUrl: job.shareUrl,

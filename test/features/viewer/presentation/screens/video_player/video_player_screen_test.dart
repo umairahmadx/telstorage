@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
+import 'package:telstorage/features/viewer/presentation/screens/audio_player/audio_player_screen.dart';
+import 'package:telstorage/features/viewer/presentation/screens/video_player/video_player_screen.dart';
 import 'package:telstorage/features/viewer/presentation/screens/video_player/widgets/video_player_top_bar.dart';
 import 'package:telstorage/features/viewer/presentation/screens/video_player/widgets/video_player_controls_overlay.dart';
 import 'package:telstorage/features/viewer/presentation/screens/video_player/widgets/video_progress_bar.dart';
@@ -31,6 +33,31 @@ void main() {
       ),
     );
   }
+
+  group('VideoPlayerScreen.isVideoRecord Unit Tests', () {
+    FileRecord genericRecord(String name) => FileRecord(
+          fileId: name,
+          name: name,
+          metadataMessageId: 11,
+          sizeMb: 5.0,
+          mimeType: 'application/octet-stream',
+          uploadedAt: DateTime(2026, 6, 15),
+          chunkCount: 1,
+          sha256Hash: 'hash',
+        );
+
+    test('recognizes all categorized video extensions without video MIME', () {
+      for (final ext in ['mp4', 'mkv', 'm4v', 'wmv', 'ts', 'mpeg', 'mpg']) {
+        final file = genericRecord('clip.$ext');
+        expect(VideoPlayerScreen.isVideoRecord(file), isTrue);
+        expect(AudioPlayerScreen.isAudioRecord(file), isFalse);
+      }
+      expect(
+        VideoPlayerScreen.isVideoRecord(genericRecord('song.mp3')),
+        isFalse,
+      );
+    });
+  });
 
   group('Video Player UI Widget Tests', () {
     testWidgets(

@@ -40,7 +40,7 @@ class DownloadJob extends HiveObject {
   DateTime? completedAt;
 
   @HiveField(10)
-  final String? subpath;
+  String? subpath;
 
   DownloadJob({
     required this.fileId,

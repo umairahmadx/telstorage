@@ -32,9 +32,8 @@ class VideoDragScrubber {
   /// Returns `true` if state changed and a UI notify is needed.
   bool update(double deltaPixels, double totalWidth, Duration duration) {
     if (!_isDragging || totalWidth <= 0) return false;
-    final maxSec = duration.inSeconds > 0
-        ? min(120.0, duration.inSeconds.toDouble())
-        : 120.0;
+    final durationSec = duration.inMilliseconds / 1000.0;
+    final maxSec = durationSec > 0 ? min(120.0, durationSec) : 120.0;
     _accumulatedDeltaSec += (deltaPixels / totalWidth) * maxSec;
     _dragDelta = Duration(milliseconds: (_accumulatedDeltaSec * 1000).round());
     final targetMs = (_dragOrigin.inMilliseconds + _dragDelta.inMilliseconds)

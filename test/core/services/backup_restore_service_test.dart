@@ -21,9 +21,14 @@ class _RecordingDownloadQueue {
   /// File ids considered already present on disk (conflict simulation).
   final Set<String> existingOnDisk = {};
 
+  /// Conflict probes recorded with the target restore subpath.
+  final List<({String fileId, String? subpath})> conflictChecks = [];
+
   /// Reports whether [file] would collide at [subpath].
-  Future<bool> checkConflict(String fileId) async =>
-      existingOnDisk.contains(fileId);
+  Future<bool> checkConflict(String fileId, {String? subpath}) async {
+    conflictChecks.add((fileId: fileId, subpath: subpath));
+    return existingOnDisk.contains(fileId);
+  }
 
   /// Records one enqueue.
   Future<void> enqueue(
@@ -202,6 +207,39 @@ void main() {
       expect(queue.calls.single.fileId, 'f2');
     });
 
+    test('skip policy probes conflicts at the restored nested subpath',
+        () async {
+      final folders = [
+        folder('src', 'Camera'),
+        folder('sub', 'Trip', parentId: 'src'),
+      ];
+      final files = [
+        file('f1', 'a.jpg', 'src'),
+        file('f2', 'b.jpg', 'sub'),
+      ];
+      final plan = planBackupRestore(
+        sourceFolderId: 'src',
+        allFolders: folders,
+        allFiles: files,
+      );
+
+      await enqueueBackupRestore(
+        plan: plan,
+        sourceName: 'Camera',
+        policy: DownloadConflictPolicy.skip,
+        enqueue: queue.enqueue,
+        checkConflict: queue.checkConflict,
+      );
+
+      expect(queue.conflictChecks.length, 2);
+      expect(
+        queue.conflictChecks.map((c) => c.subpath),
+        containsAll(['Backup/Camera', 'Backup/Camera/Trip']),
+        reason: 'Conflict checks must target the restore destination, not '
+            'the default extension subfolder',
+      );
+    });
+
     test('keepBoth enqueues every file regardless of conflicts', () async {
       final files = [file('f1', 'a.jpg', 'src')];
       final plan = planBackupRestore(
@@ -221,6 +259,42 @@ void main() {
 
       expect(summary.enqueued, 1);
       expect(summary.skipped, 0);
+    });
+
+    test('nested selection restore keeps ancestry under the backup source',
+        () async {
+      final folders = [
+        folder('root', 'Backup'),
+        folder('cam', 'Camera', parentId: 'root'),
+        folder('year', '2024', parentId: 'cam'),
+        folder('trip', 'Trip', parentId: 'year'),
+      ];
+      final files = [
+        file('f1', 'a.jpg', 'trip'),
+        file('f2', 'b.jpg', 'year'),
+      ];
+      final plan = planSelectionRestore(
+        folderIds: const {'trip'},
+        fileIds: const {'f2'},
+        allFolders: folders,
+        allFiles: files,
+        sourceRootId: 'cam',
+      );
+
+      await enqueueBackupRestore(
+        plan: plan,
+        sourceName: 'Camera',
+        policy: DownloadConflictPolicy.keepBoth,
+        stripRootSegment: false,
+        enqueue: queue.enqueue,
+        checkConflict: queue.checkConflict,
+      );
+
+      final byId = {for (final c in queue.calls) c.fileId: c};
+      expect(byId['f1']!.subpath, 'Backup/Camera/2024/Trip',
+          reason: 'Nested folder ancestry must be preserved');
+      expect(byId['f2']!.subpath, 'Backup/Camera/2024',
+          reason: 'A file selected inside a nested folder keeps its path');
     });
 
     test('a selection restore keeps its own first folder segment', () async {
@@ -288,6 +362,24 @@ void main() {
       );
     });
 
+    test('resolves the backup source folder id for nested folders', () {
+      final folders = [
+        folder('root', 'Backup'),
+        folder('cam', 'Camera', parentId: 'root'),
+        folder('year', '2024', parentId: 'cam'),
+        folder('trip', 'Trip', parentId: 'year'),
+      ];
+
+      expect(
+        backupSourceFolderIdForFolder(folderId: 'trip', allFolders: folders),
+        'cam',
+      );
+      expect(
+        backupSourceFolderIdForFolder(folderId: 'root', allFolders: folders),
+        isNull,
+      );
+    });
+
     test('plans a selection restore with the selected files only', () {
       final folders = [
         folder('root', 'Backup'),
@@ -307,6 +399,150 @@ void main() {
 
       expect(plan.totalFiles, 1);
       expect(plan.totalSizeMb, closeTo(2.0, 0.001));
+    });
+  });
+
+  group('planRestoreSource sync', () {
+    test('syncs the source tree and plans freshly indexed nested files',
+        () async {
+      final folders = [
+        folder('root', 'Backup'),
+        folder('cam', 'Camera', parentId: 'root'),
+        folder('year', '2024', parentId: 'cam'),
+      ];
+      final files = <FileRecord>[];
+      final synced = <String>[];
+
+      final plan = await planRestoreSource(
+        rule: cameraRule(albumFolderId: 'cam'),
+        loadFolders: () => folders,
+        loadFiles: () => files,
+        syncSourceTree: (folderId) async {
+          synced.add(folderId);
+          files.add(file('nested', 'trip.jpg', 'year', mb: 4));
+        },
+      );
+
+      expect(synced, equals(['cam']));
+      expect(plan, isNotNull);
+      expect(plan!.totalFiles, equals(1));
+      expect(plan.totalSizeMb, closeTo(4.0, 0.001));
+    });
+
+    test('does not sync when no source folder resolves', () async {
+      var syncCalled = false;
+      final plan = await planRestoreSource(
+        rule: cameraRule(),
+        loadFolders: () => [folder('root', 'Backup')],
+        loadFiles: () => const [],
+        syncSourceTree: (_) async => syncCalled = true,
+      );
+
+      expect(plan, isNull);
+      expect(syncCalled, isFalse);
+    });
+
+    test('falls back to locally indexed files when tree sync fails', () async {
+      final folders = [
+        folder('root', 'Backup'),
+        folder('cam', 'Camera', parentId: 'root')
+      ];
+      final files = [file('local', 'local.jpg', 'cam')];
+
+      final plan = await planRestoreSource(
+        rule: cameraRule(albumFolderId: 'cam'),
+        loadFolders: () => folders,
+        loadFiles: () => files,
+        syncSourceTree: (_) async => throw Exception('offline'),
+      );
+
+      expect(plan, isNotNull);
+      expect(plan!.totalFiles, equals(1));
+    });
+  });
+
+  group('planSelectionRestoreWithSync', () {
+    test('syncs selected folders before resolving nested files', () async {
+      final folders = [
+        folder('root', 'Backup'),
+        folder('cam', 'Camera', parentId: 'root'),
+        folder('year', '2024', parentId: 'cam'),
+        folder('trip', 'Trip', parentId: 'year'),
+      ];
+      final files = <FileRecord>[];
+      final synced = <String>[];
+
+      final plan = await planSelectionRestoreWithSync(
+        folderIds: const {'year'},
+        fileIds: const {},
+        sourceRootId: 'cam',
+        loadFolders: () => folders,
+        loadFiles: () => files,
+        syncFolderTree: (folderId) async {
+          synced.add(folderId);
+          files.add(file('f1', 'a.jpg', 'year'));
+          files.add(file('f2', 'b.jpg', 'trip'));
+        },
+      );
+
+      expect(synced, equals(['year']));
+      expect(plan.totalFiles, equals(2));
+      final byId = {for (final item in plan.items) item.file.fileId: item};
+      expect(byId['f1']!.subpath, equals('2024'));
+      expect(byId['f2']!.subpath, equals('2024/Trip'));
+    });
+
+    test('falls back to local files when selected folder sync fails', () async {
+      final folders = [
+        folder('root', 'Backup'),
+        folder('cam', 'Camera', parentId: 'root'),
+        folder('year', '2024', parentId: 'cam'),
+      ];
+      final files = [file('local', 'local.jpg', 'year')];
+
+      final plan = await planSelectionRestoreWithSync(
+        folderIds: const {'year'},
+        fileIds: const {},
+        sourceRootId: 'cam',
+        loadFolders: () => folders,
+        loadFiles: () => files,
+        syncFolderTree: (_) async => throw Exception('offline'),
+      );
+
+      expect(plan.totalFiles, equals(1));
+      expect(plan.items.single.file.fileId, equals('local'));
+    });
+
+    test('continues syncing remaining selected folders after one fails',
+        () async {
+      final folders = [
+        folder('root', 'Backup'),
+        folder('cam', 'Camera', parentId: 'root'),
+        folder('bad', 'Bad', parentId: 'cam'),
+        folder('good', 'Good', parentId: 'cam'),
+      ];
+      final files = [file('local', 'local.jpg', 'bad')];
+      final synced = <String>[];
+
+      final plan = await planSelectionRestoreWithSync(
+        folderIds: const {'bad', 'good'},
+        fileIds: const {},
+        sourceRootId: 'cam',
+        loadFolders: () => folders,
+        loadFiles: () => files,
+        syncFolderTree: (folderId) async {
+          synced.add(folderId);
+          if (folderId == 'bad') throw Exception('offline');
+          files.add(file('remote', 'remote.jpg', 'good'));
+        },
+      );
+
+      expect(synced, equals(['bad', 'good']));
+      expect(plan.totalFiles, equals(2));
+      expect(
+        plan.items.map((item) => item.file.fileId).toSet(),
+        equals({'local', 'remote'}),
+      );
     });
   });
 

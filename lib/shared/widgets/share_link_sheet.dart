@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/models/file_record.dart';
 import '../../../core/services/service_locator.dart';
+import '../../../core/services/transfer_queue_service.dart';
 import '../../../core/theme/app_theme.dart';
 import 'dialogs/app_dialogs.dart';
 import 'dialogs/share_link_active_actions.dart';
@@ -48,6 +49,7 @@ class ShareLinkSheet extends StatefulWidget {
 class _ShareLinkSheetState extends State<ShareLinkSheet> {
   bool _setPassword = false;
   int _expiryDays = 7;
+  int? _activeExpiryDays = 7;
   int? _maxDownloads;
   final _passCtrl = TextEditingController();
   final _slugCtrl = TextEditingController();
@@ -58,6 +60,7 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
   double _progress = 0.0;
   String _currentStage = 'Preparing secure link…';
   Timer? _progressPollTimer;
+  static const int _maxMissingSharePolls = 25;
 
   @override
   void initState() {
@@ -66,12 +69,7 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
   }
 
   void _checkExistingShare() {
-    if (widget.shareUrl != null && widget.shareUrl!.isNotEmpty) {
-      _effectiveShareUrl = widget.shareUrl;
-      _hasActiveShare = true;
-      return;
-    }
-
+    final providedUrl = widget.shareUrl;
     try {
       if (ServiceLocator.instance.isInitialized) {
         final existing = ServiceLocator.instance.webShareQueue
@@ -82,32 +80,53 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
               existing.shareUrl!.isNotEmpty) {
             _effectiveShareUrl = existing.shareUrl;
             _hasActiveShare = true;
-            _expiryDays = existing.expiryDays ?? 7;
+            _activeExpiryDays = existing.expiryDays;
+            _expiryDays = existing.expiryDays ?? _expiryDays;
             _maxDownloads = existing.maxDownloads;
-          } else if (existing.isUploading ||
-              existing.isDownloading ||
-              existing.isQueued) {
+            return;
+          } else if ((providedUrl == null || providedUrl.isEmpty) &&
+              (existing.isUploading ||
+                  existing.isDownloading ||
+                  existing.isQueued)) {
             _isInProgress = true;
             _progress = existing.progress;
             _currentStage = existing.status == 'uploading'
                 ? 'Streaming to storage.to…'
                 : 'Preparing file…';
             _startProgressPolling();
+            return;
           }
         }
       }
     } catch (_) {}
+    if (providedUrl != null && providedUrl.isNotEmpty) {
+      _effectiveShareUrl = providedUrl;
+      _hasActiveShare = true;
+      _activeExpiryDays = null;
+    }
   }
 
   void _startProgressPolling() {
     _progressPollTimer?.cancel();
+    var missingPolls = 0;
     _progressPollTimer = Timer.periodic(const Duration(milliseconds: 400), (_) {
       if (!mounted) return;
       try {
-        if (!ServiceLocator.instance.isInitialized) return;
+        if (!ServiceLocator.instance.isInitialized) {
+          if (++missingPolls >= _maxMissingSharePolls) {
+            _handleShareJobUnavailable();
+          }
+          return;
+        }
         final job = ServiceLocator.instance.webShareQueue
             .getActiveShare(widget.file.fileId);
-        if (job == null) return;
+        if (job == null) {
+          if (++missingPolls >= _maxMissingSharePolls) {
+            _handleShareJobUnavailable();
+          }
+          return;
+        }
+        missingPolls = 0;
 
         if (job.isComplete && job.shareUrl != null) {
           _progressPollTimer?.cancel();
@@ -116,23 +135,26 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
             _isInProgress = false;
             _hasActiveShare = true;
             _effectiveShareUrl = job.shareUrl;
+            _activeExpiryDays = job.expiryDays;
             _expiryDays = job.expiryDays ?? _expiryDays;
             _maxDownloads = job.maxDownloads ?? _maxDownloads;
           });
-        } else if (job.isFailed) {
+        } else if (job.isFailed || job.isCancelled) {
           _progressPollTimer?.cancel();
           setState(() {
             _isInProgress = false;
             _hasActiveShare = false;
           });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(job.error ?? 'Upload to storage.to failed'),
-              backgroundColor:
-                  Theme.of(context).extension<AppColorsExtension>()!.error,
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
+          if (job.isFailed) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(job.error ?? 'Upload to storage.to failed'),
+                backgroundColor:
+                    Theme.of(context).extension<AppColorsExtension>()!.error,
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
         } else {
           setState(() {
             _progress = job.progress;
@@ -145,6 +167,23 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
         }
       } catch (_) {}
     });
+  }
+
+  void _handleShareJobUnavailable() {
+    _progressPollTimer?.cancel();
+    if (!mounted) return;
+    setState(() {
+      _isInProgress = false;
+      _hasActiveShare = false;
+    });
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: const Text('Share could not be started. Please try again.'),
+        backgroundColor:
+            Theme.of(context).extension<AppColorsExtension>()?.error,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   @override
@@ -179,15 +218,33 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
 
   Future<void> _handleCancelProgress() async {
     _progressPollTimer?.cancel();
+    String? deleteError;
     if (ServiceLocator.instance.isInitialized) {
-      await ServiceLocator.instance.webShareQueue
-          .deleteShare(widget.file.fileId);
+      TransferQueueService.instance.cancelTask(widget.file.fileId);
+      try {
+        await ServiceLocator.instance.webShareQueue
+            .deleteShare(widget.file.fileId);
+      } catch (e) {
+        deleteError = e.toString();
+      }
     }
+    if (!mounted) return;
     setState(() {
       _isInProgress = false;
       _hasActiveShare = false;
       _effectiveShareUrl = null;
     });
+    if (deleteError != null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+              'Share cancelled, but its record could not be cleared: $deleteError'),
+          backgroundColor:
+              Theme.of(context).extension<AppColorsExtension>()?.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   Future<void> _handleCopyExistingLink(
@@ -230,10 +287,28 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
     );
     if (confirm == true && context.mounted) {
       HapticFeedback.heavyImpact();
-      if (ServiceLocator.instance.isInitialized) {
-        await ServiceLocator.instance.webShareQueue
-            .deleteShare(widget.file.fileId);
+      try {
+        if (ServiceLocator.instance.isInitialized) {
+          await ServiceLocator.instance.webShareQueue
+              .deleteShare(widget.file.fileId);
+        }
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Could not delete share link: $e'),
+              backgroundColor: colors.error,
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+        return;
       }
+      if (!mounted) return;
       setState(() {
         _hasActiveShare = false;
         _effectiveShareUrl = null;
@@ -354,7 +429,7 @@ class _ShareLinkSheetState extends State<ShareLinkSheet> {
               ShareLinkActiveActions(
                 shareUrl: _effectiveShareUrl!,
                 title: widget.file.name,
-                expiryDays: _expiryDays,
+                expiryDays: _activeExpiryDays,
                 maxDownloads: _maxDownloads,
                 onCopy: () => _handleCopyExistingLink(context, colors),
                 onShare: _handleNativeShare,

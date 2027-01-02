@@ -6,6 +6,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'package:telstorage/core/services/device_media_scanner.dart';
@@ -39,26 +40,37 @@ class _FakeAssetEntity extends Fake implements AssetEntity {
 }
 
 void main() {
-  group('DeviceMediaScanner Reproduction Tests', () {
-    test(
-        'constructDirectPath normalizes missing trailing slash in relativePath',
-        () {
-      // If relativePath lacks a trailing slash (e.g. 'DCIM/Camera'),
-      // constructDirectPath must insert the separator so that the filename is
-      // not glued directly onto the album name ('DCIM/CameraIMG_0001.jpg').
-      final path = DeviceMediaScanner.constructDirectPath(
-        relativePath: 'DCIM/Camera',
-        title: 'IMG_0001.jpg',
-      );
+  tearDown(() => debugDefaultTargetPlatformOverride = null);
 
-      // In current code, this produces '/storage/emulated/0/DCIM/CameraIMG_0001.jpg'
-      expect(
-        path,
-        '/storage/emulated/0/DCIM/Camera/IMG_0001.jpg',
-        reason:
-            'Path must normalize missing trailing slash between folder and title',
-      );
+  group('DeviceMediaScanner Reproduction Tests', () {
+    test('media library APIs degrade safely on desktop targets', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+
+      expect(await DeviceMediaScanner.hasPermission(), isFalse);
+      expect(await DeviceMediaScanner.requestPermission(), isFalse);
+      expect(await DeviceMediaScanner.loadAlbums(), isEmpty);
     });
+
+    test(
+      'constructDirectPath normalizes missing trailing slash in relativePath',
+      () {
+        // If relativePath lacks a trailing slash (e.g. 'DCIM/Camera'),
+        // constructDirectPath must insert the separator so that the filename is
+        // not glued directly onto the album name ('DCIM/CameraIMG_0001.jpg').
+        final path = DeviceMediaScanner.constructDirectPath(
+          relativePath: 'DCIM/Camera',
+          title: 'IMG_0001.jpg',
+        );
+
+        // In current code, this produces '/storage/emulated/0/DCIM/CameraIMG_0001.jpg'
+        expect(
+          path,
+          '/storage/emulated/0/DCIM/Camera/IMG_0001.jpg',
+          reason:
+              'Path must normalize missing trailing slash between folder and title',
+        );
+      },
+    );
 
     test('constructDirectPath normalizes duplicate leading slashes', () {
       // If relativePath has a leading slash (e.g. '/DCIM/Camera/'),
@@ -96,8 +108,11 @@ void main() {
         final result = await DeviceMediaScanner.resolveUploadPath(asset);
 
         expect(result.$1, tempFile.path);
-        expect(result.$2, isTrue,
-            reason: 'Fallback to asset.file should be marked as temporary');
+        expect(
+          result.$2,
+          isTrue,
+          reason: 'Fallback to asset.file should be marked as temporary',
+        );
       } finally {
         if (await tempFile.exists()) {
           await tempFile.delete();

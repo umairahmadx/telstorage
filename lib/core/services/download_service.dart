@@ -8,7 +8,9 @@ import 'dart:typed_data';
 import 'package:convert/convert.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:hive/hive.dart';
 import '../models/chunk_info.dart';
+import '../models/download_job.dart';
 import '../models/file_record.dart';
 import '../utils/app_logger.dart';
 import 'transfer_queue_service.dart';
@@ -39,6 +41,28 @@ class SaveResult {
       {this.savedPath, required this.message, required this.success});
 }
 
+/// Persists [job] only while its key still exists in the queue box, so an
+/// in-flight download that was removed cannot resurrect itself.
+Future<void> saveDownloadJobIfPresent(
+  Box<DownloadJob> box,
+  DownloadJob job,
+) async {
+  if (!box.containsKey(job.fileId)) return;
+  await job.save();
+}
+
+/// Removes a finalized download file after its task was cancelled mid-save.
+Future<void> discardCancelledDownloadFile(
+  SaveResult result,
+  Future<bool> Function(String path) deleteLocalFile,
+) async {
+  final savedPath = result.savedPath;
+  if (savedPath == null || savedPath.isEmpty) return;
+  try {
+    await deleteLocalFile(savedPath);
+  } catch (_) {}
+}
+
 /// Handles file download pipeline — non-blocking, works on Web / Android / iOS.
 ///
 /// Download flow:
@@ -51,6 +75,13 @@ class DownloadService implements DownloadServiceContract {
   final TelegramService _telegram;
 
   DownloadService(this._telegram);
+
+  Future<void> _waitUntilResumedOrCancelled(String fileId) async {
+    while (TransferQueueService.instance.isPaused(fileId) &&
+        !TransferQueueService.instance.isCancelled(fileId)) {
+      await Future.delayed(const Duration(seconds: 1));
+    }
+  }
 
   // ── Core download pipeline ─────────────────────────────────────────────────
 
@@ -85,10 +116,7 @@ class DownloadService implements DownloadServiceContract {
       const int maxParallel = 3;
 
       for (var i = 0; i < chunks.length; i += maxParallel) {
-        while (TransferQueueService.instance.isPaused(record.fileId) &&
-            !TransferQueueService.instance.isCancelled(record.fileId)) {
-          await Future.delayed(const Duration(seconds: 1));
-        }
+        await _waitUntilResumedOrCancelled(record.fileId);
         if (TransferQueueService.instance.isCancelled(record.fileId)) {
           throw Exception('Download cancelled by user');
         }
@@ -116,6 +144,11 @@ class DownloadService implements DownloadServiceContract {
         builder.add(partBytes);
       }
 
+      await _waitUntilResumedOrCancelled(record.fileId);
+      if (TransferQueueService.instance.isCancelled(record.fileId)) {
+        throw Exception('Download cancelled by user');
+      }
+
       // Step 4: Reassemble
       onProgress(0.77, 'Reassembling…');
       await Future.delayed(Duration.zero);
@@ -130,6 +163,9 @@ class DownloadService implements DownloadServiceContract {
       );
 
       if (actualHash != expectedHash) throw FileCorruptedException();
+      if (TransferQueueService.instance.isCancelled(record.fileId)) {
+        throw Exception('Download cancelled by user');
+      }
       final finalBytes = assembled;
 
       onProgress(1.0, 'Download complete!');
@@ -187,14 +223,9 @@ class DownloadService implements DownloadServiceContract {
       );
 
       for (var i = 0; i < chunks.length; i++) {
+        await _waitUntilResumedOrCancelled(record.fileId);
         if (TransferQueueService.instance.isCancelled(record.fileId)) {
           throw Exception('Download cancelled by user');
-        }
-        while (TransferQueueService.instance.isPaused(record.fileId)) {
-          await Future.delayed(const Duration(seconds: 1));
-          if (TransferQueueService.instance.isCancelled(record.fileId)) {
-            throw Exception('Download cancelled by user');
-          }
         }
 
         final part = chunks[i];
@@ -210,6 +241,10 @@ class DownloadService implements DownloadServiceContract {
         );
       }
 
+      await _waitUntilResumedOrCancelled(record.fileId);
+      if (TransferQueueService.instance.isCancelled(record.fileId)) {
+        throw Exception('Download cancelled by user');
+      }
       onProgress(0.98, 'Finalizing download…');
       final result = await writer.closeAndFinalize(expectedHash);
       onProgress(1.0, 'Download complete!');

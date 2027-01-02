@@ -24,6 +24,20 @@ Uint8List _createBox(String type, Uint8List payload) {
   return bytes;
 }
 
+Uint8List _createExtendedBox(String type, Uint8List payload) {
+  final size = 16 + payload.length;
+  final bytes = Uint8List(size);
+  final bdata = ByteData.sublistView(bytes);
+  bdata.setUint32(0, 1);
+  bytes[4] = type.codeUnitAt(0);
+  bytes[5] = type.codeUnitAt(1);
+  bytes[6] = type.codeUnitAt(2);
+  bytes[7] = type.codeUnitAt(3);
+  bdata.setUint64(8, size);
+  bytes.setRange(16, size, payload);
+  return bytes;
+}
+
 Uint8List _createStcoBox(List<int> offsets) {
   final payload = Uint8List(8 + offsets.length * 4);
   final bdata = ByteData.sublistView(payload);
@@ -55,6 +69,15 @@ Uint8List _createMoovBoxWithStco(List<int> offsets) {
   final mdia = _createBox('mdia', minf);
   final trak = _createBox('trak', mdia);
   return _createBox('moov', trak);
+}
+
+Uint8List _createExtendedMoovBoxWithStco(List<int> offsets) {
+  final stco = _createStcoBox(offsets);
+  final stbl = _createBox('stbl', stco);
+  final minf = _createBox('minf', stbl);
+  final mdia = _createBox('mdia', minf);
+  final trak = _createBox('trak', mdia);
+  return _createExtendedBox('moov', trak.sublist(8));
 }
 
 Uint8List _createMoovBoxWithCo64(List<int> offsets) {
@@ -206,6 +229,91 @@ void main() {
       }
     });
 
+    test('TC-FS-06: extended 64-bit moov box header still patches stco offsets',
+        () async {
+      final ftyp = _createBox('ftyp', Uint8List.fromList([1, 2, 3, 4]));
+      final mdat = _createBox(
+          'mdat', Uint8List.fromList(List.generate(200, (i) => i % 256)));
+      final originalOffsets = [ftyp.length, ftyp.length + 100];
+      final moov = _createExtendedMoovBoxWithStco(originalOffsets);
+
+      final originalMp4 = Uint8List.fromList([...ftyp, ...mdat, ...moov]);
+      final mp4File = File(p.join(tempDir.path, 'extended_moov.mp4'));
+      await mp4File.writeAsBytes(originalMp4);
+
+      final projector = await Mp4FastStartProjector.create(
+        filePath: mp4File.path,
+        fileSize: originalMp4.length,
+      );
+
+      expect(projector, isNotNull);
+      final virtualBytes = await projector!.readSlice(0, projector.virtualSize);
+      final moovInVirtual =
+          virtualBytes.sublist(ftyp.length, ftyp.length + moov.length);
+      final stcoIdx = _findSublist(moovInVirtual, 'stco'.codeUnits);
+      expect(stcoIdx, isNonNegative);
+
+      final bdata = ByteData.sublistView(moovInVirtual);
+      for (var i = 0; i < originalOffsets.length; i++) {
+        final patchedOffset = bdata.getUint32(stcoIdx + 12 + i * 4);
+        expect(patchedOffset, equals(originalOffsets[i] + moov.length));
+      }
+      expect(
+        virtualBytes.sublist(ftyp.length + moov.length),
+        equals(mdat),
+      );
+    });
+
+    test(
+        'TC-FS-07: offsets before mdat and after moov keep their virtual positions',
+        () async {
+      final ftyp = _createBox('ftyp', Uint8List.fromList([1, 2, 3, 4]));
+      final mdat1 = _createBox(
+          'mdat', Uint8List.fromList(List.generate(200, (i) => i % 256)));
+      final moovTemplate = _createMoovBoxWithStco([0, 0, 0]);
+      const ftypPayloadOffset = 8;
+      final firstMdatDataOffset = ftyp.length + 8;
+      final moovOffset = ftyp.length + mdat1.length;
+      final secondMdatDataOffset = moovOffset + moovTemplate.length + 8;
+      final offsets = [
+        ftypPayloadOffset,
+        firstMdatDataOffset,
+        secondMdatDataOffset,
+      ];
+      final moov = _createMoovBoxWithStco(offsets);
+      final mdat2 = _createBox(
+        'mdat',
+        Uint8List.fromList(List.generate(100, (i) => 255 - i)),
+      );
+      final originalMp4 =
+          Uint8List.fromList([...ftyp, ...mdat1, ...moov, ...mdat2]);
+      final mp4File = File(p.join(tempDir.path, 'two_mdats.mp4'));
+      await mp4File.writeAsBytes(originalMp4);
+
+      final projector = await Mp4FastStartProjector.create(
+        filePath: mp4File.path,
+        fileSize: originalMp4.length,
+      );
+      expect(projector, isNotNull);
+
+      final virtualBytes = await projector!.readSlice(0, projector.virtualSize);
+      final moovInVirtual =
+          virtualBytes.sublist(ftyp.length, ftyp.length + moov.length);
+      final stcoIdx = _findSublist(moovInVirtual, 'stco'.codeUnits);
+      expect(stcoIdx, isNonNegative);
+      final bdata = ByteData.sublistView(moovInVirtual);
+      expect(bdata.getUint32(stcoIdx + 8), equals(offsets.length));
+      expect(bdata.getUint32(stcoIdx + 12), equals(ftypPayloadOffset));
+      expect(
+        bdata.getUint32(stcoIdx + 16),
+        equals(firstMdatDataOffset + moov.length),
+      );
+      expect(
+        bdata.getUint32(stcoIdx + 20),
+        equals(secondMdatDataOffset),
+      );
+    });
+
     test('TC-FS-05: RawStreamChunker integrates with Mp4FastStartProjector',
         () async {
       final ftyp = _createBox('ftyp', Uint8List.fromList([1, 2, 3, 4]));
@@ -241,6 +349,37 @@ void main() {
         allParts.addAll(await chunker.readPart(p));
       }
       expect(allParts.length, equals(originalMp4.length));
+    });
+
+    test('TC-FS-08: RawStreamChunker projects in-memory MP4 bytes', () async {
+      final ftyp = _createBox('ftyp', Uint8List.fromList([1, 2, 3, 4]));
+      final mdat = _createBox(
+          'mdat', Uint8List.fromList(List.generate(500, (i) => (i * 5) % 256)));
+      final moov = _createMoovBoxWithStco([ftyp.length]);
+
+      final originalMp4 = Uint8List.fromList([...ftyp, ...mdat, ...moov]);
+      final chunker = await RawStreamChunker.create(
+        filename: 'web_video.mp4',
+        fileSize: originalMp4.length,
+        bytes: originalMp4,
+        chunkSize: 100,
+      );
+
+      expect(chunker.isFastStartProjected, isTrue);
+
+      final part1 = await chunker.readPart(1);
+      expect(part1.length, equals(100));
+      expect(String.fromCharCodes(part1.sublist(4, 8)), equals('ftyp'));
+      expect(
+          String.fromCharCodes(part1.sublist(ftyp.length + 4, ftyp.length + 8)),
+          equals('moov'));
+
+      final allParts = <int>[];
+      for (var p = 1; p <= chunker.partCount; p++) {
+        allParts.addAll(await chunker.readPart(p));
+      }
+      expect(allParts.length, equals(originalMp4.length));
+      expect(allParts.sublist(0, ftyp.length), equals(ftyp));
     });
   });
 }

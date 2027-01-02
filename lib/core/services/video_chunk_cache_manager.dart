@@ -3,12 +3,14 @@
  * Description: Dedicated LRU disk cache manager for 19 MB video streaming chunks with atomic persistence.
  */
 
-import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb, ValueNotifier;
 import 'package:path_provider/path_provider.dart';
 import '../utils/app_logger.dart';
+import '../utils/file_id_sanitizer.dart';
+
+int _tmpCounter = 0;
 
 /// Singleton manager responsible for caching, atomic writing, and LRU pruning
 /// of partitioned video chunks on local disk.
@@ -45,9 +47,8 @@ class VideoChunkCacheManager {
   }
 
   /// Generates a filesystem-safe folder name for any arbitrary opaque fileId.
-  static String sanitizeFileId(String fileId) {
-    return fileId.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-  }
+  static String sanitizeFileId(String fileId) =>
+      sanitizeFileIdForStorage(fileId);
 
   /// Resolves the dedicated subfolder for a specific video file's chunks.
   Future<Directory> getChunkDir(String fileId) async {
@@ -69,6 +70,12 @@ class VideoChunkCacheManager {
       final dir = await getChunkDir(fileId);
       final chunkFile = File('${dir.path}/chunk_$chunkIndex.part');
       if (chunkFile.existsSync()) {
+        if (chunkFile.lengthSync() <= 0) {
+          try {
+            chunkFile.deleteSync();
+          } catch (_) {}
+          return null;
+        }
         try {
           chunkFile.setLastModifiedSync(DateTime.now());
         } catch (_) {}
@@ -85,32 +92,41 @@ class VideoChunkCacheManager {
   Future<File> saveChunk(String fileId, int chunkIndex, Uint8List bytes) async {
     final dir = await getChunkDir(fileId);
     final targetFile = File('${dir.path}/chunk_$chunkIndex.part');
-    if (targetFile.existsSync() && targetFile.lengthSync() > 0) {
-      return targetFile;
+    if (targetFile.existsSync()) {
+      if (targetFile.lengthSync() > 0) return targetFile;
+      try {
+        await targetFile.delete();
+      } catch (_) {}
     }
 
-    final uniqueSuffix = '${DateTime.now().microsecondsSinceEpoch}_$chunkIndex';
+    final uniqueSuffix =
+        '${DateTime.now().microsecondsSinceEpoch}_${chunkIndex}_${_tmpCounter++}';
     final tmpFile =
         File('${dir.path}/chunk_${chunkIndex}_$uniqueSuffix.part.tmp');
 
-    await tmpFile.writeAsBytes(bytes, flush: true);
-    if (targetFile.existsSync() && targetFile.lengthSync() > 0) {
-      try {
-        tmpFile.deleteSync();
-      } catch (_) {}
-      return targetFile;
-    }
-    final renamed = await tmpFile.rename(targetFile.path);
     try {
-      renamed.setLastModifiedSync(DateTime.now());
-    } catch (_) {}
+      await tmpFile.writeAsBytes(bytes, flush: true);
+      if (targetFile.existsSync()) {
+        if (targetFile.lengthSync() > 0) {
+          return targetFile;
+        }
+        try {
+          await targetFile.delete();
+        } catch (_) {}
+      }
+      final renamed = await tmpFile.rename(targetFile.path);
+      try {
+        renamed.setLastModifiedSync(DateTime.now());
+      } catch (_) {}
 
-    chunkChangeNotifier.value++;
+      chunkChangeNotifier.value++;
 
-    // Trigger priority eviction in background so cache ceiling is always respected.
-    unawaited(evictOldestIfNeeded(activeFileId: fileId));
-
-    return renamed;
+      return renamed;
+    } finally {
+      try {
+        if (tmpFile.existsSync()) tmpFile.deleteSync();
+      } catch (_) {}
+    }
   }
 
   /// Returns the set of chunk indices (0-based) currently persisted in the cache directory for [fileId].
@@ -122,6 +138,11 @@ class VideoChunkCacheManager {
       final indices = <int>{};
       for (final entity in dir.listSync(followLinks: false)) {
         if (entity is File && entity.path.endsWith('.part')) {
+          try {
+            if (entity.lengthSync() <= 0) continue;
+          } catch (_) {
+            continue;
+          }
           final filename = entity.uri.pathSegments.last;
           final match = RegExp(r'^chunk_(\d+)\.part$').firstMatch(filename);
           if (match != null) {

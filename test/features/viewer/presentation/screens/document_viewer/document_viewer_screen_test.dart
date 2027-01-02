@@ -3,7 +3,10 @@
  * Description: Widget tests verifying DocumentViewerScreen route rendering, loading state, and adapter delegation.
  */
 
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:telstorage/core/models/file_record.dart';
@@ -15,8 +18,9 @@ import 'package:telstorage/features/viewer/presentation/screens/document_viewer/
 
 void main() {
   group('DocumentViewerScreen Widget Tests', () {
-    testWidgets('renders loading indicator when document is loading',
-        (tester) async {
+    testWidgets('renders loading indicator when document is loading', (
+      tester,
+    ) async {
       final record = FileRecord(
         fileId: 'doc1',
         name: 'terms.pdf',
@@ -33,10 +37,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.dark(),
-          home: DocumentViewerScreen(
-            file: record,
-            viewModel: vm,
-          ),
+          home: DocumentViewerScreen(file: record, viewModel: vm),
         ),
       );
 
@@ -63,10 +64,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.dark(),
-          home: DocumentViewerScreen(
-            file: record,
-            viewModel: vm,
-          ),
+          home: DocumentViewerScreen(file: record, viewModel: vm),
         ),
       );
 
@@ -75,8 +73,39 @@ void main() {
       if (tempFile.existsSync()) tempFile.deleteSync();
     });
 
-    testWidgets('renders OfficeFallbackCard for office documents',
-        (tester) async {
+    testWidgets('renders text editor from in-memory document bytes', (
+      tester,
+    ) async {
+      final record = FileRecord(
+        fileId: 'txt_bytes',
+        name: 'notes.txt',
+        metadataMessageId: 7,
+        sizeMb: 0.1,
+        mimeType: 'text/plain',
+        uploadedAt: DateTime.now(),
+        chunkCount: 1,
+        sha256Hash: 'h',
+      );
+
+      final vm = DocumentViewerViewModel(file: record);
+      final bytes = Uint8List.fromList(utf8.encode('Hello from bytes'));
+      vm.setLoadedBytesForTest(bytes, 'Hello from bytes');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: DocumentViewerScreen(file: record, viewModel: vm),
+        ),
+      );
+
+      expect(vm.hasContent, isTrue);
+      expect(find.byType(TextEditorAdapter), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
+    testWidgets('renders OfficeFallbackCard for office documents', (
+      tester,
+    ) async {
       final record = FileRecord(
         fileId: 'doc_office',
         name: 'sheet.xlsx',
@@ -97,10 +126,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.dark(),
-          home: DocumentViewerScreen(
-            file: record,
-            viewModel: vm,
-          ),
+          home: DocumentViewerScreen(file: record, viewModel: vm),
         ),
       );
 
@@ -136,7 +162,9 @@ void main() {
     });
 
     testWidgets('saving progress card keeps a fixed size as status text grows',
-        (tester) async {
+        (
+      tester,
+    ) async {
       final record = FileRecord(
         fileId: 'txt_fixed_save',
         name: 'fixed.txt',

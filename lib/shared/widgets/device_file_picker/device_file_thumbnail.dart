@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import 'package:pdfx/pdfx.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_colors_extension.dart';
+import '../../../../core/utils/file_category_helper.dart';
 import '../../../../core/utils/thumbnail_helper_native.dart';
 
 /// Thumbnail component for local device files in the file picker.
@@ -32,6 +33,16 @@ class DeviceFileThumbnail extends StatefulWidget {
 
   /// Target thumbnail dimensions (width and height).
   final double size;
+
+  /// Test override for extracting video thumbnail bytes.
+  @visibleForTesting
+  static Future<Uint8List?> Function(String filePath)?
+      videoThumbnailLoaderOverride;
+
+  /// Test override for opening local PDF documents.
+  @visibleForTesting
+  static Future<PdfDocument> Function(String filePath)?
+      pdfDocumentOpenerOverride;
 
   /// Constructs DeviceFileThumbnail.
   const DeviceFileThumbnail({
@@ -72,8 +83,9 @@ class _DeviceFileThumbnailState extends State<DeviceFileThumbnail> {
   }
 
   bool get _isVideo {
-    final ext = p.extension(widget.fileName).toLowerCase();
-    return const {'.mp4', '.mov', '.mkv', '.webm', '.avi'}.contains(ext);
+    final ext =
+        p.extension(widget.fileName).toLowerCase().replaceFirst('.', '');
+    return videoFileExtensions.contains(ext);
   }
 
   bool get _isPdf {
@@ -82,35 +94,48 @@ class _DeviceFileThumbnailState extends State<DeviceFileThumbnail> {
   }
 
   Future<void> _loadLazyThumbnail() async {
-    if (_thumbCache.containsKey(widget.filePath)) return;
+    final filePath = widget.filePath;
+    if (_thumbCache.containsKey(filePath)) return;
 
     if (_isVideo) {
       try {
-        final data =
-            await ThumbnailHelper.extractVideoThumbnailData(widget.filePath);
-        if (data != null && mounted) {
-          _thumbCache[widget.filePath] = data;
-          setState(() {});
+        final data = await (DeviceFileThumbnail.videoThumbnailLoaderOverride
+                ?.call(filePath) ??
+            ThumbnailHelper.extractVideoThumbnailData(filePath));
+        if (data != null) {
+          _thumbCache[filePath] = data;
+          if (mounted && widget.filePath == filePath) setState(() {});
           return;
         }
       } catch (_) {}
     } else if (_isPdf) {
+      PdfDocument? doc;
+      PdfPage? page;
+      Uint8List? renderedBytes;
       try {
-        final doc = await PdfDocument.openFile(widget.filePath);
-        final page = await doc.getPage(1);
+        doc = await (DeviceFileThumbnail.pdfDocumentOpenerOverride
+                ?.call(filePath) ??
+            PdfDocument.openFile(filePath));
+        page = await doc.getPage(1);
         final pageImage = await page.render(
           width: 84,
           height: (84 * (page.height / page.width)).toDouble(),
           format: PdfPageImageFormat.jpeg,
         );
-        await page.close();
-        await doc.close();
-        if (pageImage != null && mounted) {
-          _thumbCache[widget.filePath] = pageImage.bytes;
-          setState(() {});
-          return;
-        }
-      } catch (_) {}
+        renderedBytes = pageImage?.bytes;
+      } catch (_) {
+      } finally {
+        try {
+          await page?.close();
+        } catch (_) {}
+        try {
+          await doc?.close();
+        } catch (_) {}
+      }
+      if (renderedBytes != null) {
+        _thumbCache[filePath] = renderedBytes;
+        if (mounted && widget.filePath == filePath) setState(() {});
+      }
     }
   }
 

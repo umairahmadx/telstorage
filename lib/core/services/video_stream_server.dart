@@ -12,6 +12,7 @@ import '../models/chunk_info.dart';
 import '../models/file_record.dart';
 import '../models/video_stream_models.dart';
 import '../utils/app_logger.dart';
+import '../utils/file_category_helper.dart';
 import 'service_locator.dart';
 import 'telegram_rate_limiter.dart';
 import 'video_prefetch_coordinator.dart';
@@ -90,7 +91,8 @@ class VideoStreamServer {
         _activeFiles.remove(fileId);
         _streamGenerations.remove(fileId);
         _cacheGeneration++;
-        _metadataCache.removeWhere((k, _) => k.startsWith('$fileId:'));
+        _metadataCache
+            .removeWhere((k, _) => k == fileId || k.startsWith('$fileId:'));
         _inFlightMetadata.removeWhere((k, _) => k.startsWith('$fileId:'));
         _pipeliner.cancelForFile(fileId);
         _prefetchCoordinator.cancelForFile(fileId);
@@ -153,20 +155,7 @@ class VideoStreamServer {
         recordMime != 'application/octet-stream') {
       return recordMime;
     }
-    final lower = filename.toLowerCase();
-    if (lower.endsWith('.mp3')) return 'audio/mpeg';
-    if (lower.endsWith('.m4a') || lower.endsWith('.aac')) return 'audio/mp4';
-    if (lower.endsWith('.ogg') ||
-        lower.endsWith('.oga') ||
-        lower.endsWith('.opus')) {
-      return 'audio/ogg';
-    }
-    if (lower.endsWith('.flac')) return 'audio/flac';
-    if (lower.endsWith('.wav')) return 'audio/wav';
-    if (lower.endsWith('.mov')) return 'video/quicktime';
-    if (lower.endsWith('.mkv')) return 'video/x-matroska';
-    if (lower.endsWith('.webm')) return 'video/webm';
-    return 'video/mp4';
+    return mediaMimeTypeForFilename(filename) ?? 'video/mp4';
   }
 
   /// Starts the loopback HTTP server on an ephemeral loopback port.

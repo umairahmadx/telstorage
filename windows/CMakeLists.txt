@@ -10,6 +10,10 @@ set(BINARY_NAME "telstorage")
 # versions of CMake.
 cmake_policy(VERSION 3.14...3.25)
 
+# Allow third-party plugin build trees (e.g. pdfx) that still request CMake
+# policy versions below 3.5 to configure with CMake 4.x.
+set(ENV{CMAKE_POLICY_VERSION_MINIMUM} "3.5")
+
 # Define build configuration option.
 get_property(IS_MULTICONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
 if(IS_MULTICONFIG)
@@ -31,6 +35,10 @@ set(CMAKE_CXX_FLAGS_PROFILE "${CMAKE_CXX_FLAGS_RELEASE}")
 
 # Use Unicode for all projects.
 add_definitions(-DUNICODE -D_UNICODE)
+
+# MSVC 14.52+ rejects legacy <experimental/coroutine> used by third-party
+# Windows plugins unless its deprecation guard is defined.
+add_definitions(-D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
 
 # Compilation settings that should be applied to most targets.
 #

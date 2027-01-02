@@ -13,6 +13,7 @@ import 'package:telstorage/core/services/image_viewer_cache_service.dart';
 import 'package:telstorage/core/services/service_locator.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
 import 'package:telstorage/shared/widgets/dialogs/app_dialogs.dart';
+import '../../utils/viewer_file_actions.dart';
 import 'widgets/dominant_vertical_drag_gesture_recognizer.dart';
 import 'widgets/image_viewer_bottom_bar.dart';
 import 'widgets/image_viewer_top_bar.dart';
@@ -70,6 +71,7 @@ class ImageViewerScreen extends StatefulWidget {
 class _ImageViewerScreenState extends State<ImageViewerScreen>
     with TickerProviderStateMixin {
   late final PageController _pageController;
+  late List<FileRecord> _images;
   late int _currentIndex;
 
   // Immersive toolbar toggle
@@ -109,6 +111,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     if (ServiceLocator.instance.isInitialized) {
       ServiceLocator.instance.thumbnailRepository.pauseDownloads();
     }
+    _images = List<FileRecord>.of(widget.images);
     _currentIndex = widget.initialIndex;
     _pageController = PageController(initialPage: _currentIndex);
     _zoomAnimationController = AnimationController(
@@ -145,7 +148,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     super.dispose();
   }
 
-  FileRecord get _currentFile => widget.images[_currentIndex];
+  FileRecord get _currentFile => _images[_currentIndex];
 
   PhotoViewController _getPhotoViewController(int index) {
     return _photoControllers.putIfAbsent(index, () {
@@ -172,11 +175,11 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
     _adjacentPrefetchTimer = Timer(const Duration(seconds: 2), () {
       if (!mounted || _currentIndex != index) return;
       final cache = ImageViewerCacheService.instance;
-      if (index < widget.images.length - 1) {
-        cache.prefetchImage(widget.images[index + 1]);
+      if (index < _images.length - 1) {
+        cache.prefetchImage(_images[index + 1]);
       }
       if (index > 0) {
-        cache.prefetchImage(widget.images[index - 1]);
+        cache.prefetchImage(_images[index - 1]);
       }
     });
   }
@@ -226,7 +229,6 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
   void _handleDoubleTap(
       TapDownDetails details, PhotoViewController controller) {
     if (_zoomAnimationController.isAnimating) return;
-
     final currentScale = controller.scale ?? 1.0;
     final currentPosition = controller.position;
     final screenSize = MediaQuery.of(context).size;
@@ -305,14 +307,15 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
 
   Future<void> _handleSave() async {
     if (_isSaving) return;
+    final file = _currentFile;
     setState(() => _isSaving = true);
-    final success = await ImageViewerCacheService.instance
-        .saveToDevice(_currentFile, context);
+    final success =
+        await ImageViewerCacheService.instance.saveToDevice(file, context);
     if (mounted) {
       setState(() {
         _isSaving = false;
         if (success) {
-          _savedFileIds.add(_currentFile.fileId);
+          _savedFileIds.add(file.fileId);
         }
       });
     }
@@ -328,12 +331,40 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
       file: _currentFile,
       onShare: _handleShare,
       onDownload: _handleSave,
-      onRename: () {},
+      onRename: () {
+        Navigator.of(context).pop();
+        _handleRename();
+      },
       onDelete: () {
-        Navigator.of(context).pop(); // Close sheet
-        Navigator.of(context).pop(); // Close viewer
+        Navigator.of(context).pop();
+        _handleDelete();
       },
     );
+  }
+
+  Future<void> _handleRename() async {
+    final updated = await ViewerFileActions.renameWithPrompt(
+      context: context,
+      repository: ServiceLocator.instance.isInitialized
+          ? ServiceLocator.instance.storageRepository
+          : null,
+      file: _currentFile,
+    );
+    if (!mounted || updated == null) return;
+    final index = _images.indexWhere((item) => item.fileId == updated.fileId);
+    if (index >= 0) setState(() => _images[index] = updated);
+  }
+
+  Future<void> _handleDelete() async {
+    final deleted = await ViewerFileActions.deleteWithPrompt(
+      context: context,
+      repository: ServiceLocator.instance.isInitialized
+          ? ServiceLocator.instance.storageRepository
+          : null,
+      file: _currentFile,
+    );
+    if (!mounted || !deleted) return;
+    Navigator.of(context).pop();
   }
 
   @override
@@ -402,13 +433,13 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
                             parent: const BouncingScrollPhysics(),
                             getDragStartPage: () => _dragStartPage,
                           ),
-                    itemCount: widget.images.length,
+                    itemCount: _images.length,
                     onPageChanged: _handlePageChanged,
                     scaleStateChangedCallback: _handleScaleStateChanged,
                     backgroundDecoration:
                         const BoxDecoration(color: Colors.transparent),
                     builder: (context, index) {
-                      final file = widget.images[index];
+                      final file = _images[index];
                       final controller = _getPhotoViewController(index);
                       return PhotoViewGalleryPageOptions.customChild(
                         controller: controller,
@@ -445,7 +476,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
             ImageViewerTopBar(
               file: _currentFile,
               currentIndex: _currentIndex,
-              totalCount: widget.images.length,
+              totalCount: _images.length,
               isVisible: _toolbarsVisible,
               onBack: () => Navigator.of(context).pop(),
               onShare: _handleShare,

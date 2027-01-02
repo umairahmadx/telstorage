@@ -5,6 +5,7 @@
 
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:telstorage/core/errors/result.dart';
 import 'package:telstorage/core/events/domain_event_bus.dart';
 import 'package:telstorage/core/services/service_locator.dart';
 import 'package:telstorage/core/utils/connectivity.dart';
@@ -97,6 +98,7 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
       LoadDirectory event, Emitter<BrowserState> emit) async {
     if (_foldersSubscription == null) _initSubscriptions();
     final isFolderChange = event.folderId != state.currentFolderId;
+    final clearSelection = isFolderChange || event.category != state.category;
     final activeQuery = isFolderChange ? '' : state.searchQuery;
     final local = BrowserFilterHelper.loadAndFilterContents(
       repository: _repository,
@@ -106,7 +108,6 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
       sortOption: state.sortOption,
       sortAscending: state.sortAscending,
     );
-
     emit(state.copyWith(
       isLoading: true,
       currentFolderId: event.folderId,
@@ -118,8 +119,9 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
       files: local.files,
       folderItemCounts: local.folderItemCounts,
       clearErrorMessage: true,
+      selectedFolderIds: clearSelection ? <String>{} : null,
+      selectedFileIds: clearSelection ? <String>{} : null,
     ));
-
     try {
       if (_isCustomRepo) {
         _reloadContents(emit, isOffline: false);
@@ -136,7 +138,6 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
         folderId: event.folderId,
         isOffline: isOffline,
       );
-
       if (!isReady) {
         emit(state.copyWith(
           isLoading: false,
@@ -166,13 +167,13 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
       sortOption: state.sortOption,
       sortAscending: state.sortAscending,
     );
-
     emit(state.copyWith(
       isLoading: false,
       isInitialized: true,
       folders: result.folders,
       files: result.files,
       folderItemCounts: result.folderItemCounts,
+      errorMessage: isOffline ? 'No internet connection' : null,
       isOffline: isOffline,
       pendingActionsCount: ServiceLocator.instance.isInitialized
           ? ServiceLocator.instance.syncQueue.pendingCount
@@ -205,7 +206,6 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
       ToggleItemSelection event, Emitter<BrowserState> emit) {
     final selectedFolders = Set<String>.from(state.selectedFolderIds);
     final selectedFiles = Set<String>.from(state.selectedFileIds);
-
     if (event.isFolder) {
       if (!selectedFolders.remove(event.id)) selectedFolders.add(event.id);
     } else {
@@ -273,26 +273,30 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
 
   Future<void> _onEnqueueDownload(
       EnqueueDownload event, Emitter<BrowserState> emit) async {
-    try {
-      await _repository.enqueueDownload(event.file,
-          subpath: event.subpath, policy: event.policy);
-    } catch (e) {
-      emit(state.copyWith(errorMessage: 'Download failed to start: $e'));
+    final result = await _repository.enqueueDownload(event.file,
+        subpath: event.subpath, policy: event.policy);
+    if (result case Failure(:final failure)) {
+      emit(state.copyWith(
+          errorMessage: 'Download failed to start: ${failure.message}'));
+    } else if (state.errorMessage != null) {
+      emit(state.copyWith(clearErrorMessage: true));
     }
   }
 
   Future<void> _onEnqueueShare(
       EnqueueShare event, Emitter<BrowserState> emit) async {
-    try {
-      await _repository.enqueueWebShare(
-        event.file,
-        password: event.password,
-        expiryDays: event.expiryDays,
-        vanitySlug: event.vanitySlug,
-        maxDownloads: event.maxDownloads,
-      );
-    } catch (e) {
-      emit(state.copyWith(errorMessage: 'Sharing failed to start: $e'));
+    final result = await _repository.enqueueWebShare(
+      event.file,
+      password: event.password,
+      expiryDays: event.expiryDays,
+      vanitySlug: event.vanitySlug,
+      maxDownloads: event.maxDownloads,
+    );
+    if (result case Failure(:final failure)) {
+      emit(state.copyWith(
+          errorMessage: 'Sharing failed to start: ${failure.message}'));
+    } else if (state.errorMessage != null) {
+      emit(state.copyWith(clearErrorMessage: true));
     }
   }
 
@@ -454,10 +458,8 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
   Future<void> _onPasteClipboard(
       PasteClipboard event, Emitter<BrowserState> emit) async {
     if (!state.hasClipboard) return;
-
     final targetFolderId = event.targetFolderId;
     final mode = state.clipboardMode;
-
     if (targetFolderId == state.clipboardSourceFolderId &&
         mode == ClipboardMode.move) {
       emit(state.copyWith(
@@ -468,7 +470,6 @@ class BrowserBloc extends Bloc<BrowserEvent, BrowserState> {
     }
 
     emit(state.copyWith(isLoading: true));
-
     try {
       if (mode != null) {
         await BrowserBatchHelper.executePasteClipboard(

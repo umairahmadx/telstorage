@@ -34,6 +34,12 @@ export 'app_search_field.dart';
 export 'app_segmented_control.dart';
 export 'thumbnail_widget.dart';
 
+// Adaptive & Desktop
+export 'adaptive/adaptive_modal.dart';
+export 'adaptive/app_breakpoints.dart';
+export 'adaptive/desktop_data_table_header.dart';
+export 'adaptive/desktop_page_header.dart';
+
 // Navigation
 export 'app_drawer.dart';
 export 'mobile_shell.dart';

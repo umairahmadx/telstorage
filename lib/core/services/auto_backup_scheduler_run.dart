@@ -41,6 +41,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
     }
     _runInProgress = true;
     _runProgress.value = const BackupRunProgress(scanning: true);
+    final leaseHeartbeat = lease?.startHeartbeat(foregroundRunOwner);
     AppLogger.i('Backup run started type=${manual ? 'manual' : 'scheduled'}',
         tag: 'AutoBackup');
     try {
@@ -67,6 +68,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
         label: 'Backup run failed',
       );
     } finally {
+      leaseHeartbeat?.cancel();
       _runInProgress = false;
       _runProgress.value = null;
       await lease?.release(foregroundRunOwner);
@@ -113,60 +115,9 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
             allRequestedBackfillsComplete && outcome.backfillComplete;
       }
     }
-    return _mergeOutcomes(
+    return mergeBackupRunOutcomes(
       outcomes,
       backfillComplete: anyBackfillRequested && allRequestedBackfillsComplete,
-    );
-  }
-
-  /// Combines per-rule outcomes; a single rule keeps its exact outcome.
-  BackupRunOutcome _mergeOutcomes(
-    List<BackupRunOutcome> outcomes, {
-    required bool backfillComplete,
-  }) {
-    if (outcomes.length == 1) return outcomes.first;
-    var photos = 0;
-    var videos = 0;
-    var skipped = 0;
-    var needsRetry = false;
-    var anyRan = false;
-    var anyFailed = false;
-    var anyIneligible = false;
-    for (final outcome in outcomes) {
-      photos += outcome.uploadedPhotos;
-      videos += outcome.uploadedVideos;
-      skipped += outcome.skippedUnresolvable;
-      needsRetry = needsRetry || outcome.needsRetry;
-      anyRan = anyRan || outcome.status == BackupRunStatus.ran;
-      anyFailed = anyFailed || outcome.status == BackupRunStatus.failed;
-      anyIneligible =
-          anyIneligible || outcome.status == BackupRunStatus.ineligible;
-    }
-    final status = anyRan
-        ? BackupRunStatus.ran
-        : anyFailed
-            ? BackupRunStatus.failed
-            : anyIneligible
-                ? BackupRunStatus.ineligible
-                : outcomes.first.status;
-    final label = anyRan
-        ? (photos + videos > 0
-            ? 'Backed up $photos photos, $videos videos'
-            : 'Already up to date')
-        : outcomes
-            .firstWhere(
-              (o) => o.status == status,
-              orElse: () => outcomes.first,
-            )
-            .label;
-    return BackupRunOutcome(
-      status: status,
-      label: label,
-      uploadedPhotos: photos,
-      uploadedVideos: videos,
-      skippedUnresolvable: skipped,
-      backfillComplete: backfillComplete,
-      needsRetry: needsRetry,
     );
   }
 
@@ -195,7 +146,6 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
         label: verdict.label,
       );
     }
-
     // Keep the due flag armed until a run succeeds. Failures in scanning,
     // path setup, disk checks, or uploads can then be retried.
     final collected = await _activeService.collectDueAssets(
@@ -217,10 +167,10 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
       final backfillComplete = backfill && !result.plan.capped;
       if (backfillComplete) {
         rule.backfillDone = true;
-        await rule.save();
+        await saveBackupRuleIfPresent(rule);
       }
       // Stamp the run so the dashboard reports the latest outcome and skips.
-      await _activeService.advanceWatermark(
+      final watermark = await _activeService.advanceWatermark(
         rule: rule,
         uploads: const [],
         destFileIdsByAssetId: const {},
@@ -237,10 +187,9 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
         label: 'Already up to date',
         skippedUnresolvable: result.skippedUnresolvable,
         backfillComplete: backfillComplete,
-        needsRetry: result.plan.capped,
+        needsRetry: result.plan.capped || watermark.isFailure,
       );
     }
-
     final pathResult = await _activeService.ensureBackupPath(
       rule.albumName,
       rule: rule,
@@ -252,7 +201,6 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
       );
     }
     final albumFolderId = pathResult.dataOrNull!.albumFolderId;
-
     final planned = <String, BackupUploadItem>{};
     final tasks = <UploadTask>[];
     final destFolders = <String, String>{};
@@ -324,7 +272,6 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
         needsRetry: result.plan.capped || alreadyActive > 0,
       );
     }
-
     tracker.total += tasks.length;
     final outcome = await _enqueueAndWatch(
       rule: rule,
@@ -334,13 +281,13 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
       destFolderIdsByAssetId: destFolders,
       skippedUnresolvable: result.skippedUnresolvable + unresolved,
       backfillRequested: backfill,
-      backfillPlanCapped: result.plan.capped,
+      plan: result.plan,
       allPlannedResolved: unresolved == 0 && alreadyActive == 0,
       tracker: tracker,
     );
     if (outcome.backfillComplete) {
       rule.backfillDone = true;
-      await rule.save();
+      await saveBackupRuleIfPresent(rule);
     }
     return outcome;
   }
@@ -358,7 +305,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
     required Map<String, String> destFolderIdsByAssetId,
     required int skippedUnresolvable,
     required bool backfillRequested,
-    required bool backfillPlanCapped,
+    required BackupPlan plan,
     required bool allPlannedResolved,
     required _BackupProgressTracker tracker,
   }) async {
@@ -370,17 +317,17 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
       );
     }
     bloc.add(AddUploads(tasks));
-
     final pending = planned.keys.toSet();
     final completedIds = <String>[];
     var failedTasks = 0;
+    var cancelledByDisable = false;
     final deadline = DateTime.now().add(_watchTimeout);
-
     while (pending.isNotEmpty && DateTime.now().isBefore(deadline)) {
       if (!rule.enabled) {
         for (final id in pending) {
           bloc.add(CancelUploadTask(id));
         }
+        cancelledByDisable = true;
         pending.clear();
         break;
       }
@@ -419,7 +366,6 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
       }
     }
     tracker.processed += completedIds.length + failedTasks;
-
     var photos = 0;
     var videos = 0;
     var watermarkFailed = false;
@@ -428,8 +374,10 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
       // keep showing an older, healthier result.
       await _activeService.advanceWatermark(
         rule: rule,
+        plan: plan,
         uploads: const [],
         destFileIdsByAssetId: const {},
+        skippedUnreadable: skippedUnresolvable,
         failedUploads: failedTasks,
       );
     }
@@ -440,10 +388,12 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
       final completedUploads = completedIds.map((id) => planned[id]!).toList();
       final watermark = await _activeService.advanceWatermark(
         rule: rule,
+        plan: plan,
         uploads: completedUploads,
         destFileIdsByAssetId: destIds,
         destFolderId: albumFolderId,
         destFolderIdsByAssetId: destFolderIdsByAssetId,
+        skippedUnreadable: skippedUnresolvable,
         failedUploads: failedTasks,
       );
       watermarkFailed = watermark.isFailure;
@@ -456,7 +406,9 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
       }
     }
 
-    await _activeService.enforceRetention(rule);
+    if (completedIds.isNotEmpty) {
+      await _activeService.enforceRetention(rule);
+    }
 
     if (photos + videos > 0) {
       await _notify(
@@ -470,15 +422,18 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
     final complete = pending.isEmpty &&
         failedTasks == 0 &&
         !watermarkFailed &&
+        !cancelledByDisable &&
         allPlannedResolved &&
-        !backfillPlanCapped;
+        !plan.capped;
     final label = watermarkFailed
         ? 'Backup uploaded, but completion could not be recorded'
-        : failedTasks > 0
-            ? '$failedTasks upload(s) failed'
-            : pending.isNotEmpty
-                ? '${pending.length} upload(s) still pending'
-                : 'Backed up $photos photos, $videos videos';
+        : cancelledByDisable
+            ? 'Backup cancelled because the rule was disabled'
+            : failedTasks > 0
+                ? '$failedTasks upload(s) failed'
+                : pending.isNotEmpty
+                    ? '${pending.length} upload(s) still pending'
+                    : 'Backed up $photos photos, $videos videos';
     final hasFailed = (photos == 0 && videos == 0 && failedTasks > 0) ||
         (tasks.isNotEmpty && completedIds.isEmpty && failedTasks > 0);
     return BackupRunOutcome(
@@ -490,7 +445,7 @@ extension AutoBackupSchedulerRuns on AutoBackupScheduler {
       backfillComplete: backfillRequested && complete,
       needsRetry: failedTasks > 0 ||
           pending.isNotEmpty ||
-          backfillPlanCapped ||
+          plan.capped ||
           !allPlannedResolved ||
           watermarkFailed,
     );

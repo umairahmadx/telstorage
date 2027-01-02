@@ -18,7 +18,14 @@ class AuthService {
   final _dio = Dio();
   String? _cachedEmail;
 
+  static const String _notConfiguredMessage =
+      'Login is not configured. Set SCRIPT_URL in .env or build with '
+      '--dart-define=SCRIPT_URL=https://your-script-url/exec';
+
   Future<Map<String, dynamic>> login(String email, String password) async {
+    if (!AppConstants.hasValidScriptUrl) {
+      return {'success': false, 'message': _notConfiguredMessage};
+    }
     try {
       final res = await _dio.get(
         AppConstants.scriptUrl,
@@ -52,6 +59,9 @@ class AuthService {
     String botToken,
     String channelId,
   ) async {
+    if (!AppConstants.hasValidScriptUrl) {
+      return {'success': false, 'message': _notConfiguredMessage};
+    }
     try {
       final res = await _dio.get(
         AppConstants.scriptUrl,
@@ -84,8 +94,13 @@ class AuthService {
 
   Future<void> logout() async {
     _cachedEmail = null;
-    await ServiceLocator.instance.reset();
-    await _storage.deleteAll();
+    try {
+      await ServiceLocator.instance.reset();
+    } catch (e) {
+      AppLogger.w('Service reset during logout failed: $e', tag: 'AuthService');
+    } finally {
+      await _storage.deleteAll();
+    }
   }
 
   Future<String?> getToken() async =>

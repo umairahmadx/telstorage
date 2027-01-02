@@ -11,6 +11,8 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_colors_extension.dart';
 import '../../../core/theme/app_icons.dart';
 
+import '../adaptive/adaptive_modal.dart';
+
 /// Bottom sheet dialog presenting available upload and creation actions in a 2-column grid.
 class MobileAddActionSheet extends StatelessWidget {
   /// Callback when user selects Photos & Videos.
@@ -19,8 +21,8 @@ class MobileAddActionSheet extends StatelessWidget {
   /// Callback when user selects Upload Files.
   final VoidCallback onFiles;
 
-  /// Callback when user selects Upload Folder.
-  final VoidCallback onFolder;
+  /// Callback when user selects Upload Folder, or null when unsupported.
+  final VoidCallback? onFolder;
 
   /// Callback when user selects New Folder (optional, null when outside browser).
   final VoidCallback? onNewFolder;
@@ -30,22 +32,20 @@ class MobileAddActionSheet extends StatelessWidget {
     super.key,
     required this.onMedia,
     required this.onFiles,
-    required this.onFolder,
+    this.onFolder,
     this.onNewFolder,
   });
 
-  /// Displays the add action sheet.
+  /// Displays the add action modal adaptively.
   static void show(
     BuildContext context, {
     required VoidCallback onMedia,
     required VoidCallback onFiles,
-    required VoidCallback onFolder,
+    VoidCallback? onFolder,
     VoidCallback? onNewFolder,
   }) {
-    showModalBottomSheet<void>(
+    showAdaptiveModal<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
       builder: (_) => MobileAddActionSheet(
         onMedia: onMedia,
         onFiles: onFiles,
@@ -74,13 +74,14 @@ class MobileAddActionSheet extends StatelessWidget {
         color: colors?.brandPrimary ?? AppColors.primary,
         onTap: onFiles,
       ),
-      _ActionTileData(
-        icon: AppIcons.uploadFolder,
-        title: 'Upload Folder',
-        subtitle: 'Entire directory',
-        color: colors?.brandPrimary ?? AppColors.primary,
-        onTap: onFolder,
-      ),
+      if (onFolder != null)
+        _ActionTileData(
+          icon: AppIcons.uploadFolder,
+          title: 'Upload Folder',
+          subtitle: 'Entire directory',
+          color: colors?.brandPrimary ?? AppColors.primary,
+          onTap: onFolder!,
+        ),
       if (onNewFolder != null)
         _ActionTileData(
           icon: AppIcons.newFolder,

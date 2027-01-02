@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.umair" "\0"
-            VALUE "FileDescription", "telstorage" "\0"
+            VALUE "CompanyName", "TelStorage" "\0"
+            VALUE "FileDescription", "TelStorage" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "telstorage" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.umair. All rights reserved." "\0"
+            VALUE "InternalName", "TelStorage" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 TelStorage. All rights reserved." "\0"
             VALUE "OriginalFilename", "telstorage.exe" "\0"
-            VALUE "ProductName", "telstorage" "\0"
+            VALUE "ProductName", "TelStorage" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

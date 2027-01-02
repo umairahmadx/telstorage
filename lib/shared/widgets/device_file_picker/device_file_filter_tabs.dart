@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_colors_extension.dart';
+import '../../../../core/utils/file_category_helper.dart';
 
 /// Horizontal category filter tab bar for narrowing device files by extension family.
 class DeviceFileFilterTabs extends StatelessWidget {
@@ -34,45 +35,15 @@ class DeviceFileFilterTabs extends StatelessWidget {
   /// Evaluates whether a filename matches the specified category filter.
   static bool matchesFilter(String filename, String filter) {
     if (filter == 'All') return true;
-    final ext = p.extension(filename).toLowerCase();
+    final ext = p.extension(filename).toLowerCase().replaceFirst('.', '');
 
     switch (filter) {
       case 'Documents':
-        return const {
-          '.pdf',
-          '.docx',
-          '.xlsx',
-          '.txt',
-          '.pptx',
-          '.doc',
-          '.xls',
-          '.csv',
-          '.md',
-          '.epub',
-        }.contains(ext);
+        return documentFileExtensions.contains(ext);
       case 'Audio':
-        return const {
-          '.mp3',
-          '.m4a',
-          '.flac',
-          '.wav',
-          '.ogg',
-          '.aac',
-          '.opus',
-          '.wma',
-        }.contains(ext);
+        return audioFileExtensions.contains(ext);
       case 'Archives':
-        return const {
-          '.zip',
-          '.rar',
-          '.7z',
-          '.tar',
-          '.gz',
-          '.001',
-          '.bz2',
-          '.xz',
-          '.iso',
-        }.contains(ext);
+        return archiveFileExtensions.contains(ext);
       default:
         return true;
     }

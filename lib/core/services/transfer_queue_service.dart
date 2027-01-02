@@ -4,7 +4,9 @@
  */
 
 import 'package:flutter/foundation.dart';
+import '../models/download_job.dart';
 import '../models/transfer_task.dart';
+import '../models/web_share_job.dart';
 import '../utils/app_logger.dart';
 import 'notification_service.dart';
 import 'service_locator.dart';
@@ -24,6 +26,7 @@ class TransferQueueService {
   final Map<String, DateTime> _lastUpdateTimes = {};
   final Map<String, double> _lastProgresses = {};
   final Map<String, DateTime> _lastEmitTimes = {};
+  final Set<String> _cancelledOnReset = {};
 
   /// All recorded transfer tasks in memory.
   List<TransferTask> get tasks => _tasksNotifier.value;
@@ -33,6 +36,7 @@ class TransferQueueService {
 
   /// Enqueues a new transfer task or updates an existing entry.
   void addTask(TransferTask task) {
+    _cancelledOnReset.remove(task.id);
     final newTasks = List<TransferTask>.from(tasks);
     final existingIndex =
         newTasks.indexWhere((existing) => existing.id == task.id);
@@ -101,14 +105,25 @@ class TransferQueueService {
       }
     }
 
+    final clearMetrics = status != null &&
+        status != TransferStatus.uploading &&
+        status != TransferStatus.downloading &&
+        status != TransferStatus.sharing;
+    if (clearMetrics) {
+      speed = 0.0;
+      eta = null;
+    }
+
     final updatedTask = task.copyWith(
       progress: progress,
       status: status,
       currentStage: currentStage,
       error: error,
+      clearError: status != null && status != TransferStatus.failed,
       completedAt: status == TransferStatus.completed ? DateTime.now() : null,
       speedKbps: speed,
       eta: eta,
+      clearEta: clearMetrics,
     );
 
     final statusChanged = status != null && status != task.status;
@@ -160,14 +175,18 @@ class TransferQueueService {
     _lastUpdateTimes.clear();
     _lastProgresses.clear();
     _lastEmitTimes.clear();
+    _cancelledOnReset.clear();
   }
 
   /// Requests cancellation while retaining the task long enough for its
   /// underlying service to observe the state and clean up correctly.
   void cancelTask(String id) {
+    final index = tasks.indexWhere((t) => t.id == id);
+    final delegatesToDownloadQueue =
+        index == -1 || tasks[index].type == TransferType.download;
     updateTask(id, status: TransferStatus.cancelled, currentStage: 'Cancelled');
     try {
-      if (ServiceLocator.instance.isInitialized) {
+      if (delegatesToDownloadQueue && ServiceLocator.instance.isInitialized) {
         ServiceLocator.instance.downloadQueue.cancelDownload(id);
       }
     } catch (_) {}
@@ -175,9 +194,12 @@ class TransferQueueService {
 
   /// Pauses an active transfer and delegates to underlying queue service.
   void pauseTask(String id) {
+    final index = tasks.indexWhere((t) => t.id == id);
+    final delegatesToDownloadQueue =
+        index == -1 || tasks[index].type == TransferType.download;
     updateTask(id, status: TransferStatus.paused, currentStage: 'Paused');
     try {
-      if (ServiceLocator.instance.isInitialized) {
+      if (delegatesToDownloadQueue && ServiceLocator.instance.isInitialized) {
         ServiceLocator.instance.downloadQueue.pauseDownload(id);
       }
     } catch (_) {}
@@ -214,11 +236,20 @@ class TransferQueueService {
 
   /// Checks if a task is currently in cancelled state.
   /// Returns false for unknown task IDs (e.g., file downloads invoked
-  /// outside the queue, such as ZIP export sub-downloads).
+  /// outside the queue, such as ZIP export sub-downloads), except for tasks
+  /// that were active when the session was reset.
   bool isCancelled(String id) {
+    if (_cancelledOnReset.contains(id)) return true;
     final index = tasks.indexWhere((t) => t.id == id);
     if (index == -1) return false;
     return tasks[index].status == TransferStatus.cancelled;
+  }
+
+  /// Throws when [id] has been cancelled, guarding async pipeline stages.
+  void throwIfCancelled(String id) {
+    if (isCancelled(id)) {
+      throw Exception('Transfer cancelled by user');
+    }
   }
 
   void _updateNotification() {
@@ -234,52 +265,60 @@ class TransferQueueService {
   }
 
   /// Restores persisted tasks from DownloadQueue and WebShareQueue upon app relaunch.
-  void loadFromPersistence() {
+  void loadFromPersistence({
+    List<DownloadJob>? downloads,
+    List<WebShareJob>? shares,
+  }) {
     List<TransferTask> persistedTasks = [];
     try {
-      if (ServiceLocator.instance.isInitialized) {
-        final downloads = ServiceLocator.instance.downloadQueue.activeJobs;
-        final shares = ServiceLocator.instance.webShareQueue.allShares
-            .where((s) => !s.isComplete && !s.isFailed && !s.isCancelled)
-            .toList();
+      final activeDownloads = downloads ??
+          (ServiceLocator.instance.isInitialized
+              ? ServiceLocator.instance.downloadQueue.activeJobs
+              : const <DownloadJob>[]);
+      final allShares = shares ??
+          (ServiceLocator.instance.isInitialized
+              ? ServiceLocator.instance.webShareQueue.allShares
+              : const <WebShareJob>[]);
+      final activeShares = allShares
+          .where((s) => !s.isComplete && !s.isFailed && !s.isCancelled)
+          .toList();
 
-        for (final j in downloads) {
-          TransferStatus taskStatus;
-          if (j.status == 'paused') {
-            taskStatus = TransferStatus.paused;
-          } else if (j.status == 'downloading') {
-            taskStatus = TransferStatus.downloading;
-          } else {
-            taskStatus = TransferStatus.pending;
-          }
-
-          persistedTasks.add(TransferTask(
-            id: j.fileId,
-            name: j.name,
-            type: TransferType.download,
-            sizeMb: j.sizeMb,
-            progress: j.progress,
-            status: taskStatus,
-            currentStage: j.status == 'paused' ? 'Paused' : 'Waiting in queue…',
-            addedAt: j.addedAt,
-          ));
+      for (final j in activeDownloads) {
+        TransferStatus taskStatus;
+        if (j.status == 'paused') {
+          taskStatus = TransferStatus.paused;
+        } else if (j.status == 'downloading') {
+          taskStatus = TransferStatus.downloading;
+        } else {
+          taskStatus = TransferStatus.pending;
         }
 
-        for (final j in shares) {
-          persistedTasks.add(TransferTask(
-            id: j.fileId,
-            name: j.name,
-            type: TransferType.share,
-            sizeMb: j.sizeMb,
-            progress: j.progress,
-            status: j.isDownloading
-                ? TransferStatus.downloading
-                : (j.isUploading
-                    ? TransferStatus.sharing
-                    : TransferStatus.pending),
-            addedAt: j.addedAt,
-          ));
-        }
+        persistedTasks.add(TransferTask(
+          id: j.fileId,
+          name: j.name,
+          type: TransferType.download,
+          sizeMb: j.sizeMb,
+          progress: j.progress,
+          status: taskStatus,
+          currentStage: j.status == 'paused' ? 'Paused' : 'Waiting in queue…',
+          addedAt: j.addedAt,
+        ));
+      }
+
+      for (final j in activeShares) {
+        persistedTasks.add(TransferTask(
+          id: j.fileId,
+          name: j.name,
+          type: TransferType.share,
+          sizeMb: j.sizeMb,
+          progress: j.progress,
+          status: j.isDownloading
+              ? TransferStatus.downloading
+              : (j.isUploading
+                  ? TransferStatus.sharing
+                  : TransferStatus.pending),
+          addedAt: j.addedAt,
+        ));
       }
     } catch (e, st) {
       // Fallback gracefully on initialization boundaries, but keep the failure
@@ -294,8 +333,22 @@ class TransferQueueService {
 
   /// Clears active tasks from in-memory notifier.
   void clear() {
+    _cancelledOnReset.clear();
+    _clearTaskState();
+  }
+
+  /// Clears all tasks and marks previously active ids cancelled so in-flight
+  /// upload/download/share pipelines observe cancellation during account reset.
+  void clearForAccountReset() {
+    _cancelledOnReset.addAll(activeTasks.map((task) => task.id));
+    _clearTaskState();
+  }
+
+  void _clearTaskState() {
     _tasksNotifier.value = [];
     _lastUpdateTimes.clear();
     _lastProgresses.clear();
+    _lastEmitTimes.clear();
+    _updateNotification();
   }
 }

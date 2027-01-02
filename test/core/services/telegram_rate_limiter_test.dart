@@ -97,6 +97,46 @@ void main() {
       );
     });
 
+    test('TC-06: reset completes the currently waiting request immediately',
+        () async {
+      final limiter = TelegramRateLimiter.instance;
+      await limiter.acquire();
+
+      var secondDone = false;
+      final second = limiter.acquire().then((_) {
+        secondDone = true;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      limiter.reset();
+
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      final completedQuickly = secondDone;
+      await second.timeout(const Duration(seconds: 2));
+      expect(completedQuickly, isTrue,
+          reason: 'reset must release an in-flight rate-limit waiter');
+    });
+
+    test(
+        'TC-07: acquireSend keeps spacing when the limiter queue is backlogged',
+        () async {
+      final limiter = TelegramRateLimiter.instance;
+      await limiter.acquire();
+      limiter.acquire();
+      limiter.acquire();
+      final timestamps = <DateTime>[];
+
+      await Future.wait([
+        limiter.acquireSend().then((_) => timestamps.add(DateTime.now())),
+        limiter.acquireSend().then((_) => timestamps.add(DateTime.now())),
+      ]);
+
+      final gapMs = timestamps[1].difference(timestamps[0]).inMilliseconds;
+      expect(
+          gapMs,
+          greaterThanOrEqualTo(
+              TelegramRateLimiter.minSendInterval.inMilliseconds - 100));
+    });
+
     test('TC-05: acquireSend spaces message-creating calls by minSendInterval',
         () async {
       final limiter = TelegramRateLimiter.instance;

@@ -8,6 +8,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../models/transfer_task.dart';
 import '../utils/app_logger.dart';
+import 'notification_platform_details.dart';
+import 'notification_id_allocator.dart';
 
 /// Service to handle local push notifications for file transfers (uploads and downloads).
 class NotificationService {
@@ -48,6 +50,10 @@ class NotificationService {
 
   static int _completionCount = 0;
 
+  /// Last completion notification id allocated during tests.
+  @visibleForTesting
+  static int? lastCompletionNotificationIdForTesting;
+
   /// Initialize notification settings for Android and iOS.
   Future<void> init() async {
     if (_initialized || _initAttempted) return;
@@ -56,18 +62,7 @@ class NotificationService {
     AppLogger.i('Initializing NotificationService...',
         tag: 'NotificationService');
 
-    const androidSettings =
-        AndroidInitializationSettings('@mipmap/launcher_icon');
-    const iosSettings = DarwinInitializationSettings(
-      requestAlertPermission: false,
-      requestBadgePermission: false,
-      requestSoundPermission: false,
-    );
-
-    const initSettings = InitializationSettings(
-      android: androidSettings,
-      iOS: iosSettings,
-    );
+    final initSettings = buildNotificationInitializationSettings();
 
     try {
       final initialized = await _notificationsPlugin.initialize(
@@ -128,6 +123,16 @@ class NotificationService {
           sound: true,
         );
       }
+      final macosImplementation =
+          _notificationsPlugin.resolvePlatformSpecificImplementation<
+              MacOSFlutterLocalNotificationsPlugin>();
+      if (macosImplementation != null) {
+        await macosImplementation.requestPermissions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+      }
     } catch (e) {
       AppLogger.w('Failed to request notification permissions: $e',
           tag: 'NotificationService');
@@ -172,12 +177,7 @@ class NotificationService {
       showWhen: true,
     );
 
-    const iosDetails = DarwinNotificationDetails();
-
-    const details = NotificationDetails(
-      android: androidDetails,
-      iOS: iosDetails,
-    );
+    final details = buildNotificationDetails(android: androidDetails);
 
     try {
       await _notificationsPlugin.show(
@@ -233,6 +233,7 @@ class NotificationService {
       try {
         await WakelockPlus.enable();
       } catch (_) {}
+      await requestWebNotificationsPermission(_notificationsPlugin);
 
       final androidPlugin =
           _notificationsPlugin.resolvePlatformSpecificImplementation<
@@ -309,6 +310,7 @@ class NotificationService {
       try {
         await WakelockPlus.enable();
       } catch (_) {}
+      await requestWebNotificationsPermission(_notificationsPlugin);
 
       String title;
       String body;
@@ -425,7 +427,8 @@ class NotificationService {
           },
         );
       } else {
-        final details = NotificationDetails(android: androidDetails);
+        final details = buildNotificationDetails(
+            android: androidDetails, presentAlert: false);
         await _notificationsPlugin.show(
           id: 999, // Constant ID for active transfers
           title: title,
@@ -451,14 +454,16 @@ class NotificationService {
     String? payload,
     List<AndroidNotificationAction>? actions,
   }) async {
+    final notificationId = nextCompletionNotificationId();
     if (recordCompletionForTesting) {
       _completionCount++;
+      lastCompletionNotificationIdForTesting = notificationId;
       return;
     }
     if (!_initialized && !_initAttempted) await init();
     if (!_initialized) return;
 
-    final details = NotificationDetails(
+    final details = buildNotificationDetails(
       android: AndroidNotificationDetails(
         'telstorage_completions_v2',
         'Completions',
@@ -476,19 +481,19 @@ class NotificationService {
             : null,
         actions: actions,
       ),
-      iOS: const DarwinNotificationDetails(
-        presentAlert: true,
-        presentBadge: true,
-        presentSound: true,
-      ),
     );
 
-    await _notificationsPlugin.show(
-      id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-      title: title,
-      body: body,
-      notificationDetails: details,
-      payload: payload,
-    );
+    try {
+      await _notificationsPlugin.show(
+        id: notificationId,
+        title: title,
+        body: body,
+        notificationDetails: details,
+        payload: payload,
+      );
+    } catch (e) {
+      AppLogger.e('Failed to show completion notification: $e',
+          tag: 'NotificationService', error: e);
+    }
   }
 }

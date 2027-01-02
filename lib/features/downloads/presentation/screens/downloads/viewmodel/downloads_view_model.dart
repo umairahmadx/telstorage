@@ -4,7 +4,9 @@
  */
 
 import 'dart:async';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hive/hive.dart';
 import '../../../../../../core/models/download_job.dart';
 import '../../../../../../core/models/file_record.dart';
 import '../../../../../../core/models/download_conflict_policy.dart';
@@ -80,12 +82,22 @@ class TransferCubit extends Cubit<TransferState> {
   /// Flag preventing duplicate listener subscriptions.
   bool _isSubscribed = false;
 
+  /// Retained listenables so close() detaches the exact instances subscribed to.
+  ValueListenable<Box<DownloadJob>>? _downloadsListenable;
+  ValueListenable<Box>? _sharesListenable;
+  ValueListenable<Box<FileRecord>>? _filesListenable;
+
+  /// Emits state only while this cubit has not been closed.
+  void _safeEmit(TransferState next) {
+    if (!isClosed) emit(next);
+  }
+
   /// Constructs TransferCubit with default state.
   TransferCubit() : super(TransferState());
 
   /// Initializes transfer subscriptions and loads initial records.
   Future<void> initialize() async {
-    emit(state.copyWith(isLoading: true));
+    _safeEmit(state.copyWith(isLoading: true));
     try {
       if (!ServiceLocator.instance.isInitialized) {
         await ServiceLocator.instance.init();
@@ -94,9 +106,9 @@ class TransferCubit extends Cubit<TransferState> {
       _refreshAll();
       _initSubscriptions();
 
-      emit(state.copyWith(isLoading: false, isInitialized: true));
+      _safeEmit(state.copyWith(isLoading: false, isInitialized: true));
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
+      _safeEmit(state.copyWith(isLoading: false, errorMessage: e.toString()));
     }
   }
 
@@ -106,51 +118,44 @@ class TransferCubit extends Cubit<TransferState> {
     _isSubscribed = true;
     ServiceLocator.instance.transferQueue.tasksNotifier
         .addListener(_onTasksChanged);
-    ServiceLocator.instance.downloadQueue.listenable
-        .addListener(_onDownloadsChanged);
-    ServiceLocator.instance.webShareQueue.listenable
-        .addListener(_onSharesChanged);
-    ServiceLocator.instance.hive.filesListenable.addListener(_onFilesChanged);
+    _downloadsListenable = ServiceLocator.instance.downloadQueue.listenable;
+    _sharesListenable = ServiceLocator.instance.webShareQueue.listenable;
+    _filesListenable = ServiceLocator.instance.hive.filesListenable;
+    _downloadsListenable!.addListener(_onDownloadsChanged);
+    _sharesListenable!.addListener(_onSharesChanged);
+    _filesListenable!.addListener(_onFilesChanged);
   }
 
   /// Listener for active transfer progress updates.
   void _onTasksChanged() {
-    if (!isClosed) {
-      emit(state.copyWith(
-          activeTasks: ServiceLocator.instance.transferQueue.activeTasks));
-    }
+    _safeEmit(state.copyWith(
+        activeTasks: ServiceLocator.instance.transferQueue.activeTasks));
   }
 
   /// Listener for download queue job changes.
   void _onDownloadsChanged() {
-    if (!isClosed) {
-      emit(state.copyWith(
-          downloadJobs: ServiceLocator.instance.downloadQueue.allJobs));
-    }
+    _safeEmit(state.copyWith(
+        downloadJobs: ServiceLocator.instance.downloadQueue.allJobs));
   }
 
   /// Listener for web share queue job changes.
   void _onSharesChanged() {
-    if (!isClosed) {
-      emit(state.copyWith(
-          shareJobs: ServiceLocator.instance.webShareQueue.allShares));
-    }
+    _safeEmit(state.copyWith(
+        shareJobs: ServiceLocator.instance.webShareQueue.activeCompleteShares));
   }
 
   /// Listener for local files database updates.
   void _onFilesChanged() {
-    if (!isClosed) {
-      emit(state.copyWith(
-          uploadJobs: ServiceLocator.instance.hive.recentFiles(10)));
-    }
+    _safeEmit(state.copyWith(
+        uploadJobs: ServiceLocator.instance.hive.recentFiles(10)));
   }
 
   /// Refreshes all transfer state properties from their respective services.
   void _refreshAll() {
-    emit(state.copyWith(
+    _safeEmit(state.copyWith(
       activeTasks: ServiceLocator.instance.transferQueue.activeTasks,
       downloadJobs: ServiceLocator.instance.downloadQueue.allJobs,
-      shareJobs: ServiceLocator.instance.webShareQueue.allShares,
+      shareJobs: ServiceLocator.instance.webShareQueue.activeCompleteShares,
       uploadJobs: ServiceLocator.instance.hive.recentFiles(10),
     ));
   }
@@ -168,7 +173,7 @@ class TransferCubit extends Cubit<TransferState> {
     );
     result.fold(
       (_) {},
-      (failure) => emit(state.copyWith(errorMessage: failure.message)),
+      (failure) => _safeEmit(state.copyWith(errorMessage: failure.message)),
     );
   }
 
@@ -189,7 +194,7 @@ class TransferCubit extends Cubit<TransferState> {
     );
     result.fold(
       (_) {},
-      (failure) => emit(state.copyWith(errorMessage: failure.message)),
+      (failure) => _safeEmit(state.copyWith(errorMessage: failure.message)),
     );
   }
 
@@ -203,30 +208,36 @@ class TransferCubit extends Cubit<TransferState> {
     return ServiceLocator.instance.storageRepository.getWebShareJob(fileId);
   }
 
-  /// Deletes a web share by file ID.
-  Future<void> deleteShareJob(String fileId) async {
+  /// Deletes a web share by file ID and reports whether it succeeded.
+  Future<bool> deleteShareJob(String fileId) async {
     try {
       await ServiceLocator.instance.webShareQueue.deleteShare(fileId);
+      return true;
     } catch (e) {
-      emit(state.copyWith(errorMessage: e.toString()));
+      _safeEmit(state.copyWith(errorMessage: e.toString()));
+      return false;
     }
   }
 
   /// Deletes downloaded file on device storage and clears queue record.
-  Future<void> deleteDownloadedFile(String fileId) async {
+  Future<bool> deleteDownloadedFile(String fileId) async {
     try {
       await ServiceLocator.instance.downloadQueue.deleteJobAndLocalFile(fileId);
+      return true;
     } catch (e) {
-      emit(state.copyWith(errorMessage: e.toString()));
+      _safeEmit(state.copyWith(errorMessage: e.toString()));
+      return false;
     }
   }
 
   /// Clears all completed download records from local queue.
-  Future<void> clearCompletedDownloads() async {
+  Future<bool> clearCompletedDownloads() async {
     try {
       await ServiceLocator.instance.downloadQueue.clearCompleted();
+      return true;
     } catch (e) {
-      emit(state.copyWith(errorMessage: e.toString()));
+      _safeEmit(state.copyWith(errorMessage: e.toString()));
+      return false;
     }
   }
 
@@ -235,12 +246,13 @@ class TransferCubit extends Cubit<TransferState> {
     if (_isSubscribed) {
       ServiceLocator.instance.transferQueue.tasksNotifier
           .removeListener(_onTasksChanged);
-      ServiceLocator.instance.downloadQueue.listenable
-          .removeListener(_onDownloadsChanged);
-      ServiceLocator.instance.webShareQueue.listenable
-          .removeListener(_onSharesChanged);
-      ServiceLocator.instance.hive.filesListenable
-          .removeListener(_onFilesChanged);
+      _downloadsListenable?.removeListener(_onDownloadsChanged);
+      _sharesListenable?.removeListener(_onSharesChanged);
+      _filesListenable?.removeListener(_onFilesChanged);
+      _downloadsListenable = null;
+      _sharesListenable = null;
+      _filesListenable = null;
+      _isSubscribed = false;
     }
     return super.close();
   }

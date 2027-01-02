@@ -4,6 +4,8 @@
  */
 
 import 'dart:io';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -28,6 +30,7 @@ import 'core/services/hive_service.dart';
 import 'core/services/theme_service.dart';
 import 'core/services/auto_backup_types.dart';
 import 'core/utils/app_logger.dart';
+import 'core/utils/platform_support.dart';
 import 'features/upload/presentation/viewmodels/incoming_share_service.dart';
 
 /// Top-level callback dispatcher for Workmanager background sync and backup.
@@ -66,12 +69,15 @@ void callbackDispatcher() {
       // The periodic task performs a cheap Hive-only due-check. Android then
       // schedules a foreground one-off worker for the actual upload pass.
       if (task == AutoBackupScheduler.periodicTaskName) {
-        final rulesBox =
-            await Hive.openBox<BackupRule>(AppConstants.backupRulesBox);
-        final stateBox =
-            await Hive.openBox<bool>(AppConstants.autoBackupStateBox);
-        final leaseBox =
-            await Hive.openBox<String>(AppConstants.backupRunLeaseBox);
+        final rulesBox = await Hive.openBox<BackupRule>(
+          AppConstants.backupRulesBox,
+        );
+        final stateBox = await Hive.openBox<bool>(
+          AppConstants.autoBackupStateBox,
+        );
+        final leaseBox = await Hive.openBox<String>(
+          AppConstants.backupRunLeaseBox,
+        );
         final scheduler = AutoBackupScheduler(
           rulesBox: rulesBox,
           stateBox: stateBox,
@@ -80,7 +86,7 @@ void callbackDispatcher() {
         try {
           final armed = await scheduler.checkDueInBackground();
           debugPrint("WorkManager: autoBackupCheck due=$armed");
-          if (Platform.isAndroid && armed) {
+          if (!kIsWeb && Platform.isAndroid && armed) {
             await scheduler.scheduleBackgroundRun();
           }
           await Hive.close();
@@ -95,8 +101,9 @@ void callbackDispatcher() {
       if (task == AutoBackupScheduler.backgroundRunTaskName) {
         final outcome = await AutoBackupBackgroundRunner.runProduction();
         debugPrint(
-            "WorkManager: background backup result=${outcome.status.name} "
-            "label=${outcome.label}");
+          "WorkManager: background backup result=${outcome.status.name} "
+          "label=${outcome.label}",
+        );
         final summary = 'Background backup result=${outcome.status.name} '
             'photos=${outcome.uploadedPhotos} '
             'videos=${outcome.uploadedVideos} '
@@ -110,8 +117,9 @@ void callbackDispatcher() {
         return outcome.status != BackupRunStatus.failed;
       }
 
-      final pendingBox =
-          await Hive.openBox<PendingAction>(AppConstants.pendingActionsBox);
+      final pendingBox = await Hive.openBox<PendingAction>(
+        AppConstants.pendingActionsBox,
+      );
 
       if (pendingBox.isEmpty) {
         debugPrint("WorkManager: no pending actions — skipping sync.");
@@ -123,15 +131,20 @@ void callbackDispatcher() {
       // which are managed in the main isolate by SyncQueueService on launch and
       // periodic 30s timers. This background isolate task verifies queue persistence.
       debugPrint(
-          "WorkManager: ${pendingBox.length} pending action(s) detected in local queue. "
-          "Queue processing is dispatched by SyncQueueService on app start/resume.");
+        "WorkManager: ${pendingBox.length} pending action(s) detected in local queue. "
+        "Queue processing is dispatched by SyncQueueService on app start/resume.",
+      );
 
       await Hive.close();
       return true;
     } catch (e, st) {
       debugPrint("WorkManager: background task failed: $e");
-      AppLogger.e('Background task "$task" failed: $e',
-          tag: 'BackgroundTask', error: e, stackTrace: st);
+      AppLogger.e(
+        'Background task "$task" failed: $e',
+        tag: 'BackgroundTask',
+        error: e,
+        stackTrace: st,
+      );
       return false;
     }
   });
@@ -140,17 +153,20 @@ void callbackDispatcher() {
 /// Main application entry point initializing core bindings and persistence.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+  final isFlutterTest =
+      !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+  if (!isFlutterTest) {
     MediaKit.ensureInitialized();
   }
 
-  // Initialize WorkManager
-  try {
-    Workmanager().initialize(
-      callbackDispatcher,
-    );
-  } catch (e) {
-    debugPrint("Workmanager init warning: $e");
+  // Initialize WorkManager only on Android and iOS; desktop and web builds
+  // have no background-task implementation for this pipeline.
+  if (PlatformSupport.supportsBackgroundTasks) {
+    try {
+      Workmanager().initialize(callbackDispatcher);
+    } catch (e) {
+      debugPrint("Workmanager init warning: $e");
+    }
   }
 
   // Load environment variables from .env
@@ -184,18 +200,12 @@ Future<void> main() async {
   await HiveService.openBoxDefensively(AppConstants.webSharesBox);
   await HiveService.openBoxDefensively(AppConstants.uploadChunksBox);
   await HiveService.openBoxDefensively<int>(AppConstants.partitionSyncBox);
-  await HiveService.openBoxDefensively<BackupRule>(
-    AppConstants.backupRulesBox,
-  );
+  await HiveService.openBoxDefensively<BackupRule>(AppConstants.backupRulesBox);
   await HiveService.openBoxDefensively<BackupLedgerEntry>(
     AppConstants.backupLedgerBox,
   );
-  await HiveService.openBoxDefensively<bool>(
-    AppConstants.autoBackupStateBox,
-  );
-  await HiveService.openBoxDefensively<String>(
-    AppConstants.backupRunLeaseBox,
-  );
+  await HiveService.openBoxDefensively<bool>(AppConstants.autoBackupStateBox);
+  await HiveService.openBoxDefensively<String>(AppConstants.backupRunLeaseBox);
 
   // Initialize ErrorLogService & Hive Box
   await ErrorLogService.instance.init();
@@ -209,11 +219,13 @@ Future<void> main() async {
   // Enforce user cache budget limit on startup
   await AppCacheManager.instance.enforceCacheLimit();
 
-  // Lock app orientation strictly to portrait across general navigation
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
+  // Lock mobile devices to portrait. Desktop and web windows stay resizable.
+  if (PlatformSupport.supportsOrientationLock) {
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+  }
 
   // Start listening before the first route so cold-start shares survive the
   // splash/login flow and can be handled after the upload services are ready.

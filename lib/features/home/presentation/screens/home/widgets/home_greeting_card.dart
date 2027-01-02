@@ -36,9 +36,13 @@ class HomeGreetingCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Text(
-                      'Good morning, $name',
-                      style: Theme.of(context).textTheme.headlineMedium,
+                    Flexible(
+                      child: Text(
+                        'Good morning, $name',
+                        style: Theme.of(context).textTheme.headlineMedium,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                     const SizedBox(width: 8),
                     const Text('👋', style: TextStyle(fontSize: 20)),

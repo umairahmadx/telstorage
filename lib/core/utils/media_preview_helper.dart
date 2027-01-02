@@ -61,6 +61,42 @@ class MediaPreviewHelper {
     }
   }
 
+  static const Set<String> _convertedExtensions = {
+    'cr2',
+    'cr3',
+    'nef',
+    'arw',
+    'dng',
+    'bay',
+    'raw',
+    'eps',
+    'jp2',
+    'j2k',
+    'j2c',
+    'jpx',
+    'jxl',
+  };
+
+  /// Returns the filename matching the bytes produced by [prepareViewableBytes].
+  ///
+  /// Formats converted to JPEG previews get a `.jpg` extension so saved or
+  /// shared files are not mislabeled with the source RAW/container extension.
+  static String viewableFilename(String filename) {
+    final dot = filename.lastIndexOf('.');
+    final ext = dot >= 0 ? filename.substring(dot + 1).toLowerCase() : '';
+    if (!_convertedExtensions.contains(ext)) return filename;
+    final base = dot > 0 ? filename.substring(0, dot) : filename;
+    return '$base.jpg';
+  }
+
+  /// Resolves the filename for a save based on whether the source is a
+  /// converted preview cache or an original completed download.
+  static String saveFilenameForSource(
+      String originalName, String sourcePath, String cacheTargetPath) {
+    if (sourcePath != cacheTargetPath) return originalName;
+    return viewableFilename(originalName);
+  }
+
   /// Extracts embedded TIFF preview from a DOS EPS binary file header (0xC5, 0xD0, 0xD3, 0xC6).
   static Uint8List? extractDosEpsTiff(Uint8List bytes) {
     try {

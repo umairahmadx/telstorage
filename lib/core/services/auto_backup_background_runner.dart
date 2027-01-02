@@ -5,6 +5,7 @@
  */
 
 import 'dart:io';
+
 import 'package:hive/hive.dart';
 import 'package:photo_manager/photo_manager.dart';
 
@@ -16,6 +17,7 @@ import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/models/folder_record.dart';
 import 'package:telstorage/core/models/pending_action.dart';
 import 'package:telstorage/core/services/auto_backup_engine.dart';
+import 'package:telstorage/core/services/auto_backup_outcome_merge.dart';
 import 'package:telstorage/core/services/auto_backup_service.dart';
 import 'package:telstorage/core/services/auto_backup_types.dart';
 import 'package:telstorage/core/services/backup_run_lease.dart';
@@ -28,6 +30,7 @@ import 'package:telstorage/core/services/telegram_service.dart';
 import 'package:telstorage/core/services/upload_service.dart';
 import 'package:telstorage/core/utils/app_logger.dart';
 import 'package:telstorage/core/utils/connectivity.dart';
+import 'package:telstorage/core/utils/platform_support.dart';
 import 'package:telstorage/core/utils/secure_storage.dart';
 import 'package:telstorage/core/services/device_media_scanner.dart';
 
@@ -83,8 +86,10 @@ class AutoBackupBackgroundRunner {
     await telegram.init(token, channelId);
     final hive = HiveService.instance;
     final metadata = MetadataService(telegram);
-    final coordinator =
-        MetadataSyncCoordinator(metadata, metadata.partitionService);
+    final coordinator = MetadataSyncCoordinator(
+      metadata,
+      metadata.partitionService,
+    );
     final files = FileManagerService(metadata, telegram, hive, coordinator);
     final backup = AutoBackupService(
       hive: hive,
@@ -123,9 +128,7 @@ class AutoBackupBackgroundRunner {
     await HiveService.openBoxDefensively<BackupLedgerEntry>(
       AppConstants.backupLedgerBox,
     );
-    await HiveService.openBoxDefensively<bool>(
-      AppConstants.autoBackupStateBox,
-    );
+    await HiveService.openBoxDefensively<bool>(AppConstants.autoBackupStateBox);
     await HiveService.openBoxDefensively<String>(
       AppConstants.backupRunLeaseBox,
     );
@@ -153,6 +156,7 @@ class AutoBackupBackgroundRunner {
         label: 'A backup is already running in the app',
       );
     }
+    final leaseHeartbeat = lease?.startHeartbeat(backgroundRunOwner);
     try {
       final rules = _rules.values.where((rule) => rule.enabled).toList();
       if (rules.isEmpty) {
@@ -166,12 +170,13 @@ class AutoBackupBackgroundRunner {
       for (final rule in rules) {
         outcomes.add(await _runRule(rule, now: now));
       }
-      final merged = _mergeOutcomes(outcomes);
+      final merged = mergeBackupRunOutcomes(outcomes);
       if (merged.status == BackupRunStatus.ran && !merged.needsRetry) {
         await _state.put(AppConstants.autoBackupDueKey, false);
       }
       return merged;
     } finally {
+      leaseHeartbeat?.cancel();
       await lease?.release(backgroundRunOwner);
     }
   }
@@ -185,48 +190,6 @@ class AutoBackupBackgroundRunner {
     } catch (_) {
       return null;
     }
-  }
-
-  /// Combines per-rule outcomes; a single rule keeps its exact outcome.
-  static BackupRunOutcome _mergeOutcomes(List<BackupRunOutcome> outcomes) {
-    if (outcomes.length == 1) return outcomes.first;
-    var photos = 0;
-    var videos = 0;
-    var skipped = 0;
-    var needsRetry = false;
-    var anyRan = false;
-    var anyFailed = false;
-    var anyIneligible = false;
-    for (final outcome in outcomes) {
-      photos += outcome.uploadedPhotos;
-      videos += outcome.uploadedVideos;
-      skipped += outcome.skippedUnresolvable;
-      needsRetry = needsRetry || outcome.needsRetry;
-      anyRan = anyRan || outcome.status == BackupRunStatus.ran;
-      anyFailed = anyFailed || outcome.status == BackupRunStatus.failed;
-      anyIneligible =
-          anyIneligible || outcome.status == BackupRunStatus.ineligible;
-    }
-    final status = anyRan
-        ? BackupRunStatus.ran
-        : anyFailed
-            ? BackupRunStatus.failed
-            : anyIneligible
-                ? BackupRunStatus.ineligible
-                : outcomes.first.status;
-    final label = anyRan
-        ? 'Backed up $photos photos, $videos videos'
-        : outcomes
-            .firstWhere((o) => o.status == status, orElse: () => outcomes.first)
-            .label;
-    return BackupRunOutcome(
-      status: status,
-      label: label,
-      uploadedPhotos: photos,
-      uploadedVideos: videos,
-      skippedUnresolvable: skipped,
-      needsRetry: needsRetry,
-    );
   }
 
   /// Runs one rule inside the background isolate.
@@ -255,13 +218,27 @@ class AutoBackupBackgroundRunner {
     }
     final result = collected.dataOrNull!;
     if (result.uploads.isEmpty) {
-      // Unreadable assets are permanent skips; only a capped batch means the
-      // next scheduled pass has more work (F2).
+      // Stamp the run so the dashboard reports the latest outcome and skips
+      // instead of leaving an older failure or run timestamp in place.
+      final watermark = await _backup.advanceWatermark(
+        rule: rule,
+        uploads: const [],
+        destFileIdsByAssetId: const {},
+        skippedKnown: result.plan.skippedKnown,
+        skippedBackfill: result.plan.skippedBackfill,
+        skippedCloudAdopted: result.plan.skippedCloudAdopted,
+        skippedOversized: result.plan.skippedOversized,
+        skippedType: result.plan.skippedType,
+        skippedUnreadable: result.skippedUnresolvable,
+        planCapped: result.plan.capped,
+      );
+      // Unreadable assets are permanent skips; only a capped batch or a failed
+      // watermark means the next scheduled pass has more work (F2).
       return BackupRunOutcome(
         status: BackupRunStatus.ran,
         label: 'Already up to date',
         skippedUnresolvable: result.skippedUnresolvable,
-        needsRetry: result.plan.capped,
+        needsRetry: result.plan.capped || watermark.isFailure,
       );
     }
 
@@ -291,6 +268,16 @@ class AutoBackupBackgroundRunner {
     var photos = 0;
     var videos = 0;
 
+    // Resolve all paths and destination folders before uploading anything so
+    // a late folder-setup failure cannot leave unmetered uploads whose batch
+    // metadata/ledger commit never runs.
+    final plannedUploads = <({
+      BackupUploadItem upload,
+      String taskId,
+      String path,
+      bool isTemporary,
+      String folderId,
+    })>[];
     for (final upload in result.uploads) {
       final taskId =
           'backup:${upload.asset.assetId}:${upload.asset.fingerprint}';
@@ -317,23 +304,34 @@ class AutoBackupBackgroundRunner {
         }
         folderId = sub.dataOrNull!;
       }
+      plannedUploads.add((
+        upload: upload,
+        taskId: taskId,
+        path: resolved.path,
+        isTemporary: resolved.isTemporary,
+        folderId: folderId,
+      ));
+    }
+
+    for (final plan in plannedUploads) {
+      final upload = plan.upload;
       final outcome = await _uploads.uploadFile(
         null,
         upload.destinationName,
-        folderId,
+        plan.folderId,
         (_, __) {},
-        filePath: resolved.path,
+        filePath: plan.path,
         fileLength: upload.asset.sizeBytes,
         skipGlobalMetadataUpdate: true,
         // The scheduler emits one "Backup complete" summary; per-file
         // notifications would storm the tray during a backfill (F4).
         suppressCompletionNotification: true,
-        taskId: taskId,
+        taskId: plan.taskId,
       );
 
-      if (resolved.isTemporary) {
+      if (plan.isTemporary) {
         try {
-          final tempF = File(resolved.path);
+          final tempF = File(plan.path);
           if (tempF.existsSync()) {
             tempF.deleteSync();
           }
@@ -364,7 +362,7 @@ class AutoBackupBackgroundRunner {
       }
       completed.add(upload);
       destinationIds[upload.asset.assetId] = destinationId;
-      destinationFolders[upload.asset.assetId] = folderId;
+      destinationFolders[upload.asset.assetId] = plan.folderId;
       metadataBatch.add(fileMeta);
       if (upload.asset.isVideo) {
         videos++;
@@ -387,6 +385,8 @@ class AutoBackupBackgroundRunner {
         completed.clear();
         destinationIds.clear();
         destinationFolders.clear();
+        photos = 0;
+        videos = 0;
       }
     }
 
@@ -417,9 +417,16 @@ class AutoBackupBackgroundRunner {
     // failures, upload failures, and capped batches are retried.
     final needsRetry =
         failed > 0 || unresolved > 0 || result.plan.capped || watermarkFailed;
+    final hasFailed =
+        photos == 0 && videos == 0 && (failed > 0 || unresolved > 0);
+    final label = failed > 0
+        ? '$failed upload(s) failed'
+        : unresolved > 0
+            ? 'Could not resolve $unresolved media file(s)'
+            : 'Backed up $photos photos, $videos videos';
     return BackupRunOutcome(
-      status: BackupRunStatus.ran,
-      label: 'Backed up $photos photos, $videos videos',
+      status: hasFailed ? BackupRunStatus.failed : BackupRunStatus.ran,
+      label: label,
       uploadedPhotos: photos,
       uploadedVideos: videos,
       skippedUnresolvable: skippedUnresolvable + unresolved,
@@ -431,6 +438,7 @@ class AutoBackupBackgroundRunner {
   static Future<({String path, bool isTemporary})?> _resolveAssetPath(
     BackupAsset asset,
   ) async {
+    if (!PlatformSupport.supportsDeviceMediaLibrary) return null;
     try {
       final fast = DeviceMediaScanner.resolveFastDirectPath(
         relativePath: asset.relativePath,

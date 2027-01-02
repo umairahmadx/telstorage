@@ -6,6 +6,7 @@
 import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/models/folder_record.dart';
 import 'package:telstorage/core/utils/app_mime_helper.dart';
+import 'package:telstorage/core/utils/file_category_helper.dart';
 import 'package:telstorage/features/storage/domain/repositories/storage_repository_contract.dart';
 import 'package:telstorage/features/storage/data/repositories/storage_repository.dart';
 import 'browser_event.dart';
@@ -66,6 +67,29 @@ abstract final class BrowserFilterHelper {
     );
   }
 
+  /// Resolves the root-to-[folderId] ancestor chain using [repository].
+  static List<FolderRecord> resolveBreadcrumbs(
+    StorageRepositoryContract repository,
+    String? folderId,
+  ) {
+    if (folderId == null) return const [];
+    final chain = <FolderRecord>[];
+    final visited = <String>{};
+    String? cursor = folderId;
+    while (cursor != null && visited.add(cursor)) {
+      FolderRecord? folder;
+      try {
+        folder = repository.getFolder(cursor);
+      } catch (_) {
+        folder = null;
+      }
+      if (folder == null) break;
+      chain.add(folder);
+      cursor = folder.parentId;
+    }
+    return chain.reversed.toList();
+  }
+
   /// Sorts folders and files based on criteria and sort order.
   static void sortItems(
     List<FolderRecord> folders,
@@ -97,79 +121,36 @@ abstract final class BrowserFilterHelper {
     final isImg = mime.startsWith('image/') ||
         AppMimeHelper.allImageExtensions.contains(ext);
 
-    final isVid = mime.startsWith('video/') ||
-        const [
-          'mp4',
-          'mkv',
-          'mov',
-          'avi',
-          'webm',
-          'flv',
-          'wmv',
-          'm4v',
-          '3gp',
-          'ts',
-        ].contains(ext);
+    final isVid =
+        mime.startsWith('video/') || videoFileExtensions.contains(ext);
 
-    final isAud = mime.startsWith('audio/') ||
-        const [
-          'mp3',
-          'wav',
-          'ogg',
-          'm4a',
-          'flac',
-          'aac',
-          'opus',
-          'wma',
-          'aiff',
-          'alac',
-        ].contains(ext);
+    final isAud =
+        mime.startsWith('audio/') || audioFileExtensions.contains(ext);
 
     final isDoc = mime == 'application/pdf' ||
         mime.contains('document') ||
         mime.contains('word') ||
+        mime.contains('excel') ||
         mime.contains('sheet') ||
         mime.contains('presentation') ||
+        mime.contains('powerpoint') ||
+        mime.contains('epub') ||
         mime.startsWith('text/') ||
         mime == 'application/rtf' ||
-        const [
-          'pdf',
-          'doc',
-          'docx',
-          'txt',
-          'rtf',
-          'xls',
-          'xlsx',
-          'ppt',
-          'pptx',
-          'csv',
-          'odt',
-          'ods',
-          'odp',
-          'md',
-        ].contains(ext);
+        documentFileExtensions.contains(ext);
 
-    final isArc = mime.contains('zip') ||
-        mime.contains('compressed') ||
-        mime.contains('tar') ||
-        mime.contains('rar') ||
-        mime.contains('7z') ||
-        mime == 'application/x-tar' ||
-        mime == 'application/x-7z-compressed' ||
-        mime == 'application/x-rar-compressed' ||
-        mime == 'application/x-bzip2' ||
-        mime == 'application/x-gzip' ||
-        const [
-          'zip',
-          'rar',
-          '7z',
-          'tar',
-          'gz',
-          'bz2',
-          'xz',
-          'iso',
-          'tgz',
-        ].contains(ext);
+    final isArc = !isDoc &&
+        (mime.contains('zip') ||
+            mime.contains('compressed') ||
+            mime.contains('tar') ||
+            mime.contains('rar') ||
+            mime.contains('7z') ||
+            mime == 'application/x-tar' ||
+            mime == 'application/x-7z-compressed' ||
+            mime == 'application/x-rar-compressed' ||
+            mime == 'application/x-bzip2' ||
+            mime == 'application/x-gzip' ||
+            archiveFileExtensions.contains(ext));
 
     return switch (category.toLowerCase()) {
       'image' || 'images' => isImg,

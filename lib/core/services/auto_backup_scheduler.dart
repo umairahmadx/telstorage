@@ -13,13 +13,16 @@ import 'package:telstorage/core/constants/app_constants.dart';
 import 'package:telstorage/core/models/backup_rule.dart';
 import 'package:telstorage/core/models/transfer_task.dart';
 import 'package:telstorage/core/services/auto_backup_engine.dart';
+import 'package:telstorage/core/services/auto_backup_outcome_merge.dart';
 import 'package:telstorage/core/services/auto_backup_service.dart';
 import 'package:telstorage/core/services/auto_backup_types.dart';
 import 'package:telstorage/core/services/backup_run_lease.dart';
+import 'package:telstorage/core/services/backup_rule_persistence.dart';
 import 'package:telstorage/core/services/notification_service.dart';
 import 'package:telstorage/core/services/transfer_queue_service.dart';
 import 'package:telstorage/core/utils/app_logger.dart';
 import 'package:telstorage/core/utils/connectivity.dart';
+import 'package:telstorage/core/utils/platform_support.dart';
 import 'package:telstorage/features/upload/presentation/viewmodels/upload_view_model.dart';
 import 'package:telstorage/core/services/device_media_scanner.dart';
 
@@ -208,6 +211,9 @@ class AutoBackupScheduler {
   /// entry points map to a [BGProcessingTask] (`registerProcessingTask`): a
   /// long-running task iOS schedules while the device is idle/charging.
   static Future<void> _defaultRegister(String uniqueName) {
+    if (!PlatformSupport.supportsBackgroundTasks) {
+      return Future<void>.value();
+    }
     if (defaultTargetPlatform == TargetPlatform.iOS) {
       return _registerIosProcessing(uniqueName);
     }
@@ -277,14 +283,19 @@ class AutoBackupScheduler {
   }
 
   /// Default Workmanager cancellation.
-  static Future<void> _defaultCancel(String uniqueName) =>
-      _platform.cancelByUniqueName(uniqueName);
+  static Future<void> _defaultCancel(String uniqueName) {
+    if (!PlatformSupport.supportsBackgroundTasks) {
+      return Future<void>.value();
+    }
+    return _platform.cancelByUniqueName(uniqueName);
+  }
 
   /// Default path resolver: directly checks preserved metadata path on disk,
   /// then falls back to photo_manager AssetEntity resolution.
   static Future<({String path, bool isTemporary})?> _defaultResolve(
     BackupAsset asset,
   ) async {
+    if (!PlatformSupport.supportsDeviceMediaLibrary) return null;
     try {
       final fast = DeviceMediaScanner.resolveFastDirectPath(
         relativePath: asset.relativePath,
@@ -297,8 +308,10 @@ class AutoBackupScheduler {
       final resolved = await DeviceMediaScanner.resolveUploadPath(entity);
       return (path: resolved.$1, isTemporary: resolved.$2);
     } catch (e) {
-      AppLogger.w('Backup path resolve failed ${asset.assetId}: $e',
-          tag: 'AutoBackupScheduler');
+      AppLogger.w(
+        'Backup path resolve failed ${asset.assetId}: $e',
+        tag: 'AutoBackupScheduler',
+      );
       return null;
     }
   }

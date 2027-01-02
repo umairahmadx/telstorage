@@ -317,5 +317,233 @@ void main() {
       expect(fileInHive, isNotNull);
       expect(fileInHive!.folderId, 'folder_finance');
     });
+
+    test(
+        'TC-05: syncFolderPartition does NOT restore snapshot files of a pending folder delete',
+        () async {
+      final remoteRef = FileRef(
+        fileId: 'file_005',
+        metaFileId: 'meta_005',
+        name: 'deleted_folder_photo.jpg',
+        folderId: 'folder_deleting',
+        sizeMb: 3.0,
+      );
+      final fakeMeta = AppMetadata(
+        owner: 'test@user.com',
+        storageUsedMb: 3.0,
+        totalFiles: 1,
+        metadataMessageId: 100,
+        folders: [],
+        categories: {},
+        folderPartitionsMap: {'folder_deleting': 210},
+        lastSynced: DateTime.now(),
+      );
+      final metadataService = FakeMetadataService(
+        mockMeta: fakeMeta,
+        partitions: {
+          'folder_deleting': FolderPartition(
+            folderId: 'folder_deleting',
+            messageId: 210,
+            files: [remoteRef],
+          ),
+        },
+      );
+      await pendingBox.put(
+        'pending_del_folder_2',
+        PendingAction(
+          id: 'pending_del_folder_2',
+          actionType: AppConstants.actionDeleteFolder,
+          payload: {
+            'folderId': 'folder_deleting',
+            'fileSnapshots': [
+              {'fileId': 'file_005', 'folderId': 'folder_deleting'}
+            ],
+          },
+          timestamp: DateTime.now(),
+        ),
+      );
+
+      final syncService = SyncService(metadataService, hiveService);
+      await syncService.syncFolderPartition('folder_deleting', meta: fakeMeta);
+
+      expect(hiveService.getFile('file_005'), isNull,
+          reason:
+              'Pending folder delete must not be reverted by partition sync');
+    });
+
+    test(
+        'TC-07: syncFromTelegram keeps newer local metadata ids for a pending rename',
+        () async {
+      final remoteRef = FileRef(
+        fileId: 'file_007',
+        metaFileId: 'meta_old',
+        name: 'old_name.pdf',
+        folderId: null,
+        sizeMb: 2.0,
+        metadataMessageId: 100,
+      );
+      final fakeMeta = AppMetadata(
+        owner: 'test@user.com',
+        storageUsedMb: 2.0,
+        totalFiles: 1,
+        metadataMessageId: 100,
+        folders: [],
+        categories: {},
+        folderPartitionsMap: {'root': 200},
+        recentFiles: [remoteRef],
+        lastSynced: DateTime.now(),
+      );
+      final metadataService = FakeMetadataService(
+        mockMeta: fakeMeta,
+        partitions: {
+          'root': FolderPartition(
+            folderId: 'root',
+            messageId: 200,
+            files: [remoteRef],
+          ),
+        },
+      );
+      await hiveService.saveFile(FileRecord(
+        fileId: 'file_007',
+        name: 'new_name.pdf',
+        folderId: 'folder_dest',
+        metadataMessageId: 250,
+        metadataFileId: 'meta_new',
+        sizeMb: 2.0,
+        mimeType: 'application/pdf',
+        uploadedAt: DateTime.now(),
+        chunkCount: 1,
+        sha256Hash: 'hash',
+      ));
+      await pendingBox.put(
+        'pending_rename_007',
+        PendingAction(
+          id: 'pending_rename_007',
+          actionType: AppConstants.actionRenameFile,
+          payload: {'fileId': 'file_007', 'name': 'new_name.pdf'},
+          timestamp: DateTime.now(),
+        ),
+      );
+
+      final syncService = SyncService(metadataService, hiveService);
+      await syncService.syncFromTelegram();
+
+      final fileInHive = hiveService.getFile('file_007');
+      expect(fileInHive, isNotNull);
+      expect(fileInHive!.name, 'new_name.pdf');
+      expect(fileInHive.folderId, 'folder_dest');
+      expect(fileInHive.metadataMessageId, 250);
+      expect(fileInHive.metadataFileId, 'meta_new');
+    });
+
+    test('TC-06: syncFromTelegram removes files inside deleted remote folders',
+        () async {
+      final fakeMeta = AppMetadata(
+        owner: 'test@user.com',
+        storageUsedMb: 0.0,
+        totalFiles: 0,
+        metadataMessageId: 100,
+        folders: [],
+        categories: {},
+        folderPartitionsMap: {'root': 200},
+        lastSynced: DateTime.now(),
+      );
+      final metadataService = FakeMetadataService(
+        mockMeta: fakeMeta,
+        partitions: {
+          'root': FolderPartition(
+            folderId: 'root',
+            messageId: 200,
+            files: const [],
+          ),
+        },
+      );
+      await hiveService.saveFolder(FolderRecord(
+        id: 'folder_deleted_remote',
+        name: 'Old Folder',
+        createdAt: DateTime.now(),
+      ));
+      await hiveService.saveFile(FileRecord(
+        fileId: 'file_in_deleted_folder',
+        name: 'old.jpg',
+        folderId: 'folder_deleted_remote',
+        metadataMessageId: 1,
+        metadataFileId: 'meta_old',
+        sizeMb: 1.0,
+        mimeType: 'image/jpeg',
+        uploadedAt: DateTime.now(),
+        chunkCount: 1,
+        sha256Hash: 'hash',
+      ));
+
+      final syncService = SyncService(metadataService, hiveService);
+      await syncService.syncFromTelegram();
+
+      expect(hiveService.getFolder('folder_deleted_remote'), isNull);
+      expect(hiveService.getFile('file_in_deleted_folder'), isNull);
+    });
+
+    test(
+        'syncFromTelegram preserves stale folder while it holds a pending protected file',
+        () async {
+      final fakeMeta = AppMetadata(
+        owner: 'test@user.com',
+        storageUsedMb: 1.0,
+        totalFiles: 1,
+        metadataMessageId: 100,
+        folders: [],
+        categories: {},
+        folderPartitionsMap: {'root': 200},
+        lastSynced: DateTime.now(),
+      );
+      final metadataService = FakeMetadataService(
+        mockMeta: fakeMeta,
+        partitions: {
+          'root': FolderPartition(
+            folderId: 'root',
+            messageId: 200,
+            files: const [],
+          ),
+        },
+      );
+      await hiveService.saveFolder(FolderRecord(
+        id: 'folder_pending_files',
+        name: 'Pending Folder',
+        createdAt: DateTime.now(),
+      ));
+      await hiveService.saveFile(FileRecord(
+        fileId: 'file_pending_rename',
+        name: 'old_name.jpg',
+        folderId: 'folder_pending_files',
+        metadataMessageId: 1,
+        metadataFileId: 'meta_old',
+        sizeMb: 1.0,
+        mimeType: 'image/jpeg',
+        uploadedAt: DateTime.now(),
+        chunkCount: 1,
+        sha256Hash: 'hash',
+      ));
+      await pendingBox.put(
+        'pending_rename_in_stale_folder',
+        PendingAction(
+          id: 'pending_rename_in_stale_folder',
+          actionType: AppConstants.actionRenameFile,
+          payload: {
+            'fileId': 'file_pending_rename',
+            'name': 'new_name.jpg',
+          },
+          timestamp: DateTime.now(),
+        ),
+      );
+
+      final syncService = SyncService(metadataService, hiveService);
+      await syncService.syncFromTelegram();
+
+      expect(hiveService.getFolder('folder_pending_files'), isNotNull,
+          reason: 'Folder must stay while a pending file references it');
+      final file = hiveService.getFile('file_pending_rename');
+      expect(file, isNotNull);
+      expect(file!.folderId, equals('folder_pending_files'));
+    });
   });
 }

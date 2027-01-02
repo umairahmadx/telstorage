@@ -105,13 +105,13 @@ class ShareLinkOptionsSection extends StatelessWidget {
           style: TextStyle(color: colors.textSecondary, fontSize: 14),
         ),
         const SizedBox(height: 12),
-        PopupMenuButton<int?>(
+        PopupMenuButton<int>(
           onSelected: (limit) {
             HapticFeedback.selectionClick();
-            onMaxDownloadsChanged(limit);
+            onMaxDownloadsChanged(limit == 0 ? null : limit);
           },
           itemBuilder: (ctx) => const [
-            PopupMenuItem(value: null, child: Text('Unlimited downloads')),
+            PopupMenuItem(value: 0, child: Text('Unlimited downloads')),
             PopupMenuItem(
                 value: 1, child: Text('1 download (Burn after read)')),
             PopupMenuItem(value: 5, child: Text('5 downloads')),

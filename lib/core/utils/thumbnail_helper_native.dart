@@ -9,11 +9,26 @@ import 'package:flutter/widgets.dart';
 import 'package:get_thumbnail_video/index.dart';
 import 'package:get_thumbnail_video/video_thumbnail.dart';
 import 'package:path_provider/path_provider.dart';
+import 'file_id_sanitizer.dart';
 
 class ThumbnailHelper {
+  static int _videoSourceCounter = 0;
+
+  /// Normalizes a file identifier into a safe cache filename base.
+  static String sanitizeCacheFileId(String fileId) =>
+      sanitizeFileIdForStorage(fileId);
+
   static Future<String> prepareVideoSource(Uint8List bytes, String name) async {
     final tempDir = await getTemporaryDirectory();
-    final tempFile = File('${tempDir.path}/temp_thumb_$name');
+    final baseName = name.replaceAll('\\', '/').split('/').last;
+    final safeName = baseName
+        .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')
+        .replaceAll(RegExp(r'^\.+'), '');
+    final unique =
+        '${DateTime.now().microsecondsSinceEpoch}_${_videoSourceCounter++}';
+    final tempFile = File(
+      '${tempDir.path}/telstorage_thumb_${unique}_${safeName.isEmpty ? 'video' : safeName}',
+    );
     await tempFile.writeAsBytes(bytes);
     return tempFile.path;
   }
@@ -29,22 +44,25 @@ class ThumbnailHelper {
 
   static Future<String?> cachedThumbnailPath(String fileId) async {
     final tempDir = await getTemporaryDirectory();
-    final jpgFile = File('${tempDir.path}/thumbnails/$fileId.jpg');
+    final safeId = sanitizeCacheFileId(fileId);
+    final jpgFile = File('${tempDir.path}/thumbnails/$safeId.jpg');
     return jpgFile.existsSync() ? jpgFile.path : null;
   }
 
   static Future<String> cacheThumbnail(String fileId, Uint8List bytes) async {
     final tempDir = await getTemporaryDirectory();
+    final safeId = sanitizeCacheFileId(fileId);
     final directory = Directory('${tempDir.path}/thumbnails');
     await directory.create(recursive: true);
-    final file = File('${directory.path}/$fileId.jpg');
+    final file = File('${directory.path}/$safeId.jpg');
     await file.writeAsBytes(bytes);
     return file.path;
   }
 
   static Future<String?> cachedVideoThumbnailPath(String fileId) async {
     final tempDir = await getTemporaryDirectory();
-    final jpgFile = File('${tempDir.path}/video_thumbs/$fileId.jpg');
+    final safeId = sanitizeCacheFileId(fileId);
+    final jpgFile = File('${tempDir.path}/video_thumbs/$safeId.jpg');
     return jpgFile.existsSync() ? jpgFile.path : null;
   }
 
@@ -75,9 +93,10 @@ class ThumbnailHelper {
   static Future<void> deleteCachedThumbnail(String fileId) async {
     try {
       final tempDir = await getTemporaryDirectory();
-      final jpgFile = File('${tempDir.path}/thumbnails/$fileId.jpg');
+      final safeId = sanitizeCacheFileId(fileId);
+      final jpgFile = File('${tempDir.path}/thumbnails/$safeId.jpg');
       if (jpgFile.existsSync()) await jpgFile.delete();
-      final vJpgFile = File('${tempDir.path}/video_thumbs/$fileId.jpg');
+      final vJpgFile = File('${tempDir.path}/video_thumbs/$safeId.jpg');
       if (vJpgFile.existsSync()) await vJpgFile.delete();
     } catch (_) {}
   }

@@ -24,7 +24,10 @@ typedef RestoreEnqueue = Future<void> Function(
 });
 
 /// Conflict probe matching DownloadQueueService.checkFileConflict.
-typedef RestoreConflictCheck = Future<bool> Function(String fileId);
+typedef RestoreConflictCheck = Future<bool> Function(
+  String fileId, {
+  String? subpath,
+});
 
 /// One restore plan: the files to download and their aggregate size.
 class BackupRestorePlan {
@@ -136,17 +139,17 @@ Future<BackupRestoreSummary> enqueueBackupRestore({
   var enqueued = 0;
   var skipped = 0;
   for (final item in plan.items) {
-    if (policy == DownloadConflictPolicy.skip &&
-        await checkConflict(item.file.fileId)) {
-      skipped++;
-      continue;
-    }
     // A whole-source traversal subpath starts with the source folder's own
     // name; drop it so files land under Backup/<source>/ rather than one level
     // too deep. Selection paths are already relative to the chosen folder.
     final tree =
         stripRootSegment ? _stripRootSegment(item.subpath) : item.subpath;
     final subpath = tree.isEmpty ? root : '$root/$tree';
+    if (policy == DownloadConflictPolicy.skip &&
+        await checkConflict(item.file.fileId, subpath: subpath)) {
+      skipped++;
+      continue;
+    }
     await enqueue(item.file, subpath: subpath, policy: policy);
     enqueued++;
   }
@@ -163,63 +166,148 @@ String _stripRootSegment(String subpath) {
   return idx == -1 ? '' : subpath.substring(idx + 1);
 }
 
-/// Returns the name of the backup source folder [folderId] sits under, or
-/// null when [folderId] is not inside a root `Backup` tree.
+/// Returns the id of the backup source folder [folderId] sits under, or null
+/// when [folderId] is not inside a root `Backup` tree.
 ///
-/// Used by the browser to offer Restore only for backup folders, and to name
-/// the restore destination after that source. The source is the direct child
-/// of the root `Backup` folder, not every ancestor on the way up.
-String? backupSourceNameForFolder({
+/// The source is the direct child of the root `Backup` folder, not every
+/// ancestor on the way up.
+String? backupSourceFolderIdForFolder({
   required String folderId,
   required List<FolderRecord> allFolders,
 }) {
   final byId = {for (final f in allFolders) f.id: f};
-  String? previousName;
   var current = byId[folderId];
   var depth = 0;
   while (current != null && depth < 64) {
     depth++;
     final parentId = current.parentId;
-    if (parentId == null) {
-      return current.name == 'Backup' && previousName != null
-          ? previousName
-          : null;
-    }
+    if (parentId == null) return null;
     final parent = byId[parentId];
     if (parent == null) return null;
     if (parent.name == 'Backup' && parent.parentId == null) {
-      // `current` is the direct child of Backup — the source folder.
-      return current.name;
+      return current.id;
     }
-    previousName = current.name;
     current = parent;
   }
   return null;
 }
 
-/// Plans a restore of an arbitrary set of selected files/folders.
+/// Returns the name of the backup source folder [folderId] sits under, or
+/// null when [folderId] is not inside a root `Backup` tree.
 ///
-/// [sourceRootId] is the backup source folder the selection sits within; its
-/// folder name is stripped from the traversal subpath so files keep their
-/// tree position under `Backup/<source>`.
+/// Used by the browser to offer Restore only for backup folders, and to name
+/// the restore destination after that source.
+String? backupSourceNameForFolder({
+  required String folderId,
+  required List<FolderRecord> allFolders,
+}) {
+  final sourceId = backupSourceFolderIdForFolder(
+    folderId: folderId,
+    allFolders: allFolders,
+  );
+  if (sourceId == null) return null;
+  for (final folder in allFolders) {
+    if (folder.id == sourceId) return folder.name;
+  }
+  return null;
+}
+
+/// Plans a selection restore after syncing selected folder trees so nested
+/// folder partitions are available locally before resolving descendants.
+///
+/// [sourceRootId], when supplied, rebases each selected item relative to the
+/// backup source folder so nested selections keep their full tree position
+/// under `Backup/<source>`.
+Future<BackupRestorePlan> planSelectionRestoreWithSync({
+  required Set<String> folderIds,
+  required Set<String> fileIds,
+  required List<FolderRecord> Function() loadFolders,
+  required List<FileRecord> Function() loadFiles,
+  String? sourceRootId,
+  Future<void> Function(String folderId)? syncFolderTree,
+}) async {
+  if (folderIds.isNotEmpty && syncFolderTree != null) {
+    for (final folderId in folderIds) {
+      try {
+        await syncFolderTree(folderId);
+      } catch (e) {
+        AppLogger.w('Could not sync selected restore folder $folderId: $e',
+            tag: 'BackupRestore');
+      }
+    }
+  }
+  return planSelectionRestore(
+    folderIds: folderIds,
+    fileIds: fileIds,
+    allFolders: loadFolders(),
+    allFiles: loadFiles(),
+    sourceRootId: sourceRootId,
+  );
+}
+
 BackupRestorePlan planSelectionRestore({
   required Set<String> folderIds,
   required Set<String> fileIds,
   required List<FolderRecord> allFolders,
   required List<FileRecord> allFiles,
+  String? sourceRootId,
 }) {
-  final items = FolderTraversalService.resolveMultiSelection(
+  final rawItems = FolderTraversalService.resolveMultiSelection(
     folderIds: folderIds,
     fileIds: fileIds,
     allFolders: allFolders,
     allFiles: allFiles,
   );
+  final items = sourceRootId == null
+      ? rawItems
+      : _rebaseSelectionItems(rawItems, sourceRootId, allFolders);
   final stats = FolderTraversalService.calculateStats(items);
   return BackupRestorePlan(
     items: items,
     totalFiles: stats.totalFiles,
     totalSizeMb: stats.totalSizeMb,
   );
+}
+
+List<FolderFileItem> _rebaseSelectionItems(
+  List<FolderFileItem> items,
+  String sourceRootId,
+  List<FolderRecord> allFolders,
+) {
+  final byId = {for (final folder in allFolders) folder.id: folder};
+  return items.map((item) {
+    final relativeFolder = _relativePathFromSource(
+      item.file.folderId,
+      sourceRootId,
+      byId,
+    );
+    if (relativeFolder == null) return item;
+    final fileName = FolderTraversalService.sanitizeSegment(item.file.name);
+    return FolderFileItem(
+      file: item.file,
+      relativePath:
+          relativeFolder.isEmpty ? fileName : '$relativeFolder/$fileName',
+      subpath: relativeFolder,
+    );
+  }).toList();
+}
+
+String? _relativePathFromSource(
+  String? folderId,
+  String sourceRootId,
+  Map<String, FolderRecord> byId,
+) {
+  if (folderId == null) return null;
+  final segments = <String>[];
+  var current = byId[folderId];
+  var depth = 0;
+  while (current != null && depth < 64) {
+    depth++;
+    if (current.id == sourceRootId) return segments.reversed.join('/');
+    segments.add(FolderTraversalService.sanitizeSegment(current.name));
+    current = current.parentId == null ? null : byId[current.parentId];
+  }
+  return null;
 }
 
 /// Coordinates a whole-source restore with the offline and missing-source guards.
@@ -264,6 +352,60 @@ Future<Result<BackupRestoreSummary>> restoreBackupSource({
   return Success(summary);
 }
 
+/// Plans a full-source restore after optionally syncing the source folder
+/// tree so nested partitions from another device are indexed locally first.
+Future<BackupRestorePlan?> planRestoreSource({
+  required BackupRule rule,
+  required List<FolderRecord> Function() loadFolders,
+  required List<FileRecord> Function() loadFiles,
+  Future<void> Function(String sourceFolderId)? syncSourceTree,
+}) async {
+  var folders = loadFolders();
+  final sourceFolderId = resolveBackupSourceFolder(
+    rule: rule,
+    allFolders: folders,
+  );
+  if (sourceFolderId == null) return null;
+  if (syncSourceTree != null) {
+    try {
+      await syncSourceTree(sourceFolderId);
+      folders = loadFolders();
+      if (!folders.any((folder) => folder.id == sourceFolderId)) return null;
+    } catch (e) {
+      AppLogger.w('Could not sync backup source tree: $e',
+          tag: 'BackupRestore');
+    }
+  }
+  return planBackupRestore(
+    sourceFolderId: sourceFolderId,
+    allFolders: folders,
+    allFiles: loadFiles(),
+  );
+}
+
+/// Production adapter that syncs the source tree on demand before planning.
+Future<BackupRestorePlan?> planRestoreSourceViaSync({
+  required BackupRule rule,
+  required bool online,
+}) async {
+  final HiveService hive;
+  try {
+    hive = HiveService.instance;
+  } catch (e) {
+    AppLogger.w('Restore planning unavailable: $e', tag: 'BackupRestore');
+    return null;
+  }
+  return planRestoreSource(
+    rule: rule,
+    loadFolders: () => hive.allFolders,
+    loadFiles: () => hive.allFiles,
+    syncSourceTree: online
+        ? (folderId) =>
+            ServiceLocator.instance.syncService.ensureFolderTreeSynced(folderId)
+        : null,
+  );
+}
+
 /// Production adapter that restores a source through the app's download queue.
 ///
 /// Kept in core so presentation code never reaches ServiceLocator directly.
@@ -293,12 +435,14 @@ Future<Result<BackupRestoreSummary>> restoreBackupSourceViaQueue({
     enqueue: (file,
             {String? subpath, policy = DownloadConflictPolicy.overwrite}) =>
         queue.enqueueDownload(file, subpath: subpath, policy: policy),
-    checkConflict: (fileId) async {
+    checkConflict: (fileId, {subpath}) async {
       final file = files.firstWhere(
         (f) => f.fileId == fileId,
         orElse: () => FileRecord.empty(),
       );
-      return file.fileId.isEmpty ? false : queue.checkFileConflict(file);
+      return file.fileId.isEmpty
+          ? false
+          : queue.checkFileConflict(file, subpath: subpath);
     },
   );
 }

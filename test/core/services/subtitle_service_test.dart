@@ -26,6 +26,28 @@ void main() {
       expect(cleaned, contains('Inception'));
     });
 
+    test('cleanTitleForSearch preserves hyphenated titles', () {
+      expect(
+        SubtitleService.cleanTitleForSearch('Spider-Man.mkv'),
+        equals('Spider Man'),
+      );
+      expect(
+        SubtitleService.cleanTitleForSearch('X-Men.mp4'),
+        equals('X Men'),
+      );
+    });
+
+    test('cleanTitleForSearch does not split WEB-DL as a release group', () {
+      expect(
+        SubtitleService.cleanTitleForSearch('Movie.2020.WEB-DL.mkv'),
+        equals('Movie 2020'),
+      );
+      expect(
+        SubtitleService.cleanTitleForSearch('Movie.2020.WEB-DL-GROUP.mkv'),
+        equals('Movie 2020'),
+      );
+    });
+
     test('formatDelay returns positive and negative ms strings', () {
       expect(SubtitleService.formatDelay(const Duration(milliseconds: 500)),
           equals('+500 ms'));
@@ -82,6 +104,43 @@ void main() {
         () => service.searchSubtitles(query: 'Inception', language: 'en'),
         throwsA(isA<SubtitleIspBlockedException>()),
       );
+    });
+
+    group('web WebVTT conversion', () {
+      test('converts SRT cues to WebVTT timestamps and removes cue indexes',
+          () {
+        const srt =
+            '1\r\n00:00:01,000 --> 00:00:04,000\r\nHello\r\nworld\r\n\r\n'
+            '2\r\n00:01:02,5 --> 00:01:05,250\r\nSecond\r\n';
+        expect(
+          SubtitleService.toWebVtt(srt),
+          'WEBVTT\n\n'
+          '00:00:01.000 --> 00:00:04.000\nHello\nworld\n\n'
+          '00:01:02.500 --> 00:01:05.250\nSecond\n',
+        );
+      });
+
+      test('converts ASS dialogue lines and strips override tags', () {
+        const ass = '[Script Info]\nTitle: Test\n\n[Events]\n'
+            'Format: Layer, Start, End, Style, Name, MarginL, MarginR, '
+            'MarginV, Effect, Text\n'
+            'Dialogue: 0,0:00:01.00,0:00:04.50,Default,,0,0,0,,'
+            '{\\i1}Hello\\Nthere{\\i0}\n';
+        expect(
+          SubtitleService.toWebVtt(ass),
+          'WEBVTT\n\n00:00:01.000 --> 00:00:04.500\nHello\nthere\n',
+        );
+      });
+
+      test('prepareSubtitleBytesForWeb keeps existing WebVTT untouched', () {
+        final vtt = Uint8List.fromList(
+          'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi\n'.codeUnits,
+        );
+        expect(
+          SubtitleService.prepareSubtitleBytesForWeb(vtt, 'vtt'),
+          equals(vtt),
+        );
+      });
     });
 
     test(

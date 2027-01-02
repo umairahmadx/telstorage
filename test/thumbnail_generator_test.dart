@@ -9,6 +9,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:telstorage/core/utils/thumbnail_generator.dart';
+import 'package:telstorage/core/utils/thumbnail_image_decoder.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -168,6 +169,67 @@ class MyApp extends StatelessWidget {
       // Width should be 400 and height should be 100 (exact 4:1 / 16:4 ratio maintained, not square 400x400)
       expect(decoded!.width, 400);
       expect(decoded.height, 100);
+    });
+
+    test('TC-15: Portrait image stays within the 400px maximum dimension',
+        () async {
+      final portraitImage = img.Image(width: 200, height: 800);
+      final portraitBytes = Uint8List.fromList(img.encodeJpg(portraitImage));
+      final result = await ThumbnailGenerator.generate(
+        bytes: portraitBytes,
+        filename: 'portrait.jpg',
+        mimeType: 'image/jpeg',
+      );
+      expect(result, isNotNull);
+
+      final decoded = img.decodeImage(result!.bytes);
+      expect(decoded, isNotNull);
+      expect(decoded!.width, 100);
+      expect(decoded.height, 400);
+      expect(decoded.width, lessThanOrEqualTo(400));
+      expect(decoded.height, lessThanOrEqualTo(400));
+    });
+
+    test('TC-16: compressUnder50KB bounds tall thumbnails even when small',
+        () async {
+      final tallImage = img.Image(width: 400, height: 800);
+      for (var y = 0; y < 800; y++) {
+        for (var x = 0; x < 400; x++) {
+          tallImage.setPixelRgba(x, y, 240, 240, 240, 255);
+        }
+      }
+      final smallJpeg = Uint8List.fromList(img.encodeJpg(tallImage));
+      expect(
+          smallJpeg.length, lessThanOrEqualTo(ThumbnailGenerator.maxByteSize));
+
+      final compressed = ThumbnailGenerator.compressUnder50KB(smallJpeg);
+      expect(compressed, isNotNull);
+      final decoded = img.decodeImage(compressed!);
+      expect(decoded, isNotNull);
+      expect(decoded!.width, lessThanOrEqualTo(400));
+      expect(decoded.height, lessThanOrEqualTo(400));
+      expect(decoded.width, 200);
+      expect(decoded.height, 400);
+    });
+
+    test('TC-17: boundedDecodeSize bounds both portrait and landscape axes',
+        () {
+      expect(
+        ThumbnailImageDecoder.boundedDecodeSize(200, 800),
+        (width: 100, height: 400),
+      );
+      expect(
+        ThumbnailImageDecoder.boundedDecodeSize(800, 200),
+        (width: 400, height: 100),
+      );
+      expect(
+        ThumbnailImageDecoder.boundedDecodeSize(100, 50),
+        (width: 100, height: 50),
+      );
+      expect(
+        ThumbnailImageDecoder.boundedDecodeSize(0, 0),
+        (width: 400, height: 400),
+      );
     });
 
     test(

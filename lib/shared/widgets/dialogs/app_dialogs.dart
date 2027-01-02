@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:telstorage/core/models/download_conflict_policy.dart';
 import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
+import 'package:telstorage/shared/widgets/adaptive/adaptive_modal.dart';
 import 'package:telstorage/shared/widgets/dialogs/file_detail_sheet.dart';
 import 'package:telstorage/shared/widgets/dialogs/rename_file_dialog.dart';
 
@@ -385,10 +386,8 @@ abstract final class AppDialogs {
     required VoidCallback onDelete,
   }) {
     HapticFeedback.lightImpact();
-    showModalBottomSheet(
+    showAdaptiveModal(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (ctx) => FileDetailSheet(
         file: file,
         onShare: onShare,

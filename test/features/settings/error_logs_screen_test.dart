@@ -78,6 +78,33 @@ void main() {
       expect(find.text('Low disk cache space'), findsNothing);
     });
 
+    testWidgets('clearing the search field resets the visible filter text',
+        (tester) async {
+      await tester.runAsync(() async {
+        await testBox.clear();
+        service = ErrorLogService.withBox(testBox);
+        await service.logError('Telegram 429 flood wait',
+            tag: 'TelegramService');
+        await service.logWarning('Low disk cache space', tag: 'CacheManager');
+      });
+
+      await tester.pumpWidget(createTestWidget());
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField), 'Telegram');
+      await tester.pump();
+      expect(find.text('Low disk cache space'), findsNothing);
+
+      await tester.tap(find.byIcon(Icons.clear_rounded));
+      await tester.pump();
+
+      expect(find.text('Telegram 429 flood wait'), findsOneWidget);
+      expect(find.text('Low disk cache space'), findsOneWidget);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller?.text ?? '', isEmpty);
+      expect(find.text('Telegram'), findsNothing);
+    });
+
     testWidgets('filters by severity chip tabs', (tester) async {
       await tester.runAsync(() async {
         await testBox.clear();

@@ -23,6 +23,8 @@ import 'package:telstorage/core/services/telegram_service.dart';
 import 'package:telstorage/core/services/transfer_queue_service.dart';
 import 'package:telstorage/core/services/zip_archive_service.dart';
 import 'package:telstorage/core/utils/connectivity.dart';
+import 'package:telstorage/core/utils/native_save_helper.dart'
+    show resolveTargetFilePath;
 
 class _MockDownloadService implements DownloadServiceContract {
   final Future<Uint8List> Function(FileRecord file)? customDownload;
@@ -398,6 +400,10 @@ void main() {
 
       ServiceLocator.instance.setDownloadQueueForTesting(failingQueue);
 
+      final savedZipFile = File(
+          await resolveTargetFilePath('Faulty Folder.zip', subpath: 'zip'));
+      if (savedZipFile.existsSync()) savedZipFile.deleteSync();
+
       final folder = FolderRecord(
         id: 'folder_fail_complete_1',
         name: 'Faulty Folder',
@@ -428,6 +434,9 @@ void main() {
       );
 
       expect(result, isNull);
+      expect(savedZipFile.existsSync(), isFalse,
+          reason:
+              'Saved ZIP must be removed when completion persistence fails');
 
       final tasks = TransferQueueService.instance.tasks
           .where((t) => t.id.startsWith('zip_folder_fail_complete_1_'));
@@ -532,6 +541,34 @@ void main() {
       expect(downloadsBox.containsKey('job_missing_file_2'), isFalse,
           reason:
               'Hive record must be cleanly removed even when local file is missing/fails');
+    });
+
+    test('Test 8: local file deletion failure is reported after Hive cleanup',
+        () async {
+      final job = DownloadJob(
+        fileId: 'job_locked_file_3',
+        name: 'locked.zip',
+        mimeType: 'application/zip',
+        sizeMb: 1.0,
+        status: 'completed',
+        localPath: '/locked/path.zip',
+        addedAt: now,
+        completedAt: now,
+      );
+      await downloadsBox.put(job.fileId, job);
+      final failingQueue = DownloadQueueService(
+        DownloadService(TelegramService()),
+        AppConstants.downloadsBox,
+        deleteLocalFile: (_) async => throw Exception('local delete locked'),
+      );
+
+      await expectLater(
+        failingQueue.deleteJobAndLocalFile(job.fileId),
+        throwsA(isA<Exception>().having(
+            (e) => e.toString(), 'message', contains('local delete locked'))),
+      );
+      expect(downloadsBox.containsKey(job.fileId), isFalse,
+          reason: 'Hive record is removed even when local deletion fails');
     });
   });
 }

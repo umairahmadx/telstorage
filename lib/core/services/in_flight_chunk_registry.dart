@@ -130,7 +130,12 @@ class InFlightChunkRegistry {
     );
     _tasks[k] = task;
 
-    task.completionFuture.whenComplete(() {
+    task.completionFuture
+        .then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    )
+        .whenComplete(() {
       if (_tasks[k] == task) {
         _tasks.remove(k);
       }

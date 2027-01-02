@@ -18,7 +18,7 @@ class DeviceHardwareService {
     printer: PrettyPrinter(methodCount: 0, errorMethodCount: 3, lineLength: 80),
   );
 
-  double _currentBrightness = 0.5;
+  double _currentBrightness = 1.0;
   double _currentVolume = 1.0;
   bool _initialized = false;
   bool _hasHardwareBrightness = false;
@@ -36,6 +36,7 @@ class DeviceHardwareService {
   Future<void> init() async {
     if (_initialized) return;
     _initialized = true;
+    _currentBrightness = 1.0;
 
     try {
       final brightness = await ScreenBrightness().application;
@@ -74,6 +75,8 @@ class DeviceHardwareService {
 
   /// Restores system volume UI visibility and screen brightness when exiting the player.
   Future<void> restoreDefaults() async {
+    _currentBrightness = 1.0;
+    _initialized = false;
     try {
       await ScreenBrightness().resetApplicationScreenBrightness();
     } catch (e) {

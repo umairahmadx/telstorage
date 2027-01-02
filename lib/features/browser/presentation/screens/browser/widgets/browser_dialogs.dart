@@ -15,6 +15,7 @@ import 'package:telstorage/core/services/service_locator.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
 import 'package:telstorage/core/utils/connectivity.dart';
 import 'package:telstorage/features/downloads/presentation/screens/downloads/viewmodel/downloads_view_model.dart';
+import 'package:telstorage/shared/widgets/adaptive/adaptive_modal.dart';
 import 'package:telstorage/shared/widgets/dialogs/app_dialogs.dart';
 import 'package:telstorage/shared/widgets/dialogs/app_sort_filter_sheet.dart';
 import 'package:telstorage/shared/widgets/share_link_sheet.dart';
@@ -86,10 +87,8 @@ abstract final class BrowserDialogs {
   static void showShareSheet(BuildContext context, FileRecord file) {
     final existing = context.read<TransferCubit>().getShareJob(file.fileId);
 
-    showModalBottomSheet(
+    showAdaptiveModal(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (ctx) => ShareLinkSheet(
         file: file,
         shareUrl: existing?.shareUrl,
@@ -133,13 +132,12 @@ abstract final class BrowserDialogs {
     }
   }
 
-  /// Displays the folder actions modal bottom sheet.
+  /// Displays the folder actions modal adaptively.
   static void showFolderDetail(BuildContext context, FolderRecord folder) {
     final colors = Theme.of(context).extension<AppColorsExtension>()!;
 
-    showModalBottomSheet(
+    showAdaptiveModal(
       context: context,
-      backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
         padding: const EdgeInsets.symmetric(vertical: 20),
         decoration: BoxDecoration(
@@ -469,12 +467,10 @@ abstract final class BrowserDialogs {
     );
   }
 
-  /// Opens the sort and grouping modal bottom sheet.
+  /// Opens the sort and grouping modal adaptively.
   static void showSortSheet(BuildContext context, BrowserState state) {
-    showModalBottomSheet(
+    showAdaptiveModal(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (ctx) => AppSortFilterSheet(
         currentSort: state.sortOption,
         isAscending: state.sortAscending,

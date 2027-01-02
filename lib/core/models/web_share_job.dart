@@ -17,6 +17,7 @@ class WebShareJob {
   final String? password;
   final int? maxDownloads;
   final int? expiryDays;
+  final DateTime? expiresAt;
   final String? vanitySlug;
 
   WebShareJob({
@@ -35,6 +36,7 @@ class WebShareJob {
     this.password,
     this.maxDownloads,
     this.expiryDays,
+    this.expiresAt,
     this.vanitySlug,
   });
 
@@ -45,11 +47,21 @@ class WebShareJob {
   bool get isFailed => status == 'failed';
   bool get isCancelled => status == 'cancelled';
 
+  /// Whether this share's configured expiry window has elapsed at [now].
+  bool isExpiredAt(DateTime now) {
+    final deadline = expiresAt ??
+        (expiryDays != null && completedAt != null
+            ? completedAt!.add(Duration(days: expiryDays!))
+            : null);
+    return deadline != null && now.isAfter(deadline);
+  }
+
   /// Create a copy of the job with optional updated fields.
   WebShareJob copyWith({
     double? progress,
     String? status,
     String? shareUrl,
+    bool clearShareUrl = false,
     String? ownerToken,
     String? storageToId,
     String? error,
@@ -57,7 +69,9 @@ class WebShareJob {
     DateTime? completedAt,
     String? password,
     int? maxDownloads,
+    bool clearMaxDownloads = false,
     int? expiryDays,
+    DateTime? expiresAt,
     String? vanitySlug,
   }) {
     return WebShareJob(
@@ -67,15 +81,17 @@ class WebShareJob {
       sizeMb: sizeMb,
       progress: progress ?? this.progress,
       status: status ?? this.status,
-      shareUrl: shareUrl ?? this.shareUrl,
+      shareUrl: clearShareUrl ? null : shareUrl ?? this.shareUrl,
       ownerToken: ownerToken ?? this.ownerToken,
       storageToId: storageToId ?? this.storageToId,
       error: clearError ? null : error ?? this.error,
       addedAt: addedAt,
       completedAt: completedAt ?? this.completedAt,
       password: password ?? this.password,
-      maxDownloads: maxDownloads ?? this.maxDownloads,
+      maxDownloads:
+          clearMaxDownloads ? null : maxDownloads ?? this.maxDownloads,
       expiryDays: expiryDays ?? this.expiryDays,
+      expiresAt: expiresAt ?? this.expiresAt,
       vanitySlug: vanitySlug ?? this.vanitySlug,
     );
   }
@@ -98,6 +114,7 @@ class WebShareJob {
       if (password != null) 'password': password,
       if (maxDownloads != null) 'max_downloads': maxDownloads,
       if (expiryDays != null) 'expiry_days': expiryDays,
+      if (expiresAt != null) 'expires_at': expiresAt!.toIso8601String(),
       if (vanitySlug != null) 'vanity_slug': vanitySlug,
     };
   }
@@ -122,7 +139,20 @@ class WebShareJob {
       password: map['password'] as String?,
       maxDownloads: map['max_downloads'] as int?,
       expiryDays: map['expiry_days'] as int?,
+      expiresAt: map['expires_at'] != null
+          ? DateTime.parse(map['expires_at'] as String)
+          : null,
       vanitySlug: map['vanity_slug'] as String?,
     );
   }
+}
+
+/// Filters share job collections to currently active, usable links.
+extension WebShareJobCollection on Iterable<WebShareJob> {
+  /// Completed, unexpired share jobs with a non-empty public URL.
+  Iterable<WebShareJob> activeComplete(DateTime now) => where((job) =>
+      job.isComplete &&
+      job.shareUrl != null &&
+      job.shareUrl!.isNotEmpty &&
+      !job.isExpiredAt(now));
 }

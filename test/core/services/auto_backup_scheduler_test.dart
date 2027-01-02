@@ -72,6 +72,10 @@ class _FakeBackupService extends AutoBackupService {
   BackupPlan plan;
   bool lastIncludeBackfill = false;
   bool failCollection = false;
+  bool failWatermark = false;
+
+  /// Rule ids whose collection should fail (multi-rule partial failures).
+  final Set<String> failingRuleIds = {};
 
   /// Unresolvable-asset count reported by collectDueAssets.
   int skippedUnresolvable = 0;
@@ -85,6 +89,9 @@ class _FakeBackupService extends AutoBackupService {
 
   /// destFileIdsByAssetId map of every advanceWatermark call, in order.
   final List<Map<String, String>> watermarkCalls = [];
+
+  /// Skip/plan arguments passed to every advanceWatermark call, in order.
+  final List<Map<String, Object?>> watermarkStats = [];
 
   /// Count of enforceRetention invocations.
   int retentionCalls = 0;
@@ -120,7 +127,7 @@ class _FakeBackupService extends AutoBackupService {
     bool includeBackfill = false,
   }) async {
     lastIncludeBackfill = includeBackfill;
-    if (failCollection) {
+    if (failCollection || failingRuleIds.contains(rule.id)) {
       return const Failure(UnknownFailure('Backup scan failed'));
     }
     return Success(BackupCollectResult(
@@ -162,8 +169,22 @@ class _FakeBackupService extends AutoBackupService {
     int skippedUnreadable = 0,
     int failedUploads = 0,
     bool planCapped = false,
+    BackupPlan? plan,
   }) async {
     watermarkCalls.add(destFileIdsByAssetId);
+    watermarkStats.add({
+      'skippedKnown': plan?.skippedKnown ?? skippedKnown,
+      'skippedBackfill': plan?.skippedBackfill ?? skippedBackfill,
+      'skippedCloudAdopted': plan?.skippedCloudAdopted ?? skippedCloudAdopted,
+      'skippedOversized': plan?.skippedOversized ?? skippedOversized,
+      'skippedType': plan?.skippedType ?? skippedType,
+      'skippedUnreadable': skippedUnreadable,
+      'failedUploads': failedUploads,
+      'planCapped': plan?.capped ?? planCapped,
+    });
+    if (failWatermark) {
+      return const Failure(UnknownFailure('watermark failed'));
+    }
     return const Success(null);
   }
 
@@ -359,6 +380,55 @@ void main() {
       expect(notifications.single, contains('1 photos, 1 videos'));
     });
 
+    test('empty foreground run keeps retry armed when watermark fails',
+        () async {
+      await rulesBox.put('camera', cameraRule());
+      await stateBox.put(AppConstants.autoBackupDueKey, true);
+      fakeService.failWatermark = true;
+      final scheduler = buildScheduler();
+
+      final outcome = await scheduler.consumeDueFlag();
+
+      expect(outcome.status, BackupRunStatus.ran);
+      expect(outcome.needsRetry, isTrue);
+      expect(fakeService.watermarkCalls, hasLength(1));
+      expect(rulesBox.get('camera')!.lastResult, isNull);
+      expect(stateBox.get(AppConstants.autoBackupDueKey), isTrue);
+    });
+
+    test('watermark preserves plan skip stats and capped flag', () async {
+      final photo = asset('s1', 'IMG_STATS.jpg');
+      fakeService.skippedUnresolvable = 1;
+      fakeService.plan = BackupPlan(
+        uploads: [
+          BackupUploadItem(asset: photo, destinationName: 'IMG_STATS.jpg'),
+        ],
+        adoptions: const [],
+        skippedKnown: 2,
+        skippedBackfill: 1,
+        skippedCloudAdopted: 1,
+        skippedOversized: 1,
+        skippedType: 1,
+        capped: true,
+      );
+      await rulesBox.put('camera', cameraRule());
+      await stateBox.put(AppConstants.autoBackupDueKey, true);
+      final scheduler = buildScheduler();
+
+      await scheduler.consumeDueFlag();
+
+      expect(fakeService.watermarkStats.single, {
+        'skippedKnown': 2,
+        'skippedBackfill': 1,
+        'skippedCloudAdopted': 1,
+        'skippedOversized': 1,
+        'skippedType': 1,
+        'skippedUnreadable': 1,
+        'failedUploads': 0,
+        'planCapped': true,
+      });
+    });
+
     test('no due flag and not manual → nothing enqueued', () async {
       await rulesBox.put('camera', cameraRule());
       final scheduler = buildScheduler();
@@ -389,6 +459,47 @@ void main() {
       expect(outcome.status, BackupRunStatus.ran);
       expect(bloc.enqueued, hasLength(1));
       expect(bloc.enqueued.single.id, taskIdFor(photo));
+    });
+
+    test('multi-rule partial failure reports failed and keeps retry armed',
+        () async {
+      final photoA = asset('a1', 'IMG_A.jpg');
+      final photoB = asset('b1', 'IMG_B.jpg');
+      fakeService.planBuilder = (rule) => BackupPlan(
+            uploads: [
+              BackupUploadItem(
+                asset: rule.id == 'camera' ? photoA : photoB,
+                destinationName:
+                    rule.id == 'camera' ? 'IMG_A.jpg' : 'IMG_B.jpg',
+              ),
+            ],
+            adoptions: const [],
+          );
+      fakeService.failingRuleIds.add('album:Screenshots');
+      await rulesBox.put('camera', cameraRule());
+      await rulesBox.put(
+        'album:Screenshots',
+        BackupRule(
+          id: 'album:Screenshots',
+          albumName: 'Screenshots',
+          enabled: true,
+          backfillDone: true,
+          createdAt: DateTime(2025, 6, 1),
+          windowStartMinutes: 0,
+          windowEndMinutes: 1440,
+        ),
+      );
+      await stateBox.put(AppConstants.autoBackupDueKey, true);
+      final scheduler = buildScheduler();
+
+      final outcome = await scheduler.consumeDueFlag();
+
+      expect(outcome.status, BackupRunStatus.failed);
+      expect(outcome.uploadedPhotos, 1);
+      expect(outcome.label, contains('Backup scan failed'));
+      expect(outcome.needsRetry, isTrue);
+      expect(stateBox.get(AppConstants.autoBackupDueKey), isTrue,
+          reason: 'The failed rule must be retried on the next pass');
     });
 
     test('manual run backs up every enabled rule in one pass', () async {
@@ -700,9 +811,39 @@ void main() {
 
       expect(bloc.cancelled, [taskIdFor(photo)]);
       expect(fakeService.watermarkCalls, isEmpty);
-      expect(fakeService.retentionCalls, 1);
+      expect(fakeService.retentionCalls, 0,
+          reason: 'cancelled work must not prune existing backups');
       expect(stateBox.get(AppConstants.autoBackupDueKey), isFalse);
       expect(outcome.status, BackupRunStatus.ran);
+    });
+
+    test('all-failed upload run does not enforce retention', () async {
+      final photo = asset('rf1', 'IMG_RETENTION_FAIL.jpg');
+      fakeService.plan = BackupPlan(
+        uploads: [
+          BackupUploadItem(
+            asset: photo,
+            destinationName: 'IMG_RETENTION_FAIL.jpg',
+          ),
+        ],
+        adoptions: const [],
+      );
+      final rule = cameraRule()..retentionKeepLast = 5;
+      await rulesBox.put('camera', rule);
+      await stateBox.put(AppConstants.autoBackupDueKey, true);
+      final scheduler = buildScheduler();
+      bloc.enqueueStatus = TransferStatus.failed;
+
+      final outcome = await scheduler.consumeDueFlag();
+
+      expect(outcome.status, BackupRunStatus.failed);
+      expect(fakeService.watermarkCalls, hasLength(1));
+      expect(fakeService.watermarkCalls.single, isEmpty);
+      expect(
+        fakeService.retentionCalls,
+        0,
+        reason: 'a failed run must not delete existing backups via retention',
+      );
     });
 
     test(

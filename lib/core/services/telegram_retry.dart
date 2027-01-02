@@ -76,6 +76,7 @@ Future<T> retryTelegramRequest<T>(
       }
       rethrow;
     } catch (e) {
+      if (e.toString().contains('cancelled by user')) rethrow;
       if (++attempt < maxAttempts) {
         final delayMs = 1000 * (1 << (attempt - 1));
         AppLogger.w(

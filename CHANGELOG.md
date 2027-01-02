@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Ignored stale online subtitle search results when the user changes the language or starts a newer search before an earlier request finishes.
 - Handled PDF table-of-contents loading failures gracefully with snackbar feedback instead of an unhandled async exception.
 - Ensured device PDF thumbnails always close their page and document handles, including when rendering fails, so failed previews cannot leak file handles.
 - Restored PDF reading position and zoom even when saved preferences finish loading after the viewer becomes ready.

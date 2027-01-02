@@ -10,6 +10,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pdfx/pdfx.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:telstorage/core/theme/app_icons.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
@@ -164,5 +165,98 @@ void main() {
 
       expect(find.byType(Image), findsOneWidget);
     });
+
+    testWidgets(
+      'closes PDF page and document when thumbnail rendering fails',
+      (tester) async {
+        final page = _FailingPdfPage();
+        final document = _FailingPdfDocument(page);
+        DeviceFileThumbnail.pdfDocumentOpenerOverride = (_) async => document;
+        addTearDown(
+          () => DeviceFileThumbnail.pdfDocumentOpenerOverride = null,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark(),
+            home: Scaffold(
+              body: DeviceFileThumbnail(
+                filePath: '/tmp/broken-render.pdf',
+                fileName: 'broken-render.pdf',
+                icon: AppIcons.fileGeneric,
+                iconColor: Colors.grey,
+                onOpen: () {},
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        expect(
+          page.closed,
+          isTrue,
+          reason: 'the rendered page must be closed even on failure',
+        );
+        expect(
+          document.closed,
+          isTrue,
+          reason: 'the opened PDF document must be closed even on failure',
+        );
+        expect(find.byIcon(AppIcons.fileGeneric), findsOneWidget);
+      },
+    );
   });
+}
+
+class _FailingPdfDocument implements PdfDocument {
+  _FailingPdfDocument(this.page);
+
+  final _FailingPdfPage page;
+  bool closed = false;
+
+  @override
+  Future<PdfPage> getPage(int pageNumber,
+          {bool autoCloseAndroid = false}) async =>
+      page;
+
+  @override
+  Future<void> close() async {
+    closed = true;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FailingPdfPage implements PdfPage {
+  bool closed = false;
+
+  @override
+  double get width => 100;
+
+  @override
+  double get height => 200;
+
+  @override
+  Future<PdfPageImage?> render({
+    required double width,
+    required double height,
+    PdfPageImageFormat format = PdfPageImageFormat.jpeg,
+    String? backgroundColor,
+    Rect? cropRect,
+    int quality = 100,
+    bool forPrint = false,
+    bool removeTempFile = true,
+  }) async {
+    throw Exception('render failed');
+  }
+
+  @override
+  Future<void> close() async {
+    closed = true;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

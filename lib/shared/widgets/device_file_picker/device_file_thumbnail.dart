@@ -39,6 +39,11 @@ class DeviceFileThumbnail extends StatefulWidget {
   static Future<Uint8List?> Function(String filePath)?
       videoThumbnailLoaderOverride;
 
+  /// Test override for opening local PDF documents.
+  @visibleForTesting
+  static Future<PdfDocument> Function(String filePath)?
+      pdfDocumentOpenerOverride;
+
   /// Constructs DeviceFileThumbnail.
   const DeviceFileThumbnail({
     super.key,
@@ -104,22 +109,33 @@ class _DeviceFileThumbnailState extends State<DeviceFileThumbnail> {
         }
       } catch (_) {}
     } else if (_isPdf) {
+      PdfDocument? doc;
+      PdfPage? page;
+      Uint8List? renderedBytes;
       try {
-        final doc = await PdfDocument.openFile(filePath);
-        final page = await doc.getPage(1);
+        doc = await (DeviceFileThumbnail.pdfDocumentOpenerOverride
+                ?.call(filePath) ??
+            PdfDocument.openFile(filePath));
+        page = await doc.getPage(1);
         final pageImage = await page.render(
           width: 84,
           height: (84 * (page.height / page.width)).toDouble(),
           format: PdfPageImageFormat.jpeg,
         );
-        await page.close();
-        await doc.close();
-        if (pageImage != null) {
-          _thumbCache[filePath] = pageImage.bytes;
-          if (mounted && widget.filePath == filePath) setState(() {});
-          return;
-        }
-      } catch (_) {}
+        renderedBytes = pageImage?.bytes;
+      } catch (_) {
+      } finally {
+        try {
+          await page?.close();
+        } catch (_) {}
+        try {
+          await doc?.close();
+        } catch (_) {}
+      }
+      if (renderedBytes != null) {
+        _thumbCache[filePath] = renderedBytes;
+        if (mounted && widget.filePath == filePath) setState(() {});
+      }
     }
   }
 

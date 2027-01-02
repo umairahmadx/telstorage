@@ -3,12 +3,14 @@
  * Description: Widget test for PdfViewerAdapter initialization and placeholder rendering.
  */
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfrx/pdfrx.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:telstorage/core/models/file_record.dart';
 import 'package:telstorage/core/theme/app_theme.dart';
 import 'package:telstorage/features/viewer/presentation/screens/document_viewer/viewmodel/document_viewer_viewmodel.dart';
@@ -107,6 +109,69 @@ void main() {
   });
 
   testWidgets(
+    'restores saved page and zoom when preferences finish after viewer ready',
+    (tester) async {
+      const fileId = 'pdf-race';
+      SharedPreferences.setMockInitialValues({
+        'pdf_position_${fileId}_page': 2,
+        'pdf_position_${fileId}_zoom': 2.0,
+      });
+      final preferences = Completer<SharedPreferences>();
+      PdfViewerAdapterState.preferencesLoaderOverride =
+          () => preferences.future;
+      addTearDown(() {
+        PdfViewerAdapterState.preferencesLoaderOverride = null;
+      });
+
+      final record = FileRecord(
+        fileId: fileId,
+        name: 'race.pdf',
+        metadataMessageId: 4,
+        sizeMb: 1.0,
+        mimeType: 'application/pdf',
+        uploadedAt: DateTime.now(),
+        chunkCount: 1,
+        sha256Hash: 'h',
+      );
+      final vm = DocumentViewerViewModel(file: record);
+      final key = GlobalKey<PdfViewerAdapterState>();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: PdfViewerAdapter(
+              key: key,
+              viewModel: vm,
+              bytes: Uint8List.fromList([1, 2, 3]),
+            ),
+          ),
+        ),
+      );
+
+      final controller = _RecordingPdfViewerController();
+      key.currentState!.handleViewerReady(
+        _FakePdfDocument(pageCount: 3),
+        controller,
+      );
+      await tester.pump();
+      expect(
+        controller.destinations,
+        isEmpty,
+        reason: 'the viewer must wait for saved position before restoring',
+      );
+
+      preferences.complete(await SharedPreferences.getInstance());
+      await tester.pump();
+
+      expect(controller.destinations, hasLength(1));
+      expect(controller.lastCalcPosition, const Offset(100, 150));
+      expect(controller.lastCalcZoom, 2.0);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'PDF viewer keeps selection handles enabled so one-finger drag scrolls',
     (tester) async {
       // pdfrx wires onPanStart/onPanUpdate/onPanEnd on the text layer whenever
@@ -185,4 +250,51 @@ void main() {
           'highlight looks like a grey wash.',
     );
   });
+}
+
+class _FakePdfDocument implements PdfDocument {
+  _FakePdfDocument({required int pageCount})
+      : pages = List<PdfPage>.filled(pageCount, _FakePdfPage());
+
+  @override
+  final List<PdfPage> pages;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakePdfPage implements PdfPage {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _RecordingPdfViewerController extends PdfViewerController {
+  final List<Matrix4> destinations = [];
+  Offset? lastCalcPosition;
+  double? lastCalcZoom;
+
+  @override
+  PdfPageLayout get layout => PdfPageLayout(
+        pageLayouts: const [
+          Rect.fromLTWH(0, 0, 200, 100),
+          Rect.fromLTWH(0, 100, 200, 100),
+          Rect.fromLTWH(0, 200, 200, 100),
+        ],
+        documentSize: const Size(200, 300),
+      );
+
+  @override
+  Matrix4 calcMatrixFor(Offset position, {double? zoom, Size? viewSize}) {
+    lastCalcPosition = position;
+    lastCalcZoom = zoom;
+    return Matrix4.translationValues(position.dx, position.dy, zoom ?? 0);
+  }
+
+  @override
+  Future<void> goTo(
+    Matrix4? destination, {
+    Duration duration = const Duration(milliseconds: 200),
+  }) async {
+    if (destination != null) destinations.add(destination);
+  }
 }

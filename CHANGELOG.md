@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Restored PDF reading position and zoom even when saved preferences finish loading after the viewer becomes ready.
 - Resolved smart file badge icons from the shared extension category sets so additional video, audio, archive, image, and document formats render with the right badge style.
 - Fixed media picker Select All state to check actual asset selection in the current album so selections carried across album switches are handled correctly.
 - Showed a retryable error state in the device media picker instead of an infinite spinner when permission, album listing, or album loading fails.

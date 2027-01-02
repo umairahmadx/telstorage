@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:telstorage/core/theme/app_colors.dart';
+import 'package:telstorage/core/utils/app_logger.dart';
 
 import '../viewmodel/document_viewer_viewmodel.dart';
 import 'document_search_bar.dart';
@@ -52,6 +53,10 @@ class PdfViewerAdapter extends StatefulWidget {
 }
 
 class PdfViewerAdapterState extends State<PdfViewerAdapter> {
+  /// Override for resolving [SharedPreferences] in tests.
+  @visibleForTesting
+  static Future<SharedPreferences> Function()? preferencesLoaderOverride;
+
   final PdfViewerController _controller = PdfViewerController();
 
   /// Android-style teardrop handles, sized against the text they point at.
@@ -67,6 +72,12 @@ class PdfViewerAdapterState extends State<PdfViewerAdapter> {
   /// Restored reading position (page + zoom) from local storage.
   int? _restoredPage;
   double? _restoredZoom;
+
+  /// Whether the saved position has finished loading from local storage.
+  bool _positionLoaded = false;
+
+  /// Viewer references waiting for [_positionLoaded] before restoring.
+  (PdfViewerController, PdfDocument)? _pendingRestore;
 
   /// Tracked current position for persistence.
   int? _lastPage;
@@ -111,20 +122,45 @@ class PdfViewerAdapterState extends State<PdfViewerAdapter> {
   String get _positionZoomKey =>
       'pdf_position_${widget.viewModel.currentFile.fileId}_zoom';
 
+  Future<SharedPreferences> _preferences() =>
+      (PdfViewerAdapterState.preferencesLoaderOverride ??
+          SharedPreferences.getInstance)();
+
   Future<void> _loadPosition() async {
-    final prefs = await SharedPreferences.getInstance();
-    final page = prefs.getInt(_positionPageKey);
-    final zoom = prefs.getDouble(_positionZoomKey);
-    if (mounted && page != null && page > 0) {
+    int? page;
+    double? zoom;
+    try {
+      final prefs = await _preferences();
+      page = prefs.getInt(_positionPageKey);
+      zoom = prefs.getDouble(_positionZoomKey);
+    } catch (e) {
+      AppLogger.w(
+        'Failed to load saved PDF position: $e',
+        tag: 'PdfViewerAdapter',
+      );
+    }
+    if (!mounted) return;
+    if (page != null && page > 0) {
       _restoredPage = page;
       _restoredZoom = zoom;
     }
+    _positionLoaded = true;
+    _restorePositionWhenReady();
+  }
+
+  /// Restores the saved position once both the preferences load and the
+  /// viewer-ready callback have completed, regardless of their completion order.
+  void _restorePositionWhenReady() {
+    final pending = _pendingRestore;
+    if (!_positionLoaded || pending == null) return;
+    _pendingRestore = null;
+    _restorePosition(pending.$1, pending.$2);
   }
 
   Future<void> _savePosition() async {
     final page = _lastPage;
     if (page == null || page < 1) return;
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await _preferences();
     await prefs.setInt(_positionPageKey, page);
     final zoom = _lastZoom;
     if (zoom != null && zoom > 0) {
@@ -381,10 +417,7 @@ class PdfViewerAdapterState extends State<PdfViewerAdapter> {
         _document = doc;
         _textSearcher ??= PdfTextSearcher(_controller)
           ..addListener(_onSearchUpdated);
-        widget.viewModel.setPage(1, total: doc.pages.length);
-        _showScrollThumb();
-        _restorePosition(controller, doc);
-        if (mounted) setState(() {});
+        handleViewerReady(doc, controller);
       },
       onViewSizeChanged: (viewSize, oldViewSize, controller) =>
           _centerShortDocument(viewSize, controller),
@@ -397,6 +430,17 @@ class PdfViewerAdapterState extends State<PdfViewerAdapter> {
         }
       },
     );
+  }
+
+  /// Handles viewer readiness; exposed for tests that bypass the pdfrx viewer.
+  @visibleForTesting
+  void handleViewerReady(PdfDocument doc, PdfViewerController controller) {
+    _document = doc;
+    widget.viewModel.setPage(1, total: doc.pages.length);
+    _showScrollThumb();
+    _pendingRestore = (controller, doc);
+    _restorePositionWhenReady();
+    if (mounted) setState(() {});
   }
 
   @override

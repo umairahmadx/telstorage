@@ -109,6 +109,48 @@ void main() {
   });
 
   testWidgets(
+    'outline load failure shows feedback instead of throwing',
+    (tester) async {
+      final record = FileRecord(
+        fileId: 'pdf-broken-outline',
+        name: 'broken-outline.pdf',
+        metadataMessageId: 5,
+        sizeMb: 1.0,
+        mimeType: 'application/pdf',
+        uploadedAt: DateTime.now(),
+        chunkCount: 1,
+        sha256Hash: 'h',
+      );
+      final vm = DocumentViewerViewModel(file: record);
+      final key = GlobalKey<PdfViewerAdapterState>();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: PdfViewerAdapter(
+              key: key,
+              viewModel: vm,
+              bytes: Uint8List.fromList([1, 2, 3]),
+            ),
+          ),
+        ),
+      );
+
+      key.currentState!.handleViewerReady(
+        _ThrowingOutlinePdfDocument(),
+        _RecordingPdfViewerController(),
+      );
+      await tester.pump();
+      await key.currentState!.showOutline();
+      await tester.pump();
+
+      expect(find.text('Could not load table of contents'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'restores saved page and zoom when preferences finish after viewer ready',
     (tester) async {
       const fileId = 'pdf-race';
@@ -297,4 +339,16 @@ class _RecordingPdfViewerController extends PdfViewerController {
   }) async {
     if (destination != null) destinations.add(destination);
   }
+}
+
+class _ThrowingOutlinePdfDocument implements PdfDocument {
+  @override
+  List<PdfPage> get pages => const [];
+
+  @override
+  Future<List<PdfOutlineNode>> loadOutline() =>
+      Future<List<PdfOutlineNode>>.error(Exception('broken outline'));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

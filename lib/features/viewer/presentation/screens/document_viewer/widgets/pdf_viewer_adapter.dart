@@ -18,6 +18,8 @@ import 'document_search_bar.dart';
 import 'pdf_outline_sheet.dart';
 import 'pdf_selection_controls.dart';
 
+part 'pdf_viewer_adapter_page_dialog.dart';
+
 /// PDF viewer adapter widget.
 class PdfViewerAdapter extends StatefulWidget {
   /// Active ViewModel.
@@ -196,7 +198,20 @@ class PdfViewerAdapterState extends State<PdfViewerAdapter> {
   Future<void> showOutline() async {
     final document = _document;
     if (document == null) return;
-    final nodes = await document.loadOutline();
+    List<PdfOutlineNode> nodes;
+    try {
+      nodes = await document.loadOutline();
+    } catch (e) {
+      AppLogger.w('Failed to load PDF outline: $e', tag: 'PdfViewerAdapter');
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('Could not load table of contents'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
     if (!mounted) return;
     if (nodes.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -221,49 +236,6 @@ class PdfViewerAdapterState extends State<PdfViewerAdapter> {
         },
       ),
     );
-  }
-
-  /// Opens the "go to page" dialog.
-  Future<void> showGoToPage() async {
-    final total = _controller.pageCount;
-    final current = _controller.pageNumber ?? 1;
-    final textController = TextEditingController(text: '$current');
-
-    final result = await showDialog<int>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Go to page'),
-        content: TextField(
-          controller: textController,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          textInputAction: TextInputAction.go,
-          decoration: InputDecoration(
-            hintText: '1 – $total',
-            border: const OutlineInputBorder(),
-          ),
-          onSubmitted: (value) => Navigator.of(ctx).pop(int.tryParse(value)),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(ctx).pop(int.tryParse(textController.text)),
-            child: const Text('Go'),
-          ),
-        ],
-      ),
-    );
-
-    if (result == null) return;
-    final page = result.clamp(1, total).toInt();
-    if (page != _controller.pageNumber) {
-      _controller.goToPage(pageNumber: page);
-      _scheduleSavePosition();
-    }
   }
 
   /// Zoom in one step (bottom bar).
